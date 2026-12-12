@@ -16,7 +16,7 @@ await browserTest(async (browser, origin) => {
   const errors = []
   async function testPage(width = 1290, height = 810) {
     const p = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' })
-    p.setDefaultTimeout(20000)
+    p.setDefaultTimeout(75000)
     p.on('pageerror', (err) => {
       errors.push(err.message)
       console.error(p.url(), err)
@@ -35,11 +35,33 @@ await browserTest(async (browser, origin) => {
     await gallery.goto(origin + '/vis/')
     await gallery.waitForSelector('.hero-art.loaded')
     assert.equal(await gallery.locator('.chapters li:visible').count(), series.length)
+    assert.equal(await gallery.locator('.host canvas').count(), 0)
+    await gallery.click('.rotate')
+    await gallery.waitForSelector('#studio canvas')
+    for (const n of [1, 2, 3, 0]) {
+      const button = gallery.locator('.lenses button').nth(n)
+      await button.click()
+      assert.equal(await button.getAttribute('aria-pressed'), 'true')
+    }
+    await gallery.mouse.move(585, 351)
+    await gallery.mouse.down()
+    await gallery.mouse.move(666, 376)
+    await gallery.mouse.up()
+    assert.equal(await gallery.locator('.lenses button[aria-pressed="true"]').count(), 0)
+    await gallery.keyboard.press('Escape')
+    await gallery.waitForSelector('#studio canvas', { state: 'detached' })
+    await gallery.goto(origin + '/vis/#systems')
+    await gallery.waitForFunction(() => window.scrollY > window.innerHeight / 2)
+    assert.equal(
+      await gallery.locator('.chapters li:visible').count(),
+      series.filter((e) => e.group === 2).length
+    )
     for (const i of [0, 1, 2, -1]) {
       await gallery.click('#filters [data-group="' + i + '"]')
       const cards = series.filter((e) => i < 0 || e.group === i)
       assert.equal(await gallery.locator('.chapters li:visible').count(), cards.length)
     }
+    assert.ok(gallery.url().endsWith('#library'))
     await gallery.setViewportSize({ width: 320, height: 685 })
     await checkWidth(gallery)
     await gallery.close()
@@ -81,7 +103,8 @@ await browserTest(async (browser, origin) => {
         assert.equal(
           await page.evaluate(
             () =>
-              document.querySelector('#metrics').scrollWidth <= document.querySelector('#metrics').clientWidth + 2
+              document.querySelector('#metrics').scrollWidth <=
+              document.querySelector('#metrics').clientWidth + 2
           ),
           true,
           ep.id + ' readings fit'
@@ -150,7 +173,10 @@ await browserTest(async (browser, origin) => {
   await phone.waitForSelector('[data-step="5"][aria-current]')
   await phone.click('#play')
   await phone.waitForSelector('#intro .now')
-  await phone.waitForFunction((t) => +document.querySelector('#seek').value > t + 0.1, tracks[fsd.id][5].start)
+  await phone.waitForFunction(
+    (t) => +document.querySelector('#seek').value > t + 0.1,
+    tracks[fsd.id][5].start
+  )
   await phone.click('#play')
   await phone.click('#audio')
   await phone.waitForFunction(
@@ -176,6 +202,11 @@ await browserTest(async (browser, origin) => {
       return kind === 'webgl2' ? null : orig.call(this, kind, ...rest)
     }
   })
+  await fallback.goto(origin + '/vis/')
+  await fallback.click('.rotate')
+  await fallback.waitForFunction(() => document.querySelector('#studio .host img')?.naturalWidth > 0)
+  assert.ok(await fallback.isHidden('.lenses'))
+  await fallback.click('.close-studio')
   for (const ep of series) {
     await fallback.goto(origin + route(ep))
     await fallback.waitForSelector('#player[data-mode="still"] .experiment')

@@ -1,19 +1,20 @@
 :root {
   color-scheme: dark;
-  --bg: #0a0e13;
-  --panel: #10161d;
-  --dim: #a0adbc;
-  --rule: #27303b;
-  --bright: #f1f5f7;
-  --accent: #ff854e;
-  --aqua: #79e6d2;
-  --scene: radial-gradient(ellipse at 50% 47%, #203446 0%, #111d29 50%, #090f17 85%);
-  --sans: 'DM Sans', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', system-ui, sans-serif;
-  --display:
-    'Space Grotesk', 'DM Sans', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', system-ui, sans-serif;
-  --mono: 'IBM Plex Mono', 'SFMono-Regular', Consolas, monospace;
+  --bg: #0d0e0d;
+  --panel: #191a18;
+  --dim: #aeada6;
+  --rule: rgb(236 228 213 / 0.16);
+  --bright: #f7f5ee;
+  --accent: #e6c399;
+  --aqua: #a7d5cb;
+  --scene: radial-gradient(ellipse at 63% 43%, #31312e 0%, #1a1b1b 39%, #0c0d0d 76%);
+  --sans: 'DM Sans', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+  --display: 'Source Serif 4', 'Noto Serif SC', 'Songti SC', 'Source Han Serif SC', serif;
+  --mono: 'IBM Plex Mono', 'SFMono-Regular', Consolas, 'Noto Sans SC', monospace;
   font: 16px/1.6 var(--sans);
+  font-synthesis: none;
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 *,
 *:before,
@@ -58,14 +59,15 @@ a,
   touch-action: manipulation;
 }
 button:disabled {
-  opacity: 0.38;
+  opacity: 0.32;
 }
 button,
 a {
   transition:
-    color 0.16s,
-    background-color 0.16s,
-    border-color 0.16s;
+    color 0.24s,
+    background-color 0.24s,
+    border-color 0.24s,
+    opacity 0.24s;
 }
 a:hover,
 button:enabled:hover {
@@ -86,16 +88,15 @@ canvas {
 svg {
   flex: none;
   pointer-events: none;
+  stroke-width: 1.45;
 }
 ::selection {
-  background: #ffc18d;
-  color: #0a0f15;
+  background: #e6c399;
+  color: #0d0d0c;
 }
 .signature {
-  font:
-    600 41px/1 Caveat,
-    cursive;
-  letter-spacing: -0.045em;
+  font: italic 530 35px/1 var(--display);
+  letter-spacing: -0.06em;
   padding: 0 8px 4px 0;
 }
 .mast,
@@ -105,41 +106,40 @@ svg {
 }
 .mast {
   position: relative;
-  z-index: 1;
+  z-index: 4;
   justify-content: space-between;
-  height: 84px;
-  border-bottom: 1px solid var(--rule);
+  height: clamp(74px, 9vmin, 100px);
 }
 .mast nav {
-  gap: clamp(26px, 3vw, 45px);
-  font: 500 16px/1 var(--sans);
+  gap: clamp(27px, 3.4vw, 58px);
+  font: 450 15px/1 var(--sans);
+  letter-spacing: 0.008em;
+  color: #dddcd5;
 }
 .mast nav a {
   position: relative;
   padding-block: 14px;
 }
+.mast [aria-current] {
+  color: var(--bright);
+}
 .mast [aria-current]::after {
   content: '';
   position: absolute;
-  bottom: 4px;
+  bottom: 5px;
   left: 0;
   right: 0;
-  height: 2px;
-  background: var(--accent);
+  height: 1px;
+  background: currentColor;
 }
 .eyebrow {
   display: flex;
   align-items: center;
   gap: 13px;
-  font: 12px/1.5 var(--mono);
+  font: 11px/1.5 var(--sans);
   color: var(--accent);
-  letter-spacing: 0.105em;
-}
-.eyebrow::before {
-  content: '';
-  width: 26px;
-  height: 2px;
-  background: currentColor;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
 }
 .host,
 .host > canvas,
@@ -161,27 +161,38 @@ svg {
 }
 .pin {
   position: absolute;
-  top: 0;
   left: 0;
+  top: 0;
   white-space: nowrap;
   display: flex;
   align-items: center;
-  gap: 6px;
-  font: 12px/1.45 var(--mono);
-  background: #080e18d9;
-  color: #f6f8fc;
-  padding: 4px 8px;
-  border-radius: 4px;
-  border-left: 2px solid var(--pin);
-  box-shadow: 0 1px 7px #0001;
-  margin-top: -28px;
+  gap: 7px;
+  font: 450 12px/1.5 var(--sans);
+  letter-spacing: 0.026em;
+  color: #fffdf6;
+  padding: 5px 8px 5px 7px;
+  margin-top: -29px;
+  background: rgb(14 15 14 / 0.72);
+  border-radius: 3px;
+  box-shadow: 0 2px 12px rgb(0 0 0 / 0.08);
+  backdrop-filter: blur(12px);
 }
-@media (max-width: 640px) {
+.pin::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--pin);
+}
+@media (max-width: 670px) {
   .mast {
-    height: 72px;
+    height: 68px;
+  }
+  .mast nav {
+    font-size: 14px;
   }
   .signature {
-    font-size: 36px;
+    font-size: 31px;
   }
   .eyebrow {
     font-size: 10px;
@@ -189,7 +200,8 @@ svg {
   .pin {
     font-size: 10px;
     padding: 3px 5px;
-    margin-top: -20px;
+    gap: 5px;
+    margin-top: -21px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -198,5 +210,6 @@ svg {
   *:after {
     transition: none !important;
     animation: none !important;
+    scroll-behavior: auto !important;
   }
 }

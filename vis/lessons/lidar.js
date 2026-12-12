@@ -3,7 +3,7 @@ import {
   frame,
   group,
   ink,
-  cells,
+  samples,
   grid,
   lines,
   cloud,
@@ -17,9 +17,20 @@ import {
   clamp
 } from '../engine/geometry.js'
 import { animatePath, report, f, tint, reflectedFrame, locator } from '../engine/illustrate.js'
-import { exhibit } from '../engine/stage.js'
+import { direct, exhibit } from '../engine/stage.js'
+import { sweep as shade, plate, typeOnPlane } from '../engine/diagram.js'
 import { vehicle, sensorRack } from '../engine/vehicle.js'
-import { pillars, pointFeatures, poolPFN, filters, duplicates, egoWorld, lidarWorld, transform } from './sensors.js'
+import {
+  pillars,
+  pointFeatures,
+  poolPFN,
+  filters,
+  duplicates,
+  boxMembership,
+  egoWorld,
+  lidarWorld,
+  transform
+} from './sensors.js'
 
 // Reuse the two calibrated coordinate frames and height/intensity colours.
 // Only the inclusion test changes as the observation radius moves.
@@ -28,9 +39,11 @@ export function rawCloud(g, packet, { ego = false, filter, opacity = 0.92, size 
   if (!cloudCache.has(packet)) cloudCache.set(packet, new Map())
   const converted = cloudCache.get(packet)
   if (!converted.has(ego)) {
-    const coords = packet.points.map((p) => (ego ? egoWorld(transform(packet.rig.lidar2ego, p)) : lidarWorld(p)))
+    const coords = packet.points.map((p) =>
+      ego ? egoWorld(transform(packet.rig.lidar2ego, p)) : lidarWorld(p)
+    )
     const shades = coords.map((xyz, i) =>
-      tint(0x32648b, 0xa5ffff, 0.23 + xyz[1] * 0.29 + packet.points[i][3] * 0.0028)
+      tint(0x375465, 0xc4dddf, 0.242 + xyz[1] * 0.227 + packet.points[i][3] * 0.00294)
     )
     converted.set(ego, { coords, shades })
   }
@@ -56,9 +69,27 @@ export function annotation(m, b, c = C.amber, opacity = 0.94, solid = 0.058, del
 function overview(packet, radius) {
   const m = exhibit([11.8, 14.2, 13.8], [-1.25, 1, -6.5]),
     g = m.root
-  grid(g, [0, -0.22, 0], 40, 2, 0x3f6385, 0.24)
-  for (let i = 5; i <= 35; i += 5) ring(g, [0, 0.012, 0], i, 0.025, 0x6594b9, 0.3)
-  const scan = rawCloud(g, packet, { size: 0.141, filter: ([x, y]) => Math.hypot(x, y) <= radius })
+  direct(
+    m,
+    [0, [4.429, 2.636, 5.991], [0.048, 0.936, -0.415]],
+    [0.182, [7.41, 6.8, 9.852], [-0.35, 1.319, -1.259]],
+    [0.5],
+    [1, [8.171, 17.126, 6.781], [-2.229, 1.234, -9.61]]
+  )
+  shade(g, [-1, -0.372, -7], 26)
+  const selected = truck(packet),
+    contains = boxMembership(selected)
+  const inRange = ([x, y]) => Math.hypot(x, y) <= radius
+  const nearby = packet.points.filter(contains)
+  const illuminated = nearby.filter(inRange)
+  const scan = rawCloud(g, packet, { size: 0.127, filter: inRange })
+  const glints = cloud(g, illuminated.map(lidarWorld), C.amber, 0.214, 0.96)
+  glints.renderOrder = 6
+  for (let r = 5; r <= 35; r += 5) {
+    ring(g, [0, -0.16, 0], r, 0.016, C.white, r % 10 ? 0.113 : 0.249)
+    if (r <= 20 && r % 10 === 0)
+      typeOnPlane(g, r + ' m', [r * 0.7, -0.156, -r * 0.715], 2.665, C.white, 0.626, 0.72)
+  }
   const car = vehicle(g, [0, 0, 0.05])
   sensorRack(car)
   ring(g, [0, 0.025, 0], radius, 0.064, C.ice, 0.67)
@@ -71,19 +102,38 @@ function overview(packet, radius) {
       [Math.sin(a) * radius, 0.08, -Math.cos(a) * radius]
     ])
   }
-  lines(sweep, rays, C.ice, 0.15)
-  stroke(sweep, rays[0], C.mint, 0.8)
-  const b = truck(packet)
-  annotation(m, b)
-  m.label([-4.24, 4.2, -14.2], '卡车 · GT', C.amber)
-  m.label([0.25, 2.12, 0], 'LIDAR_TOP', C.ice)
-  m.animate((t) => (sweep.rotation.y = t * tau - 0.15))
+  lines(sweep, rays, C.ice, 0.067)
+  stroke(sweep, rays[0], C.ice, 0.69)
+  const b = selected
+  annotation(m, b, C.amber, 0.93, 0.025)
+  m.label([-4.24, 4.2, -14.2], '卡车 · 框内 ' + illuminated.length + ' 点', C.amber, [14, 5])
+  m.label([0.25, 2.12, 0], 'LIDAR_TOP', C.ice, [-35, 0])
+  m.animate((t) => (sweep.rotation.y = t * tau + 2.909))
+  m.trace = {
+    title: '用导出的几何框重新计数',
+    head: ['统计口径', '点数'],
+    rows: [
+      ['全帧', packet.points.length],
+      ['当前半径', scan.geometry.attributes.position.count],
+      ['半径内 · 卡车框', illuminated.length],
+      ['整帧 · 卡车框', nearby.length],
+      ['原标注字段 numLidarPoints', b.numLidarPoints]
+    ],
+    note:
+      '原始标注记录了 ' +
+      b.numLidarPoints +
+      ' 点。本站将各点移至框心，绕竖轴反向旋转 ' +
+      b.yaw +
+      ' 弧度后，检查它是否同时落在长、宽、高的半尺寸内。对这份仅保留偏航角和有限小数位的框，重算得到 ' +
+      nearby.length +
+      ' 点。两种计数有差异，现有导出信息不足以确定全部原因。'
+  }
   return report(
     m,
     [
       ['全帧', '34,688'],
       ['范围内', scan.geometry.attributes.position.count.toLocaleString('en-US')],
-      ['卡车标注', b.numLidarPoints + ' 点']
+      ['当前框内', illuminated.length + ' 点']
     ],
     'r = √(x² + y²)',
     [
@@ -111,9 +161,13 @@ function pillarView(packet, width) {
   } of bins.values()) {
     if (Math.hypot(dx - x, dy - y) > 6 || (dx === x && dy === y)) continue
     const h = Math.max(0.04, ...ids.map((i) => packet.points[i][2] + 1.84))
-    specs.push([[dx, h / 2, -dy], [width * 0.87, h, width * 0.87], tint(0x114261, 0x67cddd, h / 4)])
+    specs.push([[dx, h / 2, -dy], [width * 0.87, h, width * 0.87], tint(0x253234, 0x8cb3b9, h / 5.4)])
   }
-  const columns = cells(g, specs, 0.16)
+  direct(m, [0, [x + 7.1, 8.26, -y + 6.8]], [0.485], [1, [x + 3.294, 3.52, -y + 6.811]])
+  shade(g, [x, -0.078, -y], 7)
+  const columns = samples(g, specs, 0.134, { edge: 0.09 })
+  const tops = specs.map(([p, d, c]) => [[p[0], d[1] + 0.005, p[2]], [d[0], 0.009, d[2]], c])
+  const caps = samples(g, tops, 0.55, { edge: 0.16 })
   const selected = group(g, [x, 0, -y])
   box(selected, [0, 2, 0], [width, 4, width], ink(C.amber, 0.116))
   frame(selected, [0, 2, 0], [width, 4, width], C.amber)
@@ -136,7 +190,7 @@ function pillarView(packet, width) {
   m.label(mean, '点均值', C.mint)
   m.animate((t) => {
     selected.scale.y = 0.05 + 0.95 * ease(t * 2.5 + 0.24)
-    columns.scale.y = 0.06 + 0.94 * ease(t * 3.4 + 0.11)
+    caps.scale.y = columns.scale.y = 0.06 + 0.94 * ease(t * 3.4 + 0.11)
   })
   return report(
     m,
@@ -162,6 +216,7 @@ function encoding(packet, width, channel) {
     const [a, b, c] = lidarWorld(packet.points[i])
     return [a - x - 2.24, b, c + y]
   })
+  direct(m, [0, [1.527, 3.9, 7.59]], [0.518], [1, [2.59, 3.21, 8.14]])
   const winner = chosen.ids.indexOf(winningID)
   grid(g, [0, 0, 0], 28, 0.45, 0x4c6584, 0.29)
   frame(g, [-2.24, 2, 0], [width, 4, width], C.ice)
@@ -174,10 +229,13 @@ function encoding(packet, width, channel) {
     return [
       [-0.85 + (i + 0.5) * stride, h / 2, 0],
       [stride * 0.69, h, 0.24],
-      i === winner ? C.amber : tint(0x174066, C.ice, h / 3)
+      i === winner ? C.amber : tint(0x344442, 0xaecbce, h / 3)
     ]
   })
-  cells(bars, specs, 0.89)
+  shade(g, [0, -0.055, 0], 6.6)
+  plate(g, [1.074, 0.34, 0], 4.07, 0.681, 0.154)
+  plate(g, [-2.24, 0.019, 0], width + 0.351, width + 0.351, 0.065)
+  samples(bars, specs, 1, { edge: 0.53 })
   const dest = [specs[winner][0][0], 0.35 + specs[winner][1][1], 0]
   stroke(
     g,
@@ -238,6 +296,7 @@ function scatter(packet, width, channel, display) {
   const { cells: bins, chosen } = bucket(packet, width)
   const m = exhibit([13, 19, 10], [-0.8, 0, -7.3]),
     g = m.root
+  direct(m, [0, [13.441, 11.521, 7.671]], [0.524], [1, [0.681, 27.673, -4.437]])
   const specs = []
   for (const cell of bins.values()) {
     const [x, y] = cell.center
@@ -248,10 +307,11 @@ function scatter(packet, width, channel, display) {
     specs.push([
       [x, h / 2, -y],
       [width * 0.905, h, width * 0.905],
-      cell === chosen ? C.amber : tint(0x18364a, 0x3bece2, Math.sqrt(u))
+      cell === chosen ? C.amber : tint(0x2a3334, 0x93ccb9, Math.sqrt(u))
     ])
   }
-  const field = cells(g, specs, 0.95)
+  shade(g, [0, -0.069, -4], 30)
+  const field = samples(g, specs, 0.99, { edge: 0.115 })
   grid(g, [0, -0.01, -6], 70, width, 0x243e55, 0.65)
   const [x, y] = chosen.center
   const h = poolPFN(packet.points, chosen, channel).value
@@ -282,9 +342,13 @@ function scatter(packet, width, channel, display) {
 function nms(packet, threshold) {
   const b = truck(packet),
     m = exhibit([5.4, 9.54, -3.26], [-4.3, 1.85, -15.21])
+  direct(m, [0, [9.863, 7.271, -6.756]], [0.5], [1, [7.662, 13.94, -10.37]])
+  shade(m.root, [-4, -0.188, -15], 12)
   grid(m.root, [-4, 0, -15], 56, 0.5, 0x365269, 0.49)
   rawCloud(m.root, packet, { size: 0.084, filter: ([x, y]) => Math.hypot(x + 4.499, y - 15.253) < 12 })
-  annotation(m, b)
+  annotation(m, b, C.amber, 0.86, 0.017)
+  const inBox = boxMembership(b)
+  cloud(m.root, packet.points.filter(inBox).map(lidarWorld), 0xf0dbc4, 0.12, 0.92).renderOrder = 4
   const iou = duplicates(b.dimensions[0], 1.6),
     suppressed = iou > threshold
   const best = annotation(m, b, C.mint, 1, 0.1, -0.58)
@@ -318,7 +382,12 @@ function nms(packet, threshold) {
       ['标注长度', f(b.dimensions[0], 2) + ' m'],
       ['保留', suppressed ? '1 / 2' : '2 / 2']
     ],
-    'IoU ' + (suppressed ? '>' : '≤') + ' ' + f(threshold) + '  →  ' + (suppressed ? '抑制重复框' : '保留两框'),
+    'IoU ' +
+      (suppressed ? '>' : '≤') +
+      ' ' +
+      f(threshold) +
+      '  →  ' +
+      (suppressed ? '抑制重复框' : '保留两框'),
     [
       ['标注', C.amber],
       ['高分框', C.mint],

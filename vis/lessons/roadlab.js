@@ -10,6 +10,9 @@ import {
   bar,
   box,
   frame,
+  samples,
+  shadow,
+  batchMeshes,
   grid,
   ribbon,
   stroke,
@@ -19,7 +22,6 @@ import {
 } from '../engine/geometry.js'
 import {
   f,
-  tint,
   report,
   track,
   reflectedFrame,
@@ -28,8 +30,11 @@ import {
   locator,
   viewCone
 } from '../engine/illustrate.js'
-import { exhibit } from '../engine/stage.js'
-import { vehicle } from '../engine/vehicle.js'
+import { direct, exhibit } from '../engine/stage.js'
+import { causeway } from '../engine/causeway.js'
+import { sweep, plate, typeOnPlane } from '../engine/diagram.js'
+import { pedestrian } from '../engine/pedestrian.js'
+import { vehicle, ghost } from '../engine/vehicle.js'
 import { junction, cyclist } from '../engine/street.js'
 import { path2, path3, gap, travel } from './motion.js'
 import {
@@ -54,7 +59,8 @@ function playLogs(a) {
     g = m.root
   junction(g, { crossing: false, z: -21 })
   const car = vehicle(g),
-    logged = vehicle(g, [-3.7, 0, -26], 0x1f64c5, Math.PI)
+    logged = vehicle(g, [-3.7, 0, -26], 0x375987, Math.PI, 'sport')
+  direct(m, [0, [6.372, 16.184, 8.863]], [0.593], [1, [12.02, 26.768, 6.787]])
   const end = replay(4, a)
   for (const [k, c] of [
     ['ego', C.mint],
@@ -94,20 +100,13 @@ function playLogs(a) {
 function trackError(delay) {
   const m = exhibit([21.7, 24.3, 8.5], [2.81, 0.3, -10.95]),
     g = m.root
-  grid(g, [3, -0.17, -11], 56, 1, 0x39637f, 0.53)
+  direct(m, [0, [17.128, 19.385, 13.391]], [0.45], [1, [16.052, 25.812, 10.346]])
   const curve = (dt, t) => delayedTurn(t * 4, dt)
   const ideal = path2(80, (t) => point(curve(0, t).point))
   const actual = path2(80, (t) => point(curve(delay, t).point, 0.147))
   const extra = path2(100, (t) => point(delayedTurn(5.64 * t, 0).point, 0))
   const road = [[0, 0, 4], [0, 0, 2], ...extra]
-  ribbon(g, road, 8.26, 0x172635, 1)
-  for (const side of [-1, 1]) {
-    const edge = road.map(([x, , z], i) => {
-      const a = ((Math.max(i - 2, 0) / 100) * 5.64 * 6) / 25
-      return [x + 3.94 * side * Math.cos(a), 0.028, z + 3.94 * side * Math.sin(a)]
-    })
-    stroke(g, edge, 0x9eb6ca, 0.85)
-  }
+  causeway(m, road, { half: 3.94, desert: true, rail: false, focus: [4, -10] })
   ribbon(g, ideal, 0.19, C.mint)
   ribbon(g, actual, 0.126, C.amber)
   const car = vehicle(g)
@@ -155,14 +154,22 @@ function trackError(delay) {
   )
 }
 function corridor(offset) {
-  const m = exhibit([1.02, 12.4, 6.39], [0.5, 0.3, 0]),
+  const m = exhibit([2.93, 12.91, 4.67], [0.48, 0.3, -0.189]),
     g = m.root
+  direct(m, [0, [5.418, 7.264, 7.094]], [0.626], [1, [0.685, 13.12, 0.631]])
   const { compliant, clearance } = footprint(offset)
   const color = compliant ? C.mint : C.hot
-  grid(g, [0, -0.16, 0], 32, 0.5, 0x375477, 0.58)
-  box(g, [0, -0.06, 0], [4, 0.12, 22], ink(0x1e3646))
+  causeway(
+    m,
+    [
+      [0, 0, 11],
+      [0, 0, 0],
+      [0, 0, -11]
+    ],
+    { half: 2, desert: true, rail: false }
+  )
   for (const side of [-1, 1]) {
-    box(g, [2 * side, 0.009, 0], [0.036, 0.018, 22], ink(C.white))
+    box(g, [2 * side, 0.009, 0], [0.019, 0.011, 22], ink(C.white, 0.74))
     const part = side < 0 || compliant ? C.ice : C.hot
     for (const z of [-2.35, 2.35]) {
       const p = [offset + side * 0.96, 0.21, z]
@@ -214,7 +221,12 @@ function corridor(offset) {
 function composite(option) {
   const m = exhibit([6, 8.6, 12.2], [0, 1.5, 0.18]),
     g = m.root
-  grid(g, [0, 0, 0], 56, 0.5, 0x2b5570, 0.54)
+  sweep(g, [0, -0.392, 0], 8, 0.33)
+  plate(g, [-1.277, -0.004, 1.34], 4.959, 1.52)
+  plate(g, [3.49, -0.004, -1.11], 1.696, 1.696)
+  shadow(g, [-1.277, -0.298, 1.34], 9, 5, 0.926)
+  shadow(g, [3.46, -0.294, -1.11], 3.98, 4, 0.89)
+  direct(m, [0, [1.214, 5.475, 13.487]], [0.662], [1, [5.496, 6.453, 12.92]])
   const input = tests[option],
     { weighted, multiplier, score } = pdms(input)
   const parts = [
@@ -227,7 +239,9 @@ function composite(option) {
       z = 1.34
     const h = w * val * 0.55
     frame(g, [x, w * 0.275, z], [1.1, w * 0.55, 1.1], c, 0.66)
-    const block = box(g, [x, 0, z], [1.06, 1, 1.06], ink(c, 0.65))
+    const block = samples(g, [[[0, 0, 0], [1.039, 1, 1.039], c]])
+    block.position.set(x, 0, z)
+    typeOnPlane(g, f(val, 1), [x, 0.032, z + 0.991], 1.261, c)
     m.animate((p) => {
       const y = Math.max(0.009, h * ease((p - i * 0.06) * 3.3))
       block.scale.y = y
@@ -256,7 +270,8 @@ function composite(option) {
   m.label([1.22, 1.31, -1.22], '惩罚 × ' + multiplier, multiplier === 1 ? C.mint : C.hot, [-29, 0])
   animatePath(m, path, C.white, 0.13, 3)
   frame(g, [3.49, 1.92, -1.11], [1.41, 3.84, 1.41], C.gray)
-  const result = box(g, [3.49, 0, -1.11], [1.35, 1, 1.35], ink(c, 0.76))
+  const result = samples(g, [[[0, 0, 0], [1.35, 1, 1.35], c]])
+  result.position.set(3.49, 0, -1.11)
   m.animate((p) => {
     const y = 0.02 + 3.8 * score * ease((p - 0.42) * 3.5)
     result.position.y = y / 2
@@ -303,15 +318,17 @@ function memory(speed) {
   const m = exhibit([14.4, 14.3, 17.35], [0, 1.19, 4]),
     g = m.root
   junction(g, { z: -9, details: false })
+  direct(m, [0, [7.93, 7.648, 10.31], [0, 0.905, 2.48]], [0.571], [1, [17.44, 13.143, 12.18]])
   vehicle(g)
-  for (const sign of [-1, 1]) viewCone(g, [0, 1.38, 0], 0.59 * sign, 6.7, 1.08, C.ice, 0.12)
+  for (const sign of [-1, 1]) viewCone(g, [0, 1.38, 0], 0.59 * sign, 6.7, 1.08, C.ice, 0.042)
   viewCone(g, [0, 1.38, 0], 0, 7.8, 0.76, C.mint, 0.075)
   const points = []
   for (let i = 3; i >= 1; i--) {
     const z = i * 0.5 * speed
     const p = [0, 0.13, z]
     points.push(p)
-    marker(g, p, 0.157, C.amber)
+    marker(g, p, 0.127, C.amber)
+    if (i === 3) ghost(g, C.amber).position.z = z
     reflectedFrame(m, [0, 0.8, z], [1.94, 1.6, 4.69], C.amber, 0, 0.75 - i * 0.12, 0.026)
     const at = [0, 1.94, z]
     stroke(g, [p, at], C.amber, 0.74, 0.19)
@@ -343,17 +360,11 @@ function memory(speed) {
 function graphText(places) {
   const m = exhibit([20, 23.4, 2.54], [5, 0.1, -7]),
     g = m.root
+  direct(m, [0, [17.99, 16.298, 7.885]], [0.486], [1, [7.179, 27.833, 9.846]])
   const { raw, points, errors } = roundedMap(places)
   const ref = path3(raw, 0.102),
     path = path3(points, 0.167)
-  grid(g, [5, -0.23, -8], 44, 1, 0x34567a, 0.51)
-  ribbon(
-    g,
-    ref.map(([x, , z]) => [x, -0.06, z]),
-    7.5,
-    0x1d2d40,
-    1
-  )
+  causeway(m, ref, { half: 3.68, desert: true, beacons: false })
   ribbon(g, ref, 0.287, C.mint, 0.76)
   stroke(g, ref, C.white, 1)
   track(m, path, C.amber, 0.106, false)
@@ -411,6 +422,7 @@ function closed(free) {
   junction(g, { details: false, z: -15, center: -2.045 })
   vehicle(g, [-0.71, 0, -1.17])
   cyclist(g, [1.28, 0, -1.98]).rotation.y = Math.PI / 2
+  direct(m, [0, [2.823, 3.436, 5.467]], [0.594], [1, [5.69, 12.093, 5.026]])
   const left = -free / 2,
     right = free / 2
   const lane = laneBlockage(free)
@@ -481,16 +493,31 @@ export function emma(i, v) {
 }
 
 function pickup(state) {
-  const m = exhibit([16.2, 17.54, 5.08], [0.12, 1.1, -9.2]),
+  const m = exhibit([-12.24, 16.64, 5.602], [1.103, 0.844, -8.682]),
     g = m.root
   junction(g, { z: -23, details: true, planting: false })
   const stop = -9.5
   const sign = group(g, [3.91, 0.116, stop])
-  const steel = paint(0x6a8aa4, 0.4, 0.38)
+  const steel = paint(0x55544f, 0.79, 0.273)
+  direct(
+    m,
+    [0, [-6.973, 8.027, 6.849], [1.14, 0.84, -6.359]],
+    [0.459, [-6.137, 4.676, -2.186], [1.793, 1.132, -9.452]],
+    [0.947]
+  )
   for (const side of [-1, 1]) cyl(sign, [0.8, 1.26, side * 2.11], 0.067, 2.52, steel)
   box(sign, [0.82, 1.49, 0], [0.073, 1.96, 4.24], ink(C.ice, 0.18))
   box(sign, [0, 2.46, 0], [2.16, 0.129, 4.64], steel, 0.048)
-  box(sign, [0.37, 0.52, 0], [0.54, 0.16, 3.77], steel)
+  const timber = paint(0x90654a, 0.097, 0.559)
+  for (let i = 0; i < 5; i++) box(sign, [0.16 + 0.112 * i, 0.476, 0], [0.098, 0.07, 3.742], timber, 0.013)
+  for (const z of [-1.5, 1.5]) box(sign, [0.36, 0.222, z], [0.444, 0.46, 0.081], steel)
+  for (let i = 0; i < 23; i++) box(sign, [0.706, 1.5, 1.96 - 0.177 * i], [0.032, 1.93, 0.029], steel)
+  box(sign, [0.729, 1.493, 1.623], [0.046, 1.112, 0.641], paint(0x282626))
+  box(sign, [0.694, 1.873, 1.625], [0.037, 0.069, 0.546], ink(C.amber))
+  sign.traverse((o) => {
+    if (o.isMesh && !o.material.transparent) o.castShadow = true
+  })
+  if (state !== 2) pedestrian(g, [2.994, 0.148, -8.865], 1.94)
   box(sign, [-1.1, 2.46, 0], [0.035, 0.08, 4.58], ink(C.ice))
   box(g, [1.05, 0.037, stop], [2.44, 0.032, 6.1], ink(C.amber, 0.2))
   const car = vehicle(g)
@@ -533,8 +560,23 @@ function toLine(distance, delay = null) {
   const repeat = delay !== null
   const { target, brake, seconds } = approach(distance),
     test = rerun((delay ?? 0) / 1000)
-  const m = exhibit([19.86, 17.21, 1.86], [0, 0.84, -6.64]),
+  const m = repeat
+      ? exhibit([13.82, 11.557, -5.16], [0, 0.572, -10.164])
+      : exhibit([19.86, 17.21, 1.86], [0, 0.84, -6.64]),
     g = m.root
+  if (repeat)
+    direct(
+      m,
+      [0, [16.251, 13.346, -1.986], [0, 0.643, -6.522]],
+      [1, [12.176, 10.597, -7.34], [0, 1.1, -10.046]]
+    )
+  else
+    direct(
+      m,
+      [0, [22.692, 19.364, 3.66], [0, 0.814, -4.058]],
+      [0.521],
+      [1, [13.421, 15.7, -1.246], [0, 0.667, -10.794]]
+    )
   const begin = distance - 13,
     nominal = -11
   junction(g, { z: -22.8, details: true, planting: false })
@@ -620,14 +662,19 @@ function chassis(R) {
   const cx = R * 0.48 - 0.5
   const m = exhibit([cx - 1.25, 1.035 * R + 2.49, 0.58 * R + 2.86], [cx, 0.3, 0.06]),
     g = m.root
-  grid(g, [cx, -0.084, 0], 80, 0.4, 0x325770, 0.51)
+  sweep(g, [cx, -0.174, 0], 12.54, 0.53)
+  grid(g, [cx, -0.084, 0], 80, 0.4, C.gray, 0.27)
+  direct(m, [0, [-2.95, 4.741, 4.36], [0, 0.331, -0.35]], [0.394], [1, [cx, 1.182 * R + 3.03, 1.88]])
   const c = vehicle(g),
     wheelMounts = []
   const rear = wheelbase / 2
   const center = [R, 0.349, rear]
-  const metal = paint(0x748696, 0.72, 0.31),
-    rim = paint(0xb8c8cf, 0.52, 0.23),
-    shield = paint(0x132435, 0.45, 0.32)
+  const metal = paint(0x858580, 0.886, 0.264),
+    rim = paint(0xc5c2bc, 0.826, 0.225),
+    aluminium = paint(0x666965, 0.82, 0.355),
+    black = paint(0x171818, 0.24, 0.511),
+    amber = paint(0xd66016, 0.206, 0.376),
+    shield = paint(0x333535, 0.643, 0.32)
   // Wheel meshes use the road car's real wheelbase and track. Leave the skin off.
   for (const part of c.children[0].children) {
     if (part.name !== 'wheel') {
@@ -640,44 +687,120 @@ function chassis(R) {
       wheelMounts.push(part)
     }
   }
+  const rig = group(c)
+  // The knuckles turn with the two analytically steered wheels. These are
+  // generic suspension, inverter and battery geometries, not a supplier CAD.
   for (const s of [-1, 1]) {
-    box(c, [s * 0.595, 0.365, 0], [0.119, 0.181, 3.36], metal, 0.02)
-    box(c, [0, 0.349, s * rear], [1.43, 0.113, 0.122], metal, 0.025)
-    box(c, [0, 0.354, s * rear], [0.72, 0.471, 0.71], shield, 0.113)
-    cyl(c, [0, 0.524, s * rear], 0.252, 0.23, metal, 32)
-    for (let j = -3; j <= 3; j++) box(c, [j * 0.055, 0.591, s * rear], [0.019, 0.112, 0.383], rim)
+    const z = s * rear
+    const x = s * 0.597
+    box(rig, [x, 0.363, 0], [0.109, 0.164, 3.36], metal, 0.028)
+    box(rig, [0, 0.246, z], [1.192, 0.071, 0.586], black, 0.036)
+    bar(rig, [-0.721, 0.352, z], [0.721, 0.352, z], 0.045, metal, 24)
+    const casing = cyl(rig, [0, 0.414, z], 0.217, 0.601, aluminium, 48)
+    casing.rotation.z = Math.PI / 2
     for (const side of [-1, 1]) {
-      const x = side * 0.56,
-        z = s * rear
-      bar(c, [side * 0.68, 0.37, z], [side * 0.47, 0.26, z + 0.349], 0.031, metal)
-      bar(c, [side * 0.68, 0.37, z], [side * 0.47, 0.26, z - 0.349], 0.031, metal)
-      cyl(c, [x, 0.437, z], 0.055, 0.48, metal, 18)
-      const spring = path2(87, (t) => [
-        x + 0.091 * Math.cos(6 * t * tau),
-        0.326 + t * 0.296,
-        z + 0.091 * Math.sin(6 * t * tau)
+      for (const [a, b, h, mat] of [
+        [0.311, 0.197, 0.06, shield],
+        [0.351, 0.135, 0.043, metal],
+        [0.39, 0.085, 0.044, black],
+        [0.491, 0.067, 0.122, black],
+        [0.66, 0.073, 0.067, black]
+      ]) {
+        cyl(rig, [a * side, 0.409, z], b, h, mat, 28).rotation.z = Math.PI / 2
+      }
+      for (let i = 0; i < 6; i++)
+        cyl(rig, [side * (0.438 + 0.016 * i), 0.409, z], 0.074, 0.007, aluminium, 24).rotation.z = Math.PI / 2
+      const x = side * 0.545
+      for (const dir of [-1, 1]) {
+        bar(rig, [side * 0.704, 0.303, z], [side * 0.396, 0.219, z + dir * 0.311], 0.026, metal)
+        bar(rig, [side * 0.664, 0.465, z], [side * 0.451, 0.471, z + dir * 0.214], 0.017, shield)
+        bar(
+          rig,
+          [side * 0.457, 0.242, z + dir * 0.304],
+          [side * 0.451, 0.472, z + dir * 0.214],
+          0.021,
+          aluminium
+        )
+      }
+      const axis = group(rig, [x, 0.49, z])
+      axis.rotation.z = side * 0.189
+      cyl(axis, [0, 0, 0], 0.041, 0.518, metal, 22)
+      for (const y of [-0.17, 0.174]) {
+        cyl(axis, [0, y, 0], 0.099, 0.024, shield, 36)
+        cyl(axis, [0, y + 0.016, 0], 0.087, 0.01, metal, 36)
+      }
+      cyl(axis, [0, 0.206, 0], 0.062, 0.037, aluminium, 32)
+      cyl(axis, [0, 0.232, 0], 0.024, 0.026, rim, 6)
+      const spring = path2(162, (t) => [
+        0.081 * Math.cos(5 * t * tau),
+        -0.157 + 0.309 * t,
+        0.081 * Math.sin(5 * t * tau)
       ])
-      pipe(c, spring, 0.012, paint(0xd27a3c, 0.4, 0.34), 78)
+      pipe(axis, spring, 0.0126, amber, 148)
     }
+    for (let j = -5; j <= 5; j++) {
+      cyl(rig, [j * 0.048, 0.415, z], 0.224, 0.015, j % 2 ? metal : rim, 40).rotation.z = Math.PI / 2
+    }
+    box(rig, [0, 0.596, z - 0.015], [0.496, 0.166, 0.304], shield, 0.039)
+    box(rig, [0, 0.675, z - 0.015], [0.477, 0.035, 0.284], metal, 0.018)
+    for (let i = -7; i <= 7; i++) box(rig, [i * 0.024, 0.701, z - 0.018], [0.009, 0.029, 0.225], rim)
+    for (const a of [-1, 1])
+      for (const b of [-1, 1]) cyl(rig, [a * 0.206, 0.698, z - 0.015 + b * 0.116], 0.013, 0.016, black, 6)
   }
-  box(c, [0, 0.31, 0.018], [1.38, 0.241, 1.995], metal, 0.063)
-  for (let i = -4; i <= 4; i++)
-    for (const s of [-1, 1]) {
-      box(c, [s * 0.284, 0.488, i * 0.202], [0.524, 0.139, 0.178], shield, 0.022)
-      box(c, [s * 0.284, 0.56, i * 0.202], [0.453, 0.01, 0.122], ink(tint(0x245276, C.ice, i * 0.06 + 0.28)))
+  // Rack, two bellows, tie rods and steering arms on the front axle only.
+  const rackZ = -rear + 0.258
+  bar(rig, [-0.44, 0.321, rackZ], [0.44, 0.321, rackZ], 0.037, rim, 24)
+  for (const side of [-1, 1]) {
+    const a = side > 0 ? inner : outer
+    const p = [side * 0.714, 0.352, -rear]
+    const arm = [p[0] - 0.165 * Math.sin(a), 0.342, p[2] + 0.165 * Math.cos(a)]
+    bar(rig, p, arm, 0.024, metal)
+    bar(rig, [side * 0.364, 0.321, rackZ], arm, 0.013, rim)
+    for (let i = 0; i < 9; i++)
+      cyl(rig, [side * (0.31 + i * 0.014), 0.321, rackZ], 0.062 - i * 0.002, 0.009, black, 18).rotation.z =
+        Math.PI / 2
+  }
+  box(rig, [0, 0.288, 0], [1.371, 0.232, 1.984], aluminium, 0.047)
+  box(rig, [0, 0.421, 0], [1.327, 0.061, 1.958], black, 0.021)
+  for (const s of [-1, 1]) {
+    for (let i = -4; i <= 4; i++) {
+      const z = i * 0.198
+      box(rig, [s * 0.315, 0.476, z], [0.546, 0.124, 0.185], shield, 0.019)
+      box(rig, [s * 0.315, 0.536, z], [0.528, 0.024, 0.167], aluminium, 0.008)
+      for (let j = -4; j <= 4; j++) {
+        const x = s * (j * 0.053 + 0.316)
+        box(rig, [x, 0.552, z], [0.046, 0.013, 0.115], metal, 0.005)
+        box(rig, [x, 0.561, z], [0.025, 0.005, 0.074], rim)
+      }
+      for (const j of [-1, 1]) {
+        box(rig, [s * 0.058, 0.564, z + 0.043 * j], [0.042, 0.024, 0.039], j === s ? amber : black)
+        cyl(rig, [s * 0.058, 0.579, z + 0.043 * j], 0.01, 0.014, rim, 6)
+      }
     }
-  for (const s of [-1, 1])
-    pipe(
-      c,
-      [
-        [s * 0.108, 0.583, -1.42],
-        [s * 0.74, 0.505, -0.947],
-        [s * 0.74, 0.466, 0.86],
-        [s * 0.109, 0.514, 1.446]
-      ],
-      0.023,
-      ink(C.amber)
-    )
+    for (const x of [s * 0.636, s * 0.014]) box(rig, [x, 0.536, 0], [0.03, 0.074, 1.951], metal, 0.005)
+    for (let i = -8; i <= 8; i++) cyl(rig, [s * 0.636, 0.579, i * 0.113], 0.012, 0.012, black, 6)
+    for (const j of [-1, 1]) {
+      const x = s * (0.695 + j * 0.017)
+      pipe(
+        rig,
+        [
+          [s * 0.171, 0.572, -1.48],
+          [s * 0.343, 0.541, -1.198],
+          [x, 0.481, -0.876],
+          [x, 0.463, 0.867],
+          [s * 0.315, 0.536, 1.19],
+          [s * 0.175, 0.591, 1.461]
+        ],
+        0.014,
+        amber,
+        64,
+        9
+      )
+    }
+    for (const z of [-0.609, -0.209, 0.203, 0.604])
+      box(rig, [s * 0.701, 0.473, z], [0.107, 0.089, 0.054], black, 0.011)
+  }
+  batchMeshes(rig)
   const start = [0, 0.349, rear]
   stroke(g, [start, center], C.white, 0.86, 0.13)
   for (const wheel of wheelMounts) {

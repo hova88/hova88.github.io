@@ -10,16 +10,17 @@ import {
   ease,
   cloud,
   box,
-  cells,
+  samples,
+  paint,
   frame,
   ribbon,
-  grid,
   arrow,
   random
 } from '../engine/geometry.js'
 import { f, report, tint, animatePath, track, locator, reflectedFrame, pulse } from '../engine/illustrate.js'
-import { exhibit } from '../engine/stage.js'
-import { vehicle } from '../engine/vehicle.js'
+import { direct, exhibit } from '../engine/stage.js'
+import { causeway } from '../engine/causeway.js'
+import { vehicle, radiograph } from '../engine/vehicle.js'
 import { junction, cyclist } from '../engine/street.js'
 import {
   gap,
@@ -48,11 +49,23 @@ const markRider = (m, x) => reflectedFrame(m, [x, 0.929, -15], [2.03, 1.87, 0.76
 function history(speed) {
   const m = rideView([13.48, 22.38, 12.41], [-3.5, 1.25, -7.6]),
     g = m.root
+  direct(
+    m,
+    [0, [-3.326, 2.643, -9.31], [-9.328, 0.81, -15]],
+    [0.177, [-3.38, 4.87, -6.31], [-9.123, 0.95, -15]],
+    [0.623],
+    [1, [10.83, 19.14, 10.82], [-3.64, 0.68, -8.29]]
+  )
   const car = vehicle(g)
   const bike = cyclist(g, spot(bicycle(0, speed), 0))
   const positions = [-1, -0.5, 0].map((t) => spot(bicycle(t, speed), 0.18))
   for (let i = 0; i < 3; i++) {
     const frame = markRider(m, positions[i][0])
+    if (i < 2) {
+      const past = cyclist(g, [positions[i][0], 0, -15])
+      past.travel(i * 0.5 * speed)
+      radiograph(past, C.amber)
+    }
     frame.children[0].material.opacity = 0.35 + 0.32 * i
     if (i < 2) m.label([positions[i][0], 2.05, -15], (i === 0 ? '−1' : '−0.5') + ' s', C.amber)
   }
@@ -91,11 +104,17 @@ function history(speed) {
   )
 }
 function modes(speed, weight) {
-  const m = rideView([8.11, 11.83, -4.25], [-3.73, 0.54, -14.9], false),
+  const m = rideView([5.31, 9.411, -2.25], [-3.28, 0.54, -14.9], true),
     g = m.root
   cyclist(g, [-8, 0, -15])
   const end = bicycle(3, speed),
     stop = bicycle(3, speed, true)
+  direct(
+    m,
+    [0, [2.64, 4.238, -5.46], [-6.32, 0.82, -15]],
+    [0.631],
+    [1, [0.11, 13.385, 0.824], [-2.74, 0.1, -15]]
+  )
   const w = weight / 100
   for (const [brake, prob, c] of [
     [false, w, C.amber],
@@ -105,8 +124,13 @@ function modes(speed, weight) {
     track(m, path, c, 0.039 + 0.45 * prob, false)
     const ghost = markRider(m, 0)
     ghost.children.forEach((o) => o.material.color.set(c))
-    ghost.children[1].material.opacity = 0.13 * prob
-    m.animate((t) => (ghost.position.x = bicycle(t * 3, speed, brake)[0]))
+    ghost.children[1].material.opacity = 0.068 * prob
+    const echo = radiograph(cyclist(g, [-8, 0, -15]), c)
+    m.animate((t) => {
+      const x = bicycle(t * 3, speed, brake)[0]
+      ghost.position.x = echo.position.x = x
+      echo.travel(x + 8)
+    })
   }
   m.label(spot(end, 1.45), '直行 ' + weight + '%', C.amber)
   m.label(spot(stop, 2.43), '减速 ' + (100 - weight) + '%', C.ice)
@@ -125,7 +149,7 @@ function modes(speed, weight) {
   )
 }
 function future(speed, time) {
-  const m = rideView([10.46, 22.53, -0.7], [0, 0.7, -12.48], false),
+  const m = rideView([11.546, 20.46, -1.31], [0, 0.7, -12.48], false),
     g = m.root
   const person = bicycle(time, speed),
     auto = egoAt(time)
@@ -137,9 +161,13 @@ function future(speed, time) {
       const x = i * 0.47,
         z = -15 + j * 0.47
       const d = gap([x, z], person)
-      field.push([[x, 0.094, z], [0.434, 0.065, 0.434], tint(0x1c3448, C.amber, Math.exp((-d * d) / 2.2))])
+      const a = Math.exp((-d * d) / 2.2)
+      if (a < 0.005) continue
+      const h = 0.026 + 0.069 * a
+      field.push([[x, 0.024 + h / 2, z], [0.436, h, 0.436], tint(0x573a25, C.amber, a ** 0.59)])
     }
-  cells(g, field, 0.77)
+  if (field.length) samples(g, field, 0.82, { edge: 0.149, shade: 1.22 })
+  direct(m, [0], [0.871, [2.534, 25.8, -7.25], [-0.27, 0.47, -12.61]])
   frame(g, [person[0], 1, -15], [2, 2, 0.78], C.amber)
   frame(g, [0, 0.91, auto[1]], [2.06, 1.78, 4.94], C.ice)
   stroke(
@@ -172,6 +200,12 @@ function future(speed, time) {
 function planning(speed, probability, weight) {
   const m = rideView([13.52, 21.19, 11.38], [0, 0.66, -10.22], false),
     g = m.root
+  direct(
+    m,
+    [0, [3.31, 23.251, 11.47], [-0.61, 0.53, -10.4]],
+    [0.54],
+    [1, [9.96, 19.22, 10.23], [-0.34, 0.576, -10.7]]
+  )
   const best = plan(speed, probability, weight)
   const comparison = best.options.filter((opt, i) => i % 4 === 0 || opt.a === best.a)
   const car = vehicle(g),
@@ -179,13 +213,13 @@ function planning(speed, probability, weight) {
   const base = path2(24, (u) => spot(egoAt(3 * u), 0.11)),
     path = path2(24, (u) => spot(egoAt(3 * u, best.a), 0.146))
   ribbon(g, base, 0.241, C.white, 0.63)
-  track(m, path, C.mint, 0.44, false)
+  track(m, path, C.mint, 0.153, false)
   const trace = path2(24, (u) => spot(bicycle(3 * u, speed), 0.116))
-  ribbon(g, trace, 0.318, C.amber, 0.76)
+  ribbon(g, trace, 0.106, C.amber, 0.83)
   for (let j = 1; j <= 6; j++) {
     const time = j * 0.5,
       p = bicycle(time, speed)
-    ring(g, spot(p, 0.145), 1.22, 0.064, C.amber, 0.47)
+    ring(g, spot(p, 0.145), 0.617, 0.028, C.amber, 0.76)
     marker(g, spot(egoAt(time, best.a), 0.15), 0.138, C.mint)
   }
   m.animate((t) => {
@@ -234,25 +268,27 @@ export function uniad(step, v) {
 }
 
 const arc = (r = 0, n = 90, h = 0.05) => path2(n, (u) => spot(roadPoint(u * angle, r), h))
-function curvedRoad(eye = [20.5, 20.62, 10.24], target = [4, 0.24, -11]) {
-  const m = exhibit(eye, target),
-    g = m.root
-  grid(g, [4, -0.07, -10], 50, 1, 0x324f6b, 0.42)
-  ribbon(g, arc(0, 100, 0), 3.7, 0x1e3146)
-  for (const s of [-1, 1]) {
-    ribbon(g, arc(1.85 * s, 100, 0.015), 0.165, C.ice, 0.68)
-    pipe(g, arc(2.33 * s, 88, 0.72), 0.068, ink(0x697e92))
-    pipe(g, arc(2.33 * s, 88, 0.43), 0.032, ink(0x52697d))
-    for (let i = 0; i < 11; i++) {
-      box(g, spot(roadPoint((angle * i) / 10, 2.33 * s), 0.36), [0.095, 0.72, 0.095], ink(0x536b7e))
-    }
-  }
+function curvedRoad(eye = [20.17, 17.31, 7.57], target = [4.829, 0.56, -10.96]) {
+  const m = exhibit(eye, target)
+  causeway(m, arc(0, 120, 0), { half: 1.85 })
   return m
 }
 function vectorize(n) {
   const m = curvedRoad(),
     g = m.root
   const car = vehicle(g)
+  const follow = (x, y, z) => (t) => {
+    const a = angle * (0.051 + 0.864 * ease(t))
+    const p = roadPoint(a)
+    return [p[0] + x * Math.cos(a) - z * Math.sin(a), y, p[1] + x * Math.sin(a) + z * Math.cos(a)]
+  }
+  direct(
+    m,
+    [0, follow(5.337, 3.952, 8.414), follow(0, 0.834, -0.531)],
+    [0.139, follow(6.334, 4.814, 8.41), follow(0, 0.826, -0.74)],
+    [0.47],
+    [1, [14.57, 23.37, 7.156], [4.703, 0.38, -10.46]]
+  )
   const arcLine = arc(0, n, 0.17)
   track(m, arc(), C.ice, 0.12)
   stroke(g, arcLine, C.amber)
@@ -267,7 +303,7 @@ function vectorize(n) {
   stroke(g, [mid, d], C.white)
   m.label(arcLine.at(-1), n + ' 段折线', C.amber)
   m.animate((t) => {
-    const theta = angle * (0.055 + 0.81 * ease(t))
+    const theta = angle * (0.051 + 0.864 * ease(t))
     car.position.set(...spot(roadPoint(theta), 0.02))
     car.rotation.y = -theta
     car.travel(theta * radius, 1 / radius)
@@ -304,12 +340,13 @@ function boundary(offset) {
     q = roadPoint(angle / 2, 1.85)
   const m = curvedRoad([13.21, 11.42, -3.71], spot(roadPoint(angle * 0.44, offset), 0.42)),
     g = m.root
+  direct(m, [0, [13.42, 7.653, -5.26]], [0.541], [1, [6.103, 13.96, -9.384]])
   const gapToEdge = gap(p, q),
     loss = Math.max(0, 1 - gapToEdge)
   const color = loss > 0.00001 ? C.hot : C.mint
   ribbon(g, arc(1.35, 75, 0.04), 1, C.hot, 0.19)
   track(m, arc(offset, 100, 0.093), color, 0.133)
-  vehicle(g, spot(roadPoint(angle * 0.345, offset), 0.07), 0xa8bacd, -0.345 * angle)
+  vehicle(g, spot(roadPoint(angle * 0.345, offset), 0.009), 0x989693, -0.345 * angle)
   locator(m, spot(p, 0.33), color, 0.117)
   pipe(g, [spot(p, 0.32), spot(q, 0.32)], 0.06, ink(C.amber))
   m.label(spot(p, 0.42), '偏移 ' + f(offset) + ' m', color, [13, -13])
@@ -333,7 +370,8 @@ function direction(degrees) {
   const origin = roadPoint(angle / 2)
   const m = curvedRoad([11.92, 10.53, -6.21], spot(origin, 0.69)),
     g = m.root
-  const car = vehicle(g, spot(origin, 0.04), 0xc0c9d5, -angle / 2)
+  const car = vehicle(g, spot(origin, 0.011), 0xa0a09d, -angle / 2)
+  direct(m, [0], [1, [6.591, 13.479, -5.97]])
   const start = spot(origin, 1.84)
   const vec = (a) => [start[0] + 4 * Math.sin(a), 1.84, start[2] - 4 * Math.cos(a)]
   const ref = vec(angle / 2),
@@ -363,9 +401,18 @@ function direction(degrees) {
 function neighbor(d) {
   const m = exhibit([15.67, 13.8, 3.38], [0, 0.68, -6.19]),
     g = m.root
-  junction(g, { crossing: false, details: false, z: -28 })
+  causeway(
+    m,
+    [
+      [0, 0, 13],
+      [0, 0, 0],
+      [0, 0, -18]
+    ],
+    { half: 1.85, focus: [0, -6.19] }
+  )
+  direct(m, [0, [6.39, 8.69, 10.57]], [0.596], [1, [18.9, 12.471, -2.12]])
   vehicle(g)
-  vehicle(g, [0, 0, -d], 0x396c91)
+  vehicle(g, [0, 0, -d], 0x305671, 0, 'estate')
   const c = d < 8 ? C.hot : C.mint
   frame(g, [0, 0.11, -4], [3.1, 0.18, 8], c, 1, 0.17)
   box(g, [0, 0.13, -4], [3.05, 0.032, 8], ink(c, 0.11))
@@ -405,19 +452,22 @@ export function vad(step, v) {
 const branches = ['左转', '直行', '右转'],
   colors = [C.ice, C.amber, C.purple]
 function diffusionView() {
-  const m = rideView([6.81, 31.45, 14.91], [-0.91, 0.64, -9.85], false)
+  const m = rideView([2.47, 34.7, 13.882], [-0.741, 0.64, -10.89], true)
+  m.angle = 38.6
   vehicle(m.root, [0, 0, 0.83])
   return m
 }
 function prior(data, n) {
   const m = diffusionView()
+  direct(m, [0, [-3.017, 6.87, 11.51], [0.053, 0.72, -6.24]], [0.491], [1, [2.25, 37.9, 11.72]])
   for (const t of data) {
     const path = t.anchor.map(([x, z], k) => {
       const amount = (t.i - (n - 1) / 2) * 0.34 * ease(k / 9)
       return [x + amount * (t.side === 0), 0.12 + t.i * 0.066, z + amount * (t.side !== 0)]
     })
     const c = colors[t.side + 1]
-    ribbon(m.root, path, 0.099, c, 0.85)
+    ribbon(m.root, path, 0.084, c, 0.942)
+    ribbon(m.root, path, 0.287, c, 0.091)
     cloud(m.root, path, c, 0.151)
     animatePath(m, path, c, 0.115, 1, t.i / n)
     if (t.i === 0) m.label(path.at(-1), branches[t.side + 1], c, [0, -8])
@@ -440,12 +490,14 @@ function prior(data, n) {
 function diffuse(data, sigma, denoise = null) {
   const m = diffusionView(),
     g = m.root
+  direct(m, [0, [-0.57, 38.921, 10.301]], [1, [5.31, 36.64, 10.18]])
   const stage = ['noisy', 'mid', 'final'][denoise ?? 0]
   let err = 0
   for (const t of data) {
     const c = colors[t.side + 1]
     const path = path3(t[stage], 0.129 + t.i * 0.06)
-    for (let i = 1; i < path.length; i++) err += gap(t[stage][i], denoise == null ? t.anchor[i] : t.final[i]) ** 2
+    for (let i = 1; i < path.length; i++)
+      err += gap(t[stage][i], denoise == null ? t.anchor[i] : t.final[i]) ** 2
     if (t.i === 0) {
       const track = path3(t.anchor, 0.07)
       ribbon(g, track, 0.419, c, 0.127)
@@ -489,11 +541,32 @@ function ranking(data, command) {
   const [winner] = sorted
   for (const item of sorted.slice().reverse()) {
     const path = path3(item.final, winner === item ? 0.19 : 0.071)
-    if (item === winner) track(m, path, C.mint, 0.339)
+    if (item === winner) track(m, path, C.mint, 0.207)
     else stroke(g, path, C.gray, 0.81)
   }
   const obstacle = spot(barrier, 1.09)
-  reflectedFrame(m, obstacle, [2.7, 2.18, 2], C.amber, 0, 0.98, 0.56)
+  reflectedFrame(m, obstacle, [2.7, 2.18, 2], C.amber, 0, 0.84, 0.091)
+  direct(
+    m,
+    [0],
+    [0.704, [2.161, 26.617, 13.474], [-0.15, 0.55, -11.19]],
+    [1, [4.078, 21.549, 14.344], [-0.15, 0.55, -11.19]]
+  )
+  const concrete = paint(0x8f8271, 0.04, 0.793)
+  for (const sign of [-1, 1]) {
+    const p = box(g, [obstacle[0] + sign * 0.687, 0.624, obstacle[2]], [1.309, 1.21, 0.821], concrete, 0.076)
+    p.castShadow = true
+    box(g, [obstacle[0] + sign * 0.687, 0.946, obstacle[2] + 0.417], [1.22, 0.219, 0.018], ink(C.amber))
+    for (let j = -2; j <= 2; j++) {
+      const slant = box(
+        g,
+        [obstacle[0] + sign * 0.687 + j * 0.224, 0.946, obstacle[2] + 0.426],
+        [0.114, 0.25, 0.017],
+        ink(0x29241f)
+      )
+      slant.rotation.z = 0.419 * sign
+    }
+  }
   m.label(obstacle, '障碍物', C.amber)
   m.label(spot(winner.final.at(-1), 0.82), branches[winner.side + 1] + ' · ' + f(winner.score), C.mint)
   m.trace = {
@@ -501,7 +574,12 @@ function ranking(data, command) {
     head: ['分支 / 序号', '最近距离 m', '弯折项', '得分'],
     rows: sorted
       .slice(0, 6)
-      .map((r) => [branches[r.side + 1] + ' / ' + (r.i + 1), f(r.clearance), f(0.08 * r.bend, 3), f(r.score, 3)]),
+      .map((r) => [
+        branches[r.side + 1] + ' / ' + (r.i + 1),
+        f(r.clearance),
+        f(0.08 * r.bend, 3),
+        f(r.score, 3)
+      ]),
     selected: 0,
     note: '从 10 分起，意图不符扣 3 分，邻近项扣 4 exp(−d²/3) 分。d 为采样点到障碍中心的最小距离。弯折项为坐标二阶差分模长之和乘 0.08。示例排序函数与原模型分开。'
   }

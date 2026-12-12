@@ -149,7 +149,7 @@ export function calculation(trace) {
   if (note) container.append(el('p', note))
 }
 export function readings(model) {
-  $('#learn span').textContent = model.trace ? '原理、计算与资料' : '原理与资料'
+  $('#learn span').textContent = model.trace ? '展开推导与资料' : '了解原理与来源'
   $('#metrics').replaceChildren(
     ...model.metrics.map(([k, v]) => {
       const pair = el('div', '')
@@ -158,7 +158,6 @@ export function readings(model) {
     })
   )
   $('#formula').textContent = model.math
-  $('.calculation').textContent = model.math
   $('#legend').replaceChildren(
     ...model.legend.map(([label, color]) => {
       const item = el('span', label)

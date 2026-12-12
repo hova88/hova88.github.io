@@ -25,7 +25,12 @@ await browserTest(async (browser, origin) => {
     assert.equal(req.headers().authorization, 'Bearer simulated')
     if (path === '/user') return ok({ login: 'hova88', id: owner ? 40758050 : 11 })
     if (path === '/repos/hova88/hova88.github.io')
-      return ok({ id: 1327878921, owner: { id: 40758050 }, permissions: { push: true }, default_branch: 'master' })
+      return ok({
+        id: 1327878921,
+        owner: { id: 40758050 },
+        permissions: { push: true },
+        default_branch: 'master'
+      })
     const [op, hash] = path.split('/git/')[1].split('/')
     if (req.method() === 'GET') {
       if (op === 'ref') return ok({ object: { sha: 'rev' + revision } })
@@ -79,6 +84,7 @@ await browserTest(async (browser, origin) => {
   await ready()
   assert.equal(await page.locator('#token').inputValue(), '')
   await page.locator('#posts button').first().click()
+  await page.waitForSelector('#editor:not([inert]):visible')
   assert.ok((await page.locator('#captions input').count()) > 20)
   await page.locator('#captions input').first().fill('保留图文布局')
   await click('show')
@@ -101,6 +107,13 @@ await browserTest(async (browser, origin) => {
   await click('back')
   await click('accept')
   await page.locator('#draftFile').setInputFiles(file)
+  await page.waitForSelector('#editor:not([inert]):visible')
+  assert.equal(
+    await page.textContent('#length'),
+    await page
+      .locator('#body')
+      .evaluate((el) => Array.from(el.value.replace(/\s/gu, '')).length.toLocaleString('zh-CN') + ' 字符')
+  )
   await click('show')
   await frame.getByRole('heading', { name: '记录' }).waitFor()
   assert.equal(await frame.locator('script').count(), 0)
@@ -115,6 +128,20 @@ await browserTest(async (browser, origin) => {
   )
   assert.equal(files.size, 4)
   assert.ok(files.get('index.html').includes('海岸 &amp; 山间'))
+  const index = await browser.newPage()
+  await index.route(origin + '/__home', (r) =>
+    r.fulfill({ contentType: 'text/html', body: files.get('index.html') })
+  )
+  await index.goto(origin + '/__home')
+  await index.evaluate(() => document.fonts.ready)
+  assert.equal(await index.locator('#articles li').count(), 2)
+  assert.equal(await index.locator('#articles h2').last().textContent(), 'The Very Pulse of the Machine')
+  assert.equal(await index.locator('#articles h2').first().textContent(), '海岸 & 山间')
+  for (const width of [1440, 768, 390, 320]) {
+    await index.setViewportSize({ width, height: 850 })
+    assert.ok(await index.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  }
+  await index.close()
   await page.locator('#posts li').filter({ hasText: '海岸' }).getByRole('button').click()
   await page.waitForSelector('#editor:not([inert]):visible')
   assert.ok((await page.locator('#body').inputValue()).includes('海面。'))
@@ -129,6 +156,7 @@ await browserTest(async (browser, origin) => {
   await ready()
   assert.deepEqual([...files.keys()], ['index.html', album])
   assert.equal(files.get('index.html'), readFileSync('index.html', 'utf8'))
+  assert.equal(files.get(album), readFileSync(album, 'utf8'))
   await click('signout')
   assert.deepEqual(await page.evaluate(() => [localStorage.length, sessionStorage.length]), [0, 0])
   assert.deepEqual(errors, [])

@@ -20,9 +20,9 @@
   </header>
   <main>
     <section id="welcome">
-      <div class="eyebrow">HOVA88 &nbsp;/&nbsp; PRIVATE STUDIO</div>
+      <div class="eyebrow">hova <i></i> Writing studio</div>
       <h1>作者登录</h1>
-      <p>只有 <b>hova88</b> 能在这里编辑和发布文章。登录凭据只在本页内存中使用，关闭页面即清除。</p>
+      <p>用 <b>hova88</b> 的 GitHub 身份管理文章。令牌仅在本页内存中使用，离开页面即清除。</p>
       <form id="login" autocomplete="off">
         <label>GitHub 细粒度令牌
           <input id="token" placeholder="github_pat_…" type="password" autocomplete="off" spellcheck="false" required>
@@ -49,14 +49,14 @@
       <ul id="posts"></ul>
     </section>
     <section id="editor" hidden>
-      <div class="row">
+      <div class="row controls">
         <button id="back">← 列表</button>
         <button id="save">下载草稿</button>
         <button id="show" aria-pressed="false">预览</button>
         <button id="publish" class="primary">发布</button>
       </div>
       <div id="fields">
-        <label>文章标题<input id="title" maxlength="160" placeholder="无标题"></label>
+        <label class="headline">文章标题<input id="title" maxlength="160" placeholder="无标题"></label>
         <div class="pair">
           <label>网址 · /blog/<input id="slug" maxlength="80" placeholder="my-first-post" spellcheck="false"></label>
           <label>发布日期<input type="date" id="date"></label>
@@ -65,13 +65,14 @@
         <div id="markdown">
           <div class="row">
             <label for="body">正文 · Markdown</label>
+            <span id="length"></span>
             <button id="image">插入图片</button>
             <input id="imageFile" type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
           </div>
           <textarea id="body" rows="14" placeholder="从这里开始写作 …"></textarea>
         </div>
         <div id="captions"></div>
-        <p>未发布的修改只保留在当前页面。离开前可将草稿下载到本机。</p>
+        <p>离开页面前，请把未发布的草稿下载到本机。导入草稿即可继续写作。</p>
         <button class="danger" id="unpublish">撤下文章</button>
       </div>
       <iframe id="preview" title="文章预览" sandbox="allow-same-origin" referrerpolicy="no-referrer" hidden></iframe>

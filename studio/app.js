@@ -87,8 +87,13 @@ window.addEventListener('beforeunload', (e) => {
   }
 })
 window.addEventListener('pagehide', logout)
-$('fields').oninput = () => {
+function lengthHint() {
+  const size = Array.from($('body').value.replace(/\s/gu, '')).length
+  $('length').textContent = size ? size.toLocaleString('zh-CN') + ' 字符' : ''
+}
+$('fields').oninput = (e) => {
   dirty = true
+  if (e.target === $('body')) lengthHint()
 }
 
 async function load() {
@@ -105,9 +110,10 @@ async function load() {
     a.href = '/blog/' + post.slug + '/'
     a.textContent = post.title
     const time = document.createElement('time')
-    time.textContent = post.date
+    time.dateTime = time.textContent = post.date
     const button = document.createElement('button')
     button.textContent = '编辑'
+    button.setAttribute('aria-label', '编辑《' + post.title + '》')
     button.onclick = () => run(() => edit(post))
     li.append(a, time, button)
     $('posts').append(li)
@@ -154,7 +160,10 @@ async function edit(post = null, draft = null) {
   }
   if (draft) {
     for (const key of fields) if (typeof draft[key] !== 'string') throw Error('无效的草稿。')
-    if (album && (draft.lines?.length !== data.lines.length || !draft.lines.every((s) => typeof s === 'string')))
+    if (
+      album &&
+      (draft.lines?.length !== data.lines.length || !draft.lines.every((s) => typeof s === 'string'))
+    )
       throw Error('图注数量与已发布版本不一致。')
     for (const { name, data: encoded } of draft.images || []) {
       const bytes = Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0))
@@ -163,6 +172,7 @@ async function edit(post = null, draft = null) {
   }
   const current = draft || data
   for (const key of fields) $(key).value = current[key] ?? ''
+  lengthHint()
   $('slug').disabled = !!post
   $('markdown').hidden = album
   $('captions').hidden = !album
@@ -190,7 +200,9 @@ $('back').onclick = async () => {
   }
 }
 function form() {
-  const data = Object.fromEntries(fields.map((key) => [key, key === 'body' ? $(key).value : $(key).value.trim()]))
+  const data = Object.fromEntries(
+    fields.map((key) => [key, key === 'body' ? $(key).value : $(key).value.trim()])
+  )
   data.lines = [...$('captions').querySelectorAll('input')].map((el) => el.value)
   return data
 }
@@ -260,6 +272,7 @@ $('imageFile').onchange = () =>
     const body = $('body')
     body.setRangeText('\n![图片说明](./images/' + name + ')\n', body.selectionStart, body.selectionEnd, 'end')
     dirty = true
+    lengthHint()
     body.focus()
   })
 

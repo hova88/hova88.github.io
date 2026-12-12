@@ -6,39 +6,59 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>自动驾驶三维拆解 · Vis — hova</title>
   <meta name="description" content="从一帧真实点云出发，跟随 15 章可交互的三维演示，理解自动驾驶从空间感知到驾驶决策的技术演进。">
-  <meta name="theme-color" content="#0a0e13">
+  <meta name="theme-color" content="#0d0e0d">
   <meta property="og:title" content="自动驾驶三维拆解 · Vis">
   <meta property="og:description" content="从一帧真实点云出发，跟随 15 章可交互的三维演示，理解自动驾驶从空间感知到驾驶决策的技术演进。">
-  <meta property="og:image" content="https://hova88.github.io/vis/frames/hero.webp">
+  <meta property="og:image" content="https://hova88.github.io/vis/art/dawn.webp">
   <link rel="canonical" href="https://hova88.github.io/vis/">
   <link rel="icon" href="/assets/mark.svg">
+  <link rel="preload" href="/assets/fonts/noto-sans-sc.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/fonts.css">
   <link rel="stylesheet" href="/vis/common.css">
   <link rel="stylesheet" href="/vis/catalog.css">
-  <link rel="modulepreload" href="/vis/engine/stage.js">
+  <link rel="preload" href="/assets/fonts/noto-serif-sc.woff2" as="font" type="font/woff2" crossorigin>
   <script type="module" src="/vis/catalog.js"></script>
 </head>
 <body>
   <header class="mast wrap"><a class="signature" href="/" aria-label="hova 首页">hova</a>
     <nav aria-label="主导航"><a href="/book/">Book</a><a href="/vis/" aria-current="page">Vis</a><a href="/">Blog</a></nav></header>
   <main>
-    <section class="hero wrap" aria-labelledby="hero-title">
+    <section class="hero" aria-labelledby="hero-title">
       <div class="hero-art">
-        <img src="/vis/frames/hero.webp" alt="车身周围的蓝色相机视锥与被选中的橙色观测区域" width="1536" height="960" fetchpriority="high">
-        <div class="host" aria-hidden="true"></div>
+        <picture>
+          <source srcset="/vis/art/portrait.webp" media="(max-aspect-ratio: 9/10), (max-width: 610px) and (orientation: portrait)">
+          <img src="/vis/art/dawn.webp" alt="落日照进一座临水的混凝土建筑。银色轿跑停在光影交界处，远处是群山。" width="2880" height="1620" fetchpriority="high">
+        </picture>
       </div>
-      <div class="intro">
-        <div class="eyebrow">VIS &nbsp; / &nbsp; AUTONOMOUS DRIVING</div>
-        <h1 id="hero-title">自动驾驶<br>三维拆解<span>.</span></h1>
-        <p>从一帧真实点云出发，看一辆车如何感知空间、<br class="wide">预测运动，最后在路口做出决定。</p>
+      <div class="intro wrap">
+        <div class="hero-copy">
+          <div class="eyebrow"><span>自动驾驶</span><i></i>三维交互系列</div>
+          <h1 id="hero-title">看见之后</h1>
+          <p>从一帧点云，到一次路口决策。</p>
+        </div>
         <div class="launch">
-          <a class="primary" href="/vis/pointpillars/?play=1"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path fill="currentColor" stroke="none" d="M6 4q0-2 2-.9l13 7.8q1.7 1.1 0 2.2L8 20.9Q6 22 6 20Z"/></svg> 从第一章开始</a>
+          <a class="primary" href="/vis/pointpillars/?play=1&amp;sound=1"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path fill="currentColor" stroke="none" d="M6 4q0-2 2-.9l13 7.8q1.7 1.1 0 2.2L8 20.9Q6 22 6 20Z"/></svg><span>开始观看</span><small>19:40</small></a>
           <a class="featured" href="/vis/tesla-fsd-v15/">Tesla FSD v15 <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></a>
         </div>
       </div>
-      <button class="rotate" type="button" hidden><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><ellipse cx="12" cy="12" rx="9.8" ry="4.2" transform="rotate(-28 12 12)"/><circle cx="12" cy="12" r="7.6"/><path d="M3 14v4h4"/></svg><span>拖动旋转</span></button>
+      <div class="hero-foot wrap">
+        <a class="contents" href="#library"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="m5 9 7 7 7-7"/></svg><span>章节目录</span></a>
+        <button class="rotate" type="button" aria-haspopup="dialog" hidden><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><ellipse cx="12" cy="12" rx="9.8" ry="4.2" transform="rotate(-28 12 12)"/><circle cx="12" cy="12" r="7.6"/><path d="M3 14v4h4"/></svg><span>探索车身</span></button>
+      </div>
     </section>
-    <section class="library wrap" aria-labelledby="library-title">
+    <dialog id="studio" aria-label="车身三维展台">
+      <div class="host" aria-hidden="true"></div>
+      <header><p>hova <span>Vis</span></p>
+        <button class="close-studio" type="button" aria-label="返回封面"><svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="M5 5l14 14M5 19 19 5"/></svg></button>
+      </header>
+      <div class="studio-controller">
+        <p aria-live="polite" id="turn-hint">正在准备三维车身…</p>
+        <div role="group" aria-label="选择镜头" class="lenses" hidden>
+          <button type="button" data-lens="0" aria-pressed="true">全车</button><button type="button" data-lens="1" aria-pressed="false">前脸</button><button type="button" data-lens="2" aria-pressed="false">轮毂</button><button type="button" data-lens="3" aria-pressed="false">尾灯</button>
+        </div>
+      </div>
+    </dialog>
+    <section class="library wrap" id="library" aria-labelledby="library-title">
       <div class="bar">
         <h2 id="library-title">章节目录 <span>15 章 · 66 幕 · 19:40</span></h2>
         <div id="filters" role="group" aria-label="按主题筛选" hidden>
@@ -52,29 +72,29 @@
       <li data-group="0">
         <a class="chapter" href="/vis/pointpillars/">
           <div class="cover">
-            <img src="/vis/frames/pointpillars-0.webp" alt="" width="1040" height="671" decoding="async">
+            <img src="/vis/art/chapters/pointpillars.webp" alt="" width="1344" height="800" decoding="async">
             <span class="chapter-index">01</span>
             <span class="open-icon"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path fill="currentColor" stroke="none" d="M6 4q0-2 2-.9l13 7.8q1.7 1.1 0 2.2L8 20.9Q6 22 6 20Z"/></svg></span>
           </div>
-          <div class="chapter-head"><h3>PointPillars</h3><span class="metadata"><time>2019</time> · <time datetime="PT81S">01:21</time></span></div>
+          <div class="chapter-head"><h3>PointPillars</h3><span class="metadata"><time>2019</time> · <time datetime="PT82S">01:22</time></span></div>
           <p>点云如何变成一张图？</p>
         </a>
       </li>
       <li data-group="0">
         <a class="chapter" href="/vis/lss/">
           <div class="cover">
-            <img src="/vis/frames/lss-0.webp" alt="" width="1040" height="671" decoding="async">
+            <img src="/vis/art/chapters/lss.webp" alt="" width="1344" height="800" decoding="async">
             <span class="chapter-index">02</span>
             <span class="open-icon"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path fill="currentColor" stroke="none" d="M6 4q0-2 2-.9l13 7.8q1.7 1.1 0 2.2L8 20.9Q6 22 6 20Z"/></svg></span>
           </div>
-          <div class="chapter-head"><h3>Lift, Splat, Shoot</h3><span class="metadata"><time>2020</time> · <time datetime="PT86S">01:26</time></span></div>
+          <div class="chapter-head"><h3>Lift, Splat, Shoot</h3><span class="metadata"><time>2020</time> · <time datetime="PT87S">01:27</time></span></div>
           <p>一个像素有多远？</p>
         </a>
       </li>
       <li data-group="0">
         <a class="chapter" href="/vis/bevfusion/">
           <div class="cover">
-            <img src="/vis/frames/bevfusion-2.webp" alt="" width="1040" height="671" decoding="async">
+            <img src="/vis/art/chapters/bevfusion.webp" alt="" width="1344" height="800" decoding="async">
             <span class="chapter-index">03</span>
             <span class="open-icon"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path fill="currentColor" stroke="none" d="M6 4q0-2 2-.9l13 7.8q1.7 1.1 0 2.2L8 20.9Q6 22 6 20Z"/></svg></span>
           </div>
@@ -85,7 +105,7 @@
       <li data-group="0">
         <a class="chapter" href="/vis/bevformer/">
           <div class="cover">
-            <img src="/vis/frames/bevformer-2.webp" alt="" width="1040" height="671" loading="lazy" decoding="async">
+            <img src="/vis/art/chapters/bevformer.webp" alt="" width="1344" height="800" loading="lazy" decoding="async">
             <span class="chapter-index">04</span>
             <span class="open-icon"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path fill="currentColor" stroke="none" d="M6 4q0-2 2-.9l13 7.8q1.7 1.1 0 2.2L8 20.9Q6 22 6 20Z"/></svg></span>
           </div>
@@ -96,7 +116,7 @@
       <li data-group="0">
         <a class="chapter" href="/vis/occ3d/">
           <div class="cover">
-            <img src="/vis/frames/occ3d-0.webp" alt="" width="1040" height="671" loading="lazy" decoding="async">
+            <img src="/vis/art/chapters/occ3d.webp" alt="" width="1344" height="800" loading="lazy" decoding="async">
             <span class="chapter-index">05</span>
             <span class="open-icon"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path fill="currentColor" stroke="none" d="M6 4q0-2 2-.9l13 7.8q1.7 1.1 0 2.2L8 20.9Q6 22 6 20Z"/></svg></span>
           </div>
@@ -107,40 +127,40 @@
       <li data-group="1">
         <a class="chapter" href="/vis/uniad/">
           <div class="cover">
-            <img src="/vis/frames/uniad-2.webp" alt="" width="1040" height="671" loading="lazy" decoding="async">
+            <img src="/vis/art/chapters/uniad.webp" alt="" width="1344" height="800" loading="lazy" decoding="async">
             <span class="chapter-index">06</span>
             <span class="open-icon"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path fill="currentColor" stroke="none" d="M6 4q0-2 2-.9l13 7.8q1.7 1.1 0 2.2L8 20.9Q6 22 6 20Z"/></svg></span>
           </div>
-          <div class="chapter-head"><h3>UniAD</h3><span class="metadata"><time>2023</time> · <time datetime="PT68S">01:08</time></span></div>
+          <div class="chapter-head"><h3>UniAD</h3><span class="metadata"><time>2023</time> · <time datetime="PT69S">01:09</time></span></div>
           <p>骑行者会先到路口吗？</p>
         </a>
       </li>
       <li data-group="1">
         <a class="chapter" href="/vis/vad/">
           <div class="cover">
-            <img src="/vis/frames/vad-0.webp" alt="" width="1040" height="671" loading="lazy" decoding="async">
+            <img src="/vis/art/chapters/vad.webp" alt="" width="1344" height="800" loading="lazy" decoding="async">
             <span class="chapter-index">07</span>
             <span class="open-icon"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path fill="currentColor" stroke="none" d="M6 4q0-2 2-.9l13 7.8q1.7 1.1 0 2.2L8 20.9Q6 22 6 20Z"/></svg></span>
           </div>
-          <div class="chapter-head"><h3>VAD</h3><span class="metadata"><time>2023</time> · <time datetime="PT66S">01:06</time></span></div>
+          <div class="chapter-head"><h3>VAD</h3><span class="metadata"><time>2023</time> · <time datetime="PT67S">01:07</time></span></div>
           <p>把道路写成一串向量</p>
         </a>
       </li>
       <li data-group="1">
         <a class="chapter" href="/vis/navsim/">
           <div class="cover">
-            <img src="/vis/frames/navsim-1.webp" alt="" width="1040" height="671" loading="lazy" decoding="async">
+            <img src="/vis/art/chapters/navsim.webp" alt="" width="1344" height="800" loading="lazy" decoding="async">
             <span class="chapter-index">08</span>
             <span class="open-icon"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path fill="currentColor" stroke="none" d="M6 4q0-2 2-.9l13 7.8q1.7 1.1 0 2.2L8 20.9Q6 22 6 20Z"/></svg></span>
           </div>
-          <div class="chapter-head"><h3>NAVSIM</h3><span class="metadata"><time>2024</time> · <time datetime="PT71S">01:11</time></span></div>
+          <div class="chapter-head"><h3>NAVSIM</h3><span class="metadata"><time>2024</time> · <time datetime="PT72S">01:12</time></span></div>
           <p>怎么给一次驾驶打分？</p>
         </a>
       </li>
       <li data-group="1">
         <a class="chapter" href="/vis/emma/">
           <div class="cover">
-            <img src="/vis/frames/emma-2.webp" alt="" width="1040" height="671" loading="lazy" decoding="async">
+            <img src="/vis/art/chapters/emma.webp" alt="" width="1344" height="800" loading="lazy" decoding="async">
             <span class="chapter-index">09</span>
             <span class="open-icon"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path fill="currentColor" stroke="none" d="M6 4q0-2 2-.9l13 7.8q1.7 1.1 0 2.2L8 20.9Q6 22 6 20Z"/></svg></span>
           </div>
@@ -151,29 +171,29 @@
       <li data-group="1">
         <a class="chapter" href="/vis/diffusiondrive/">
           <div class="cover">
-            <img src="/vis/frames/diffusiondrive-1.webp" alt="" width="1040" height="671" loading="lazy" decoding="async">
+            <img src="/vis/art/chapters/diffusiondrive.webp" alt="" width="1344" height="800" loading="lazy" decoding="async">
             <span class="chapter-index">10</span>
             <span class="open-icon"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path fill="currentColor" stroke="none" d="M6 4q0-2 2-.9l13 7.8q1.7 1.1 0 2.2L8 20.9Q6 22 6 20Z"/></svg></span>
           </div>
-          <div class="chapter-head"><h3>DiffusionDrive</h3><span class="metadata"><time>2025</time> · <time datetime="PT68S">01:08</time></span></div>
+          <div class="chapter-head"><h3>DiffusionDrive</h3><span class="metadata"><time>2025</time> · <time datetime="PT69S">01:09</time></span></div>
           <p>怎样从噪声中选一条路？</p>
         </a>
       </li>
       <li data-group="2">
         <a class="chapter" href="/vis/waymo-world-model/">
           <div class="cover">
-            <img src="/vis/frames/waymo-world-model-2.webp" alt="" width="1040" height="671" loading="lazy" decoding="async">
+            <img src="/vis/art/chapters/waymo-world-model.webp" alt="" width="1344" height="800" loading="lazy" decoding="async">
             <span class="chapter-index">11</span>
             <span class="open-icon"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path fill="currentColor" stroke="none" d="M6 4q0-2 2-.9l13 7.8q1.7 1.1 0 2.2L8 20.9Q6 22 6 20Z"/></svg></span>
           </div>
-          <div class="chapter-head"><h3>Waymo World Model</h3><span class="metadata"><time>2026</time> · <time datetime="PT68S">01:08</time></span></div>
+          <div class="chapter-head"><h3>Waymo World Model</h3><span class="metadata"><time>2026</time> · <time datetime="PT69S">01:09</time></span></div>
           <p>重走一遍刚才的路口</p>
         </a>
       </li>
       <li data-group="2">
         <a class="chapter" href="/vis/alpamayo/">
           <div class="cover">
-            <img src="/vis/frames/alpamayo-0.webp" alt="" width="1040" height="671" loading="lazy" decoding="async">
+            <img src="/vis/art/chapters/alpamayo.webp" alt="" width="1344" height="800" loading="lazy" decoding="async">
             <span class="chapter-index">12</span>
             <span class="open-icon"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path fill="currentColor" stroke="none" d="M6 4q0-2 2-.9l13 7.8q1.7 1.1 0 2.2L8 20.9Q6 22 6 20Z"/></svg></span>
           </div>
@@ -184,40 +204,40 @@
       <li data-group="2">
         <a class="chapter" href="/vis/xpeng-vla/">
           <div class="cover">
-            <img src="/vis/frames/xpeng-vla-2.webp" alt="" width="1040" height="671" loading="lazy" decoding="async">
+            <img src="/vis/art/chapters/xpeng-vla.webp" alt="" width="1344" height="800" loading="lazy" decoding="async">
             <span class="chapter-index">13</span>
             <span class="open-icon"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path fill="currentColor" stroke="none" d="M6 4q0-2 2-.9l13 7.8q1.7 1.1 0 2.2L8 20.9Q6 22 6 20Z"/></svg></span>
           </div>
-          <div class="chapter-head"><h3>XPENG VLA</h3><span class="metadata"><time>2026</time> · <time datetime="PT74S">01:14</time></span></div>
+          <div class="chapter-head"><h3>XPENG VLA</h3><span class="metadata"><time>2026</time> · <time datetime="PT75S">01:15</time></span></div>
           <p>任务、动作和车身怎样配合？</p>
         </a>
       </li>
       <li data-group="2">
         <a class="chapter" href="/vis/waymo-driver/">
           <div class="cover">
-            <img src="/vis/frames/waymo-driver-0.webp" alt="" width="1040" height="671" loading="lazy" decoding="async">
+            <img src="/vis/art/chapters/waymo-driver.webp" alt="" width="1344" height="800" loading="lazy" decoding="async">
             <span class="chapter-index">14</span>
             <span class="open-icon"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path fill="currentColor" stroke="none" d="M6 4q0-2 2-.9l13 7.8q1.7 1.1 0 2.2L8 20.9Q6 22 6 20Z"/></svg></span>
           </div>
-          <div class="chapter-head"><h3>Waymo Driver</h3><span class="metadata"><time>2026</time> · <time datetime="PT75S">01:15</time></span></div>
+          <div class="chapter-head"><h3>Waymo Driver</h3><span class="metadata"><time>2026</time> · <time datetime="PT76S">01:16</time></span></div>
           <p>无人运营的边界在哪里？</p>
         </a>
       </li>
       <li data-group="2">
         <a class="chapter" href="/vis/tesla-fsd-v15/">
           <div class="cover">
-            <img src="/vis/frames/tesla-fsd-v15-4.webp" alt="" width="1040" height="671" loading="lazy" decoding="async">
+            <img src="/vis/art/chapters/tesla-fsd-v15.webp" alt="" width="1344" height="800" loading="lazy" decoding="async">
             <span class="chapter-index">15</span>
             <span class="open-icon"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path fill="currentColor" stroke="none" d="M6 4q0-2 2-.9l13 7.8q1.7 1.1 0 2.2L8 20.9Q6 22 6 20Z"/></svg></span>
           </div>
-          <div class="chapter-head"><h3>Tesla FSD v15</h3><span class="metadata"><time>2026</time> · <time datetime="PT159S">02:39</time></span></div>
+          <div class="chapter-head"><h3>Tesla FSD v15</h3><span class="metadata"><time>2026</time> · <time datetime="PT160S">02:40</time></span></div>
           <p>屏幕里的画面如何关联驾驶？</p>
         </a>
       </li>
       </ol>
       <section id="compare" aria-labelledby="compare-title">
     <div class="eyebrow">2026 / 12</div>
-    <h2 id="compare-title">前沿方案能直接比较吗？</h2>
+    <h2 id="compare-title">五种方案，五种尺度</h2>
     <p>先看系统负责什么、在哪些条件下运行，再看公开证据衡量了什么。五个案例回答的问题不同，无法用一个数字排出高下。</p>
     <div class="comparison-row headings"><span>系统与用途</span><span>能观察什么</span><span>证据的边界</span></div>
     <div class="comparison-row">
@@ -247,12 +267,12 @@
     </div>
   </section>
       <aside class="notes">
-        <h2>如何读这组演示</h2>
-        <p>点播放键看演示，点扬声器听中文旁白。拖动场景可旋转视角，调节参数会暂停播放。每幕下方都能查到公式、假设和原始资料。</p>
+        <h2>观看说明</h2>
+        <p>点播放键看演示，点扬声器听中文旁白。拖动场景可旋转视角，调节参数会暂停播放。打开原理页，可以查看这一幕的公式、假设和出处。</p>
         <p>前四章使用同一组 nuScenes 传感器样本。后续实验将论文里的机制放入合成场景。前沿系统的运行范围、驾驶责任和评价口径各有不同。资料核对至 2026 年 12 月 12 日。</p>
       </aside>
     </section>
   </main>
-  <footer class="wrap"><span>hova88 © 2026</span><a href="https://github.com/hova88/hova88.github.io/tree/master/vis" rel="noopener">GitHub <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="M5 19 19 5M6 5h13v13"/></svg></a></footer>
+  <footer class="wrap"><a class="signature" aria-label="hova 首页" href="/">hova</a><span>© 2026</span><a href="https://github.com/hova88/hova88.github.io/tree/master/vis" rel="noopener">GitHub <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="M5 19 19 5M6 5h13v13"/></svg></a></footer>
 </body>
 </html>

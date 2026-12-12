@@ -212,9 +212,28 @@ export async function getPacket(id) {
     id === 'lss' ? read('model-artifacts.json') : null
   ])
   const array = new Float32Array(raw)
-  if (array.length !== 34688 * 5 || annotations.sampleToken !== rig.sample_token) throw Error('传感器样本不完整。')
-  const points = Array.from({ length: array.length / 5 }, (_, i) => Array.from(array.subarray(i * 5, i * 5 + 5)))
+  if (array.length !== 34688 * 5 || annotations.sampleToken !== rig.sample_token)
+    throw Error('传感器样本不完整。')
+  const points = Array.from({ length: array.length / 5 }, (_, i) =>
+    Array.from(array.subarray(i * 5, i * 5 + 5))
+  )
   const packet = { rig, points, boxes: annotations.boxes, artifacts }
   if (features) packet.lss = lssPacket(features)
   return packet
+}
+// This counts returns against the *exported* yaw-only box. It is not the
+// official annotation field, which is preserved independently in the JSON.
+export function boxMembership({ center, dimensions, yaw }) {
+  const c = Math.cos(yaw),
+    s = Math.sin(yaw)
+  const [l, w, h] = dimensions
+  return ([x, y, z]) => {
+    const dx = x - center[0],
+      dy = y - center[1]
+    return (
+      Math.abs(c * dx + s * dy) <= l * 0.5 &&
+      Math.abs(c * dy - s * dx) <= w * 0.5 &&
+      Math.abs(z - center[2]) <= h * 0.5
+    )
+  }
 }

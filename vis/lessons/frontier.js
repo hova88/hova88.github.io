@@ -4,7 +4,6 @@ import { truckSize } from '../engine/kinematics.js'
 import {
   V,
   C,
-  release,
   clamp,
   group,
   ink,
@@ -19,6 +18,7 @@ import {
   lines,
   box,
   cells,
+  samples,
   frame,
   ribbon,
   grid,
@@ -27,21 +27,15 @@ import {
   paint,
   surface
 } from '../engine/geometry.js'
-import {
-  f,
-  pct,
-  report,
-  tint,
-  animatePath,
-  track,
-  locator,
-  reflectedFrame,
-  pulse,
-  viewCone,
-  calibrationBox
-} from '../engine/illustrate.js'
-import { exhibit } from '../engine/stage.js'
-import { vehicle, sensorRack } from '../engine/vehicle.js'
+import { f, pct, report, tint, animatePath, track, locator, pulse, viewCone } from '../engine/illustrate.js'
+import { direct, exhibit } from '../engine/stage.js'
+import { causeway } from '../engine/causeway.js'
+import { compass, sweep, plate, opticalTrace, typeOnPlane } from '../engine/diagram.js'
+import { showroom } from '../engine/showroom.js'
+import { buildings, district, garage, scale } from '../engine/district.js'
+import { captures, cameras, times, textureAt } from './multicam.js'
+import { featureField, exposure } from './sequence.js'
+import { vehicle, sensorRack, ghost } from '../engine/vehicle.js'
 import { junction, lorry, cyclist } from '../engine/street.js'
 import {
   gap,
@@ -58,57 +52,10 @@ import {
   conflict
 } from './motion.js'
 
-// A time-offset pose uses outline geometry to keep it distinct from other actors.
-function ghost(g, c = C.ice) {
-  const o = group(g)
-  const profile = [
-    [-2.4, 0.24],
-    [-2.33, 0.73],
-    [-1.28, 0.97],
-    [-0.48, 1.43],
-    [0.14, 1.55],
-    [0.91, 1.46],
-    [1.89, 1.1],
-    [2.37, 0.94],
-    [2.33, 0.24],
-    [-2.4, 0.24]
-  ]
-  for (const s of [-1, 1]) {
-    const outline = profile.map(([z, y]) => [s * (0.96 - 0.26 * Math.max(0, y - 0.86)), y, z])
-    stroke(o, outline, c, 0.92)
-    stroke(
-      o,
-      [
-        [s * 0.96, 0.76, -2.27],
-        [s * 0.96, 0.94, 0],
-        [s * 0.96, 1.09, 1.83]
-      ],
-      c,
-      0.66
-    )
-    for (const z of [-1.42, 1.42]) {
-      const wheel = ring(o, [s * 0.97, 0.36, z], 0.36, 0.032, c, 0.84)
-      wheel.rotation.set(0, Math.PI / 2, 0)
-    }
-  }
-  for (const [z, y] of profile.slice(0, 9)) {
-    const w = 0.96 - 0.26 * Math.max(0, y - 0.86)
-    stroke(
-      o,
-      [
-        [-w, y, z],
-        [w, y, z]
-      ],
-      c,
-      0.68
-    )
-  }
-  box(o, [0, 0.52, 0], [1.88, 0.76, 4.62], ink(c, 0.075))
-  return o
-}
 function branchTest(a) {
   const m = exhibit([25, 16, 5.2], [0, 0.71, -10.6]),
     g = m.root
+  direct(m, [0, [20.717, 11.867, 7.416]], [0.451], [1, [23.17, 19.91, 0.362]])
   junction(g, { details: false, crossing: false, z: -30 })
   const car = vehicle(g),
     twin = ghost(g, C.ice)
@@ -153,6 +100,7 @@ function branchTest(a) {
 function occluded(x) {
   const m = exhibit([10.8, 17.5, 9.67], [-3.08, 0.42, -7.33]),
     g = m.root
+  direct(m, [0, [2.529, 4.47, 9.129], [-1.385, 1.673, -6.471]], [0.451], [1, [4.927, 20.686, 8.702]])
   junction(g, { details: false })
   vehicle(g)
   lorry(g, [x, 0, -7.1])
@@ -243,7 +191,9 @@ function weather(option) {
 function dual(delta) {
   const m = exhibit([7.84, 5.29, 10.74], [0, 1.44, 1.47]),
     g = m.root
-  grid(g, [0, 0, 0], 42, 0.5, 0x325272, 0.61)
+  sweep(g, [0, -0.295, 0], 11, 0.61)
+  grid(g, [0, 0, 0], 42, 0.5, C.gray, 0.371)
+  direct(m, [0], [1, [3.552, 3.16, 9.921], [0, 1.776, 2.264]])
   lorry(g, [0, 0, 0])
   const coords = []
   for (let i = 0; i < 22; i++)
@@ -284,62 +234,95 @@ export function waymoworldmodel(step, v) {
 }
 
 function timeline(index) {
-  const m = exhibit([9.1, 10.78, 12.46], [0.14, 1.74, -0.39]),
-    g = m.root
-  calibrationBox(m)
-  vehicle(g)
-  const angles = [-0.19, 0.19, -1.25, 1.25, -2.63, 2.63]
-  const slots = [-2, -1, -0.5, -0.1, 0]
-  const at = slots[index]
+  const m = exhibit([7.33, 8.89, 15.44], [0.09, 2.45, -1.78])
+  const g = m.root
+  m.angle = 36.8
+  direct(m, [0, [0.894, 5.645, 16.48]], [0.495, [-4.69, 6.187, 17.89]], [1])
+  sweep(g, [0, -0.166, -1.22], 12, 0.33)
+  const at = times[index]
+  vehicle(g, [0, 0, 1.1], undefined, 0.031)
+  const strips = []
   let active = 0
-  angles.forEach((a, k) => {
-    const front = k < 2
-    const dirs = front ? [0, 1, 2, 3, 4] : [1, 3, 4]
-    const root = group(g, [4.36 * Math.sin(a), 0, -4.36 * Math.cos(a)])
-    root.rotation.y = -a
-    for (const j of dirs) {
-      const h = 0.5 + j * 0.744,
-        selected = j === index,
-        c = selected ? C.amber : C.ice
-      if (selected) active++
-      const tile = group(root, [0, h, 0])
-      box(tile, [0, 0, 0], [1.47, 0.603, 0.034], ink(c, selected ? 0.38 : 0.118))
-      frame(tile, [0, 0, 0], [1.47, 0.603, 0.036], c, selected ? 1 : 0.45)
-      const strokes = []
-      for (let q = 0; q < 6; q++) {
-        const x = (q - 2.5) * 0.22
-        strokes.push([
-          [x, -0.232, 0.027],
-          [x, 0.235, 0.027]
-        ])
-      }
-      lines(tile, strokes, c, 0.26)
-      stroke(
-        tile,
-        [
-          [-0.71, 0, 0.028],
-          [0.71, 0, 0.028]
-        ],
-        c,
-        0.45
-      )
-      if (selected) {
-        const pos = [root.position.x, h, root.position.z]
-        stroke(g, [[0, 1.42, 0], pos], c, 0.68)
-        animatePath(m, [pos, [0, 1.42, 0]], c, 0.067, 2, k / 6)
+  const width = 2.13,
+    height = (width * 9) / 16
+  const radius = 6.856
+  // Arrange the six channels like the negatives on a curved light table.
+  // Each row has a fixed timestamp, including gaps in the side cameras.
+  for (const [i, k] of [4, 2, 0, 1, 3, 5].entries()) {
+    const a = (i - 2.5) * 0.345
+    const column = group(g, [radius * Math.sin(a), 0, 1.684 - radius * Math.cos(a)])
+    column.rotation.y = -a
+    strips[k] = column
+    const label = '0' + cameras[k].id
+    typeOnPlane(column, label, [0, 0.028, 0.816], 1.618, C.white, 0.79)
+    for (let j = 0; j < 5; j++) {
+      if (captures.some((x) => x.view === k && x.slot === j)) continue
+      const h = 0.746 + j * 1.286
+      const edge = width / 2 - 0.054
+      for (const side of [-1, 1]) {
+        stroke(
+          column,
+          [
+            [side * edge, h + 0.069, 0],
+            [side * edge, h - 0.069, 0]
+          ],
+          C.ice,
+          0.47
+        )
+        stroke(
+          column,
+          [
+            [side * edge, h, 0],
+            [side * (edge - 0.143), h, 0]
+          ],
+          C.ice,
+          0.47
+        )
       }
     }
+  }
+  captures.forEach(({ view, slot }, i) => {
+    const column = strips[view]
+    const h = 0.746 + slot * 1.286,
+      selected = slot === index
+    const tile = group(column, [0, h, selected ? 0.284 : 0])
+    box(tile, [0, 0, -0.026], [width + 0.029, height + 0.03, 0.042], paint(0x635d52, 0.82, 0.26), 0.018)
+    const face = ink(0xffffff, 1, { map: textureAt(i) })
+    face.color.setScalar(selected ? 1.269 : 0.327)
+    const screen = new T.Mesh(new T.PlaneGeometry(width, height), face)
+    tile.add(screen)
+    if (!selected) return
+    active++
+    const l = 0.5 * width,
+      r = height * 0.5
+    for (const sign of [-1, 1]) {
+      box(tile, [0, sign * r, 0.007], [width + 0.016, 0.019, 0.01], ink(C.amber))
+      box(tile, [l * sign, 0, 0.007], [0.019, height, 0.01], ink(C.amber))
+    }
+    const target = tile.localToWorld(new T.Vector3(0, -r - 0.01, 0.001))
+    const p = [target.toArray(), [target.x * 0.763, h * 0.49 + 0.437, target.z + 0.713], [0, 1.665, 1.09]]
+    opticalTrace(m, p, C.amber)
   })
-  const n = Math.round(10 * Math.min(1.9, Math.abs(at)))
-  for (let i = 0; i < 20; i++)
-    box(
-      g,
-      [-1.94 + i * 0.2, 0.11, 3.1],
-      [0.118, i === n ? 0.49 : 0.118, 0.118],
-      ink(i === n && at >= -1.9 ? C.amber : C.mint)
-    )
-  m.label([0, 3.94, -4.29], '广角 + 长焦', C.ice)
-  m.label([0.33, 0.4, 3.36], '20 个位姿', C.mint)
+  const n = Math.round(10 * Math.abs(at))
+  const blocks = []
+  for (let i = 0; i < 20; i++) {
+    const x = (9.5 - i) * 0.208
+    const h = i === n ? 0.479 : 0.063
+    blocks.push([[x, h * 0.5, 4.36], [0.137, h, 0.213], i === n ? C.amber : C.mint])
+  }
+  plate(g, [0, -0.019, 4.36], 4.28, 0.42, 0.077, 0.026)
+  samples(g, blocks)
+  m.label([0, 6.691, -5.21], '广角 / 长焦', C.amber, [-41, 0])
+  m.label([1.6, 0.54, 4.36], '20 个位姿', C.mint, [8, -3])
+  m.trace = {
+    title: '各镜头在 ' + f(at, 1) + ' s 的采样',
+    head: ['镜头', '编号', '采样时刻 / s', '本时刻'],
+    rows: cameras.map((c, k) => {
+      const taken = captures.filter((v) => k === v.view).map((v) => v.t)
+      return [c.name, c.id, taken.join(' · '), taken.includes(at) ? '1 帧' : '—']
+    }),
+    note: '每张照片取自同一段模拟行车。采样时刻和镜头编号依据 NVIDIA 轨迹任务的模型卡。相机安装位置、焦距和路况为演示设定。位姿从 −1.9 秒到当前，间隔 0.1 秒，−2 秒只有前向图像。'
+  }
   return report(
     m,
     [
@@ -394,15 +377,20 @@ function integrateView(curvature) {
   const mid = points[32]
   const m = exhibit([mid[0] + 17.65, 30, mid[2] + 19.86], [mid[0], 0, mid[2]]),
     g = m.root
-  grid(g, [0, -0.068, -11], 60, 1, 0x46708a, 0.41)
-  ribbon(g, points, 2.72, 0x204863, 0.43)
+  causeway(m, points, { half: 2.01, rail: false })
+  direct(
+    m,
+    [0, [mid[0] + 8.32, 18.225, mid[2] + 22.14]],
+    [0.482],
+    [1, [mid[0] + 3.561, 34.43, mid[2] + 15.53]]
+  )
   ribbon(g, points, 0.117, C.mint)
   const car = vehicle(g)
   for (let i = 1; i < points.length; i++) {
     marker(g, points[i], i % 10 === 0 ? 0.184 : 0.089, i % 10 === 0 ? C.amber : C.mint)
     if (i % 10 === 0) m.label([points[i][0], 0.56, points[i][2]], i / 10 + ' s', C.amber)
   }
-  const curve = new T.CatmullRomCurve3(path3(path, 0.19).map(V))
+  const curve = new T.CatmullRomCurve3(path3(path, 0.006).map(V))
   m.animate((t) => {
     const k = clamp(t * 1.28)
     curve.getPoint(k, car.position)
@@ -428,7 +416,9 @@ function evaluate(k) {
     g = m.root
   const truth = integrate(0.031, 4, 50).path
   const curves = [0.064, -0.004, 0.043, 0.021, 0.026, 0.032].slice(0, k)
-  grid(g, [1, -0.021, -9], 40, 1, 0x39516a, 0.61)
+  sweep(g, [1, -0.18, -9], 19, 0.445)
+  grid(g, [1, -0.021, -9], 56, 0.65, C.gray, 0.38)
+  direct(m, [0, [13.584, 11.429, 7.326]], [1])
   vehicle(g)
   const estimates = curves.map((c) => integrate(c, 4, 50).path)
   const errors = estimates.map((path) => ade(truth, path)),
@@ -441,7 +431,8 @@ function evaluate(k) {
     animatePath(m, p, c, 0.14, 1)
     m.label(p.at(-1), f(errors[i]) + ' m', c)
     if (i === 0)
-      for (let j = 10; j <= 50; j += 10) stroke(g, [p[j], [truth[j][0], 0.06, truth[j][1]]], C.amber, 0.68, 0.142)
+      for (let j = 10; j <= 50; j += 10)
+        stroke(g, [p[j], [truth[j][0], 0.06, truth[j][1]]], C.amber, 0.68, 0.142)
   })
   m.trace = {
     title: '每条轨迹与记录的距离',
@@ -474,7 +465,9 @@ function suite(layer) {
     g = m.root
   const car = vehicle(g)
   sensorRack(car, { full: true })
-  grid(g, [0, -0.027, 0], 40, 0.65, 0x31556f, 0.47)
+  sweep(g, [0, -0.316, 0], 10, 0.39)
+  grid(g, [0, -0.027, 0], 54, 0.45, C.gray, 0.283)
+  direct(m, [0, [7.18, 3.644, -6.61]], [0.51], [1, [8.56, 7.216, 1.69]])
   const eye = (angle, r, h) => [Math.sin(angle) * r, h, -Math.cos(angle) * r]
   if (layer === 0 || layer === 1) {
     for (let i = 0; i < 13; i++) {
@@ -550,7 +543,9 @@ function suite(layer) {
 function radialVelocity(deg) {
   const m = exhibit([9.13, 23.14, 7.52], [0, 0.31, -6.69]),
     g = m.root
-  grid(g, [0, -0.048, -6], 40, 1, 0x42566b, 0.55)
+  sweep(g, [0, -0.247, -6], 15, 0.48)
+  grid(g, [0, -0.048, -6], 42, 1, C.gray, 0.44)
+  direct(m, [0], [1, [3.72, 25.28, 6.17]])
   const car = vehicle(g)
   sensorRack(car, { full: true })
   const theta = rad(deg),
@@ -594,47 +589,111 @@ function radialVelocity(deg) {
 function operations(level) {
   const m = exhibit([13, 17.8, 17.8], [0, 0.65, 0]),
     g = m.root
-  grid(g, [0, -0.059, 0], 40, 1, 0x354458, 0.47)
+  m.angle = 37.3
+  const site = group(g)
+  site.name = 'avenue'
+  site.userData.visibility = {
+    focus: [0, 0],
+    details: false,
+    range: 12,
+    z: 0,
+    weather: [0, 0.42, 0.84, 1][level]
+  }
+  direct(m, [0, [9.51, 21.22, 15.38]], [1, [14.713, 20.113, 14.48]])
+  m.fog = [0.002, 0.005, 0.009, 0.012][level]
+  sweep(g, [0, -0.475, 0], 21, 0.19)
   const caps = [2, 1, 0, 2, 2, 0, 1, 2, 1],
     rand = random(292)
+  const skyline = buildings(site, 529)
+  const base = box(site, [0, -0.174, 0], [16.293, 0.332, 16.293], paint(0x292927, 0.26, 0.385), 0.125)
+  base.receiveShadow = true
+  const sidewalks = [],
+    markings = [],
+    water = []
   let active = 0
-  const houses = []
   for (let i = 0; i < 9; i++) {
     const x = ((i % 3) - 1) * 5,
       z = (Math.floor(i / 3) - 1) * 5
     const allowed = level <= caps[i]
-    const c = allowed ? C.mint : level === 3 ? C.gray : C.hot
+    const c = allowed ? C.mint : C.gray
     if (allowed) active++
-    box(g, [x, 0.106, z], [4.13, 0.21, 4.13], ink(c, allowed ? 0.26 : 0.156))
-    frame(g, [x, 0.108, z], [4.13, 0.21, 4.13], c, 0.66)
+    sidewalks.push([[x, 0.056, z], [4.143, 0.126, 4.143], allowed ? 0x7b756c : 0x414549])
+    for (const sign of [-1, 1]) {
+      for (let j = -8; j <= 8; j++) {
+        const u = j * 0.229
+        markings.push([[x + u, 0.009, z + sign * 2.501], [0.116, 0.008, 0.018], 0xaba390])
+        markings.push([[x + sign * 2.501, 0.009, z + u], [0.018, 0.008, 0.116], 0xaba390])
+      }
+      for (let j = -2; j <= 2; j++)
+        for (const toward of [-1, 1]) {
+          markings.push([
+            [x + toward * 2.067, 0.009, z + sign * 2.516 + 0.134 * j],
+            [0.091, 0.012, 0.08],
+            0x9d9b93
+          ])
+          markings.push([
+            [x + sign * 2.516 + 0.134 * j, 0.009, z + toward * 2.067],
+            [0.08, 0.012, 0.091],
+            0x9d9b93
+          ])
+        }
+    }
     for (let j = 0; j < 6; j++) {
-      const h = 0.66 + rand() * 2.84
-      houses.push([
-        [x - 1.22 + (j % 3) * 1.135, h / 2 + 0.218, z - 0.97 + Math.floor(j / 3) * 1.79],
-        [0.87, h, 1.29],
-        allowed ? 0x315c69 : 0x283841
-      ])
+      const w = 0.763 + rand() * 0.242,
+        h = 0.515 + rand() ** 2 * 2.29,
+        d = 1.049 + 0.34 * rand()
+      const tone = allowed ? 0x796e61 : 0x494745
+      skyline.block(x - 1.197 + (j % 3) * 1.195, 0.119, z - 0.873 + Math.floor(j / 3) * 1.748, w, h, d, tone)
     }
-    if (!allowed) {
-      box(g, [x, 0.4, z], [4.48, 0.069, 4.48], ink(0x409be1, 0.4))
-      continue
-    }
-    const road = [
-      [x - 2.49, 0.09, z - 2.49],
-      [x - 2.49, 0.09, z + 2.49],
-      [x + 2.49, 0.09, z + 2.49],
-      [x + 2.49, 0.09, z - 2.49],
-      [x - 2.49, 0.09, z - 2.49]
-    ]
-    stroke(g, road, C.mint, 0.96)
-    const cursor = marker(g, road[0], 0.125, C.mint)
-    m.animate((t) => {
-      const progress = ((t + i / 9) % 1) * 4,
-        j = Math.floor(progress)
-      cursor.position.lerpVectors(V(road[j]), V(road[j + 1]), progress - j)
+    if (!allowed) water.push([[x, 0.126, z], [4.46, 0.051, 4.46], 0x435969])
+    const r = 2.279
+    const road = path2(96, (t) => {
+      const a = t * tau,
+        dx = Math.cos(a),
+        dz = Math.sin(a)
+      const k = r / Math.pow(dx ** 14 + dz ** 14, 1 / 14)
+      return [x + k * dx, 0.184, z + k * dz]
     })
+    ribbon(g, road, allowed ? 0.059 : 0.021, c, allowed ? 0.99 : 0.42)
+    if (allowed) {
+      ribbon(g, road, 0.28, c, 0.16)
+      const cursor = marker(g, road[0], 0.071, C.white)
+      const spline = new T.CatmullRomCurve3(road.map(V))
+      m.animate((t) => spline.getPointAt((t + i / 9) % 1, cursor.position))
+    }
   }
-  cells(g, houses, 1, { lit: true })
+  cells(site, sidewalks, 1, { lit: true }).receiveShadow = true
+  cells(site, markings, 0.61)
+  if (water.length) {
+    const layer = cells(site, water, 0.77, { lit: true })
+    layer.material.roughness = 0.142
+    layer.material.metalness = 0.361
+    layer.receiveShadow = true
+  }
+  skyline.finish()
+  if (level > 0) {
+    const drops = Array.from({ length: level * 687 }, () => {
+      const x = rand() * 17 - 8.5,
+        y = rand() * 6,
+        z = rand() * 17 - 8.5
+      return [
+        [x, y, z],
+        [x + 0.053, y - 0.185, z + 0.01]
+      ]
+    })
+    const rain = lines(site, drops, 0xadc8d7, 0.114 + 0.042 * level)
+    m.animate((t) => (rain.position.y = -((t * 9.48) % 1.21)))
+  }
+  m.trace = {
+    title: '九个等面积示例街区的运营上限',
+    head: ['街区', '最高可用等级', '当前状态'],
+    rows: caps.map((threshold, i) => [
+      i + 1,
+      ['正常', '局部积水', '大范围积水'][threshold],
+      threshold >= level ? '开放' : '暂缓'
+    ]),
+    note: '从左上依次编号。调整天气后，逐一检查九个街区，开放面积占比等于通过检查的街区数除以九。阈值仅用于说明设计运行域，不代表 Waymo 的实际决策。'
+  }
   m.label([0, 3.74, 0], level === 3 ? '暂停运营' : '开放 ' + active + ' 个街区', level === 3 ? C.hot : C.mint)
   return report(
     m,
@@ -651,39 +710,40 @@ function operations(level) {
   )
 }
 function claims(k) {
-  const m = exhibit([6.21, 5.6, 11.2], [0, 1.35, 0]),
+  const m = exhibit([2.852, 9.181, 10.781], [0, 0.702, 0]),
     g = m.root
-  calibrationBox(m)
+  sweep(g, [0, -0.425, 0], 9, 0.52)
+  direct(m, [0, [6.867, 5.72, 10.161]], [0.595, [2.832, 8.531, 10.7]], [1, [1.21, 10.18, 10.37]])
   const reductions = [95.2, 94.6, 94.3]
   const pctLower = reductions[k],
     left = 100 - pctLower
   for (const [x, n, c] of [
-    [-2.47, 100, C.gray],
-    [2.47, left, C.mint]
+    [-2.31, 100, 0xb8b0a1],
+    [2.31, left, C.mint]
   ]) {
     const bars = []
+    plate(g, [x, -0.012, 0], 4.032, 4.91, 0.189, 0.059)
     for (let i = 0; i < 100; i++) {
-      const y = n >= i + 1 ? 0.21 : clamp(n - i) * 0.21
-      const pos = [x + ((i % 10) - 4.5) * 0.354, 0, (Math.floor(i / 10) - 4.5) * 0.354]
-      bars.push([[pos[0], 0.088, pos[2]], [0.28, 0.115, 0.28], 0x253c4c])
-      if (y > 0.0001) bars.push([[pos[0], 0.14 + y / 2, pos[2]], [0.28, y, 0.28], c])
+      const h = 0.671 * clamp(n - i)
+      const xx = x + ((i % 10) - 4.5) * 0.364,
+        zz = (Math.floor(i / 10) - 4.5) * 0.364 - 0.396
+      bars.push([[xx, 0.028, zz], [0.332, 0.056, 0.332], 0x2f3334])
+      if (h > 0.00001) bars.push([[xx, 0.056 + h / 2, zz], [0.332, h, 0.332], c])
     }
-    cells(g, bars)
-    const h = (3.62 * n) / 100
-    const bar = box(g, [x, 0.32 + h / 2, -2.22], [3.54, h, 0.54], ink(c, 0.88))
-    m.animate((t) => {
-      const k = ease(0.32 + t * 2)
-      bar.scale.y = k
-      bar.position.y = 0.32 + (k * h) / 2
-    })
-    m.label([x, 0.63 + h, -2.22], (x < 0 ? '人类基线 ' : 'Waymo ') + f(n, 1), c)
+    samples(g, bars, 1, { edge: 0.27, shade: 1.073 })
+    typeOnPlane(g, f(n, 1), [x, 0.047, 1.918], 2.31, c, 0.91)
+    m.label([x, 1.086, -1.982], (x < 0 ? '人类基线 ' : 'Waymo ') + f(n, 1), c, [-32, -9])
   }
   m.trace = {
     title: '人伤责任理赔率的不同基线',
     head: ['人类驾驶对照组', '相对减少', '相对值'],
-    rows: reductions.map((v, i) => [['全部投保车', '2020+', '2020+ 含 ADAS'][i], f(v, 1) + '%', f(100 - v, 1)]),
+    rows: reductions.map((v, i) => [
+      ['全部投保车', '2020+', '2020+ 含 ADAS'][i],
+      f(v, 1) + '%',
+      f(100 - v, 1)
+    ]),
     selected: k,
-    note: '每行都把各自的人类对照组归一为 100。“相对值”是 100 乘以两组理赔率之比，不是每一百英里发生的理赔次数。'
+    note: '每行都把各自的人类对照组归一为 100。左边 100 个满格，右边最后一格用高度表示小数部分。“相对值”是 100 乘以两组理赔率之比，不是每一百英里发生的理赔次数。'
   }
   return report(
     m,
@@ -704,121 +764,71 @@ export function waymodriver(step, v) {
 }
 
 const orbit = (theta, r, y = 0) => [r * Math.sin(theta), y, -r * Math.cos(theta)]
-function surroundFloor(m, hero = false) {
-  const g = m.root
-  const step = hero ? 0.43 : 0.65
-  grid(g, [0, -0.048, 0], 62, step, 0x335a77, 0.36)
-  for (const radius of [2.92, 4.15, 5.83]) ring(g, [0, 0.021, 0], radius, 0.011, 0x5996c3, 0.55)
-  const ticks = []
-  for (let i = 0; i < 180; i++)
-    ticks.push([orbit((tau * i) / 180, 3.82, 0.055), orbit((tau * i) / 180, i % 5 === 0 ? 4.086 : 3.92, 0.055)])
-  lines(g, ticks, 0x90bfdb, 0.59)
-  for (const s of [-1, 1]) {
-    const segs = []
-    for (let i = -18; i <= 18; i++) {
-      segs.push([
-        [s * 1.95, 0.041, i * 0.68],
-        [s * 1.95, 0.041, i * 0.68 + 0.32]
-      ])
-    }
-    lines(g, segs, 0xb2d9f5, 0.63)
-  }
-}
 export function vision(angle, hero = false) {
-  const m = exhibit(hero ? [5.2, 3.66, -6.05] : [9.2, 10.8, -10.48], [0, 0.66, 0]),
-    g = m.root
-  surroundFloor(m, hero)
-  vehicle(g, [0, 0, 0], hero ? 0xb9c9d5 : 0xc1cfdb)
+  if (hero) return showroom()
+  const m = exhibit([9.476, 7.67, -10.059], [0, 0.774, -0.39])
+  const g = m.root
+  m.angle = 28.1
+  direct(m, [0, [8.319, 3.067, -8.192], [0, 0.874, -0.27]], [0.343], [1, [5.869, 13.158, -7.428]])
+  compass(g, 4.968)
+  vehicle(g)
   const hits = viewHits(angle)
-  const target = orbit(rad(angle), 4.33, 0.113)
-  const blue = 0x55c4fa
+  const target = orbit(rad(angle), 4.328, 0.112)
+  const blue = 0x9cb9c8
+  const gold = 0xf4bc78
   for (let i = 0; i < 8; i++) {
     const a = (i * tau) / 8
-    const c = hits[i] ? C.amber : blue
-    const o = [0, 1.31, 0]
-    const shell = group(g)
-    const radius = hero ? 6.7 : 5.3
-    const cone = (u, v) => orbit(a + rad((u - 0.5) * 72), lerp(0.19, radius, v), lerp(o[1], 0.016, v))
-    surface(shell, 28, 1, cone, ink(c, hits[i] ? 0.1 : 0.032))
-    const arc = path2(42, (t) => cone(t, 1))
-    stroke(shell, arc, c, 0.61)
-    const sides = []
-    for (let j = 0; j <= 12; j++) {
-      const start = orbit(a + rad((j / 12 - 0.5) * 72), 0.65, 1.18)
-      const end = cone(j / 12, 1)
-      if (j === 0 || j === 12) stroke(shell, [start, end], c, hits[i] ? 0.82 : 0.46)
-      else sides.push([start, end])
-    }
-    lines(g, sides, c, hits[i] ? 0.189 : 0.074)
-    const eye = orbit(a, 0.802, 1.389)
-    if (i === 0) {
-      eye[2] = -0.522
-      eye[1] = 1.486
-    }
-    if (i === 4) {
-      eye[2] = 1.745
-      eye[1] = 1.294
-    }
-    if (i === 2 || i === 6) eye[1] = 1.19
-    marker(g, eye, hits[i] ? 0.069 : 0.049, c)
-    const orb = marker(g, eye, 0.102, c)
-    orb.material.opacity = 0.15
-    orb.material.transparent = true
-    if (hits[i] && !hero) {
+    const active = hits[i]
+    const color = active ? gold : blue
+    const radius = 4.73
+    const at = (u, v) => orbit(a + rad((u - 0.5) * 72), lerp(0.15, radius, v), lerp(1.643, 0.043, v))
+    const mat = new T.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: T.DoubleSide,
+      uniforms: { dye: { value: new T.Color(color) }, fade: { value: active ? 0.269 : 0.042 } },
+      vertexShader: `
+        varying vec2 p;
+        void main(){p=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
+      `,
+      fragmentShader: `
+        varying vec2 p;
+        uniform vec3 dye;
+        uniform float fade;
+        void main(){
+          float edge=pow(abs(2.*p.x-1.),23.);
+          float veil=smoothstep(.14,.62,p.y)*(.24+.36*pow(p.y,6.)+.48*edge);
+          gl_FragColor=vec4(dye,fade*veil);
+          #include <colorspace_fragment>
+        }
+      `
+    })
+    surface(g, 48, 1, at, mat)
+    const low = path2(62, (t) => at(t, 1))
+    stroke(g, low, color, active ? 0.94 : 0.19)
+    if (active) ribbon(g, low, 0.037, color, 0.88)
+    for (const end of [0, 1]) stroke(g, [at(end, 0.29), at(end, 1)], color, active ? 0.65 : 0.138)
+    const eye = orbit(a, i % 2 === 0 ? 0.777 : 0.882, 1.468)
+    if (i === 0) eye[1] = 1.501
+    if (i === 4) eye[1] = 1.524
+    if (i === 2 || i === 6) eye[1] = 1.333
+    marker(g, eye, active ? 0.037 : 0.023, color)
+    if (active) {
       const path = [eye, target]
-      pipe(g, path, 0.014, ink(C.amber))
-      animatePath(m, path, C.white, 0.047, 2)
-    }
-    if (hero) {
-      const hub = orbit(a, radius, 0.013)
-      animatePath(m, [eye, hub], c, 0.041, 2, i / 8)
+      pipe(g, path, 0.009, ink(gold))
+      animatePath(m, path, C.white, 0.04, 2, (i % 2) * 0.36)
     }
   }
-  const rnd = random(751),
-    pos = [],
-    colors = []
-  for (let i = 0; i < (hero ? 12900 : 5600); i++) {
-    const a = rnd() * tau,
-      dist = hero ? 3.39 + rnd() * 6.95 : 5.41 + rnd() * 2.86
-    const x = dist * Math.sin(a),
-      z = dist * Math.cos(a)
-    if (hero && Math.abs(x) < 2.75 && Math.abs(z) < 4.63) continue
-    const y = rnd() * 0.052 + ((x < -3.26 || z > 3.92) && rnd() < 0.34 ? rnd() ** 2 * 1.65 : 0)
-    pos.push([x, y, z])
-    colors.push(tint(0x153854, blue, rnd() ** 2))
-  }
-  cloud(g, pos, colors, hero ? 0.021 : 0.034, 0.82)
-  if (!hero) {
-    locator(m, target, C.amber, 0.126)
-    m.label(target, '地面目标', C.amber, [0, -19])
-    m.label([-0.22, 1.68, 0.042], 'FSD · 环视示意', C.white, [0, -7])
-  } else {
-    for (const s of [-1, 1]) {
-      ribbon(
-        g,
-        [
-          [s * 0.81, 0.01, -2.49],
-          [s * 0.81, 0.01, -7.2]
-        ],
-        0.028,
-        C.ice,
-        0.8
-      )
-      surface(
-        g,
-        14,
-        3,
-        (u, v) => [(0.713 + (u - 0.5) * (0.28 + 2 * v)) * s, 0.041, -2.399 - v * 4.7],
-        ink(0x83d5ff, 0.05)
-      )
-    }
-    for (let j = 0; j < 3; j++) {
-      const arc = ring(g, [0, 0.068, 0], 3 + j * 0.018, 0.017, blue, 0.78, 0.16, 1.3)
-      m.animate((t) => {
-        arc.rotation.z = t * tau + 0.006 * j
-      })
-    }
-  }
+  marker(g, target, 0.069, C.white)
+  ring(g, target, 0.194, 0.026, gold)
+  pulse(m, target, gold, 0.473, 3)
+  const w = (angle + 360) % 360
+  m.label(
+    target,
+    (w > 180 ? w - 360 : w) + '°  ·  ' + hits.filter(Boolean).length + ' 路可见',
+    gold,
+    [12, -7]
+  )
   return report(
     m,
     [
@@ -833,68 +843,115 @@ export function vision(angle, hero = false) {
     ]
   )
 }
+function filmPlane(g, index, at, w, tip = 0, yaw = 0, level = 1) {
+  const m = group(g, at)
+  m.rotation.set(tip, yaw, 0, 'YXZ')
+  const h = (w * 9) / 16
+  const inkLayer = ink(0xffffff, 1, { map: exposure(index) })
+  inkLayer.color.setScalar(level)
+  const screen = new T.Mesh(new T.PlaneGeometry(w, h), inkLayer)
+  m.add(screen)
+  box(m, [0, 0, -0.033], [w + 0.037, h + 0.036, 0.053], paint(0x413e36, 0.8, 0.33), 0.021)
+  return m
+}
 function encoder(branch) {
-  const m = exhibit([7.8, 6.4, 11.6], [0, 2.55, -0.32]),
-    g = m.root
-  grid(g, [0, -0.037, 0], 48, 0.52, 0x415c77, 0.37)
-  vehicle(g)
-  const top = group(g, [0, 2.89, 0]),
-    tiles = [],
-    rand = random(24)
-  for (let i = 0; i < 8; i++)
-    for (let j = 0; j < 5; j++) {
-      const h = 0.083 + rand() * 0.26
-      tiles.push([[(i - 3.5) * 0.39, h / 2, (j - 2) * 0.39], [0.344, h, 0.344], tint(0x153366, C.ice, rand())])
-    }
-  cells(top, tiles)
-  frame(top, [0, 0.176, 0], [3.246, 0.482, 2.08], C.ice, 0.83)
-  m.label([-1.76, 3.36, 0.38], '共享视觉特征', C.ice, [-56, -6])
-  const feeds = []
-  for (let j = 0; j < 8; j++) {
-    const a = (tau * j) / 8
-    const start = orbit(a, 1.07, 1.38),
-      end = [Math.sin(a) * 1.29, 2.9, -Math.cos(a) * 0.7]
-    marker(g, start, 0.057, C.ice)
-    feeds.push([start, end])
-    animatePath(m, [start, end], C.ice, 0.043, 2, j / 8)
+  const m = exhibit([4.13, 7.82, 12.62], [0, 2.735, -0.064])
+  m.angle = 32.9
+  direct(m, [0, [1.084, 4.118, 8.92], [0, 1.662, 0.479]], [0.36], [1, [-3.561, 7.428, 12.997]])
+  const g = m.root
+  sweep(g, [0, -0.073, 0], 6)
+  for (let j = 0; j < 3; j++) {
+    const x = (j - 1) * 2.177
+    filmPlane(g, j + 8, [x, 0.673, 1.22], 2.05, -0.47, 0.09 - 0.12 * (j - 1), j === 2 ? 1 : 0.69)
+    const end = [x * 0.797, 2.318, 1.125]
+    opticalTrace(m, [[x, 1.207, 1.014], [x, 1.79, 1.014], end], C.ice)
   }
-  lines(g, feeds, C.ice, 0.55)
+  // The terrain is computed from the images on the lower level. Colour
+  // and displacement encode edge magnitude and temporal difference.
+  const at = plate(g, [0, 2.372, 0], 4.68, 2.68, 0.111)
+  const pos = [],
+    col = []
+  const rows = []
+  for (const { u, v, edge, change, luma } of featureField()) {
+    const x = (u - 0.5) * 4.4,
+      z = (v - 0.5) * 2.47
+    const y = 0.093 + 0.812 * Math.sqrt(0.78 * edge + 0.67 * change) + 0.12 * luma
+    pos.push([x, y, z])
+    const c = tint(0x495e60, C.ice, luma * 0.87 + edge * 1.75)
+    col.push(tint(c, C.amber, clamp(change * 4.26 - 0.061)))
+    const n = Math.round(v * 62)
+    if (n % 3 === 0) {
+      const i = pos.length - 1
+      if (u !== 0) rows.push([pos[i - 1], pos[i]])
+    }
+  }
+  lines(at, rows, C.ice, 0.207)
+  cloud(at, pos, col, 0.042, 0.98)
+  const field = featureField()
+  const top = (key) => field.reduce((current, row, i) => (row[key] > field[current][key] ? i : current), 0)
+  m.trace = {
+    title: '从前视画面取样',
+    head: ['位置', '坐标 (x, y)', '边缘 E', '帧差 D', '高度'],
+    rows: [
+      ['图像中心', 31 * 112 + 56],
+      ['最大边缘', top('edge')],
+      ['最大变化', top('change')]
+    ].map(([role, i]) => {
+      const { edge, change } = field[i]
+      return [role, (i % 112) + ', ' + Math.floor(i / 112), f(edge, 3), f(change, 3), f(pos[i][1], 3)]
+    }),
+    note: '前视第 1、8 帧各缩至 112 × 63，亮度 Y = (0.21 R + 0.72 G + 0.07 B) / 255。E 取后一帧左右、上下相邻亮度差组成向量的长度，D 取两帧同一点亮度差的绝对值。高度 = 0.093 + 0.812 √(0.78 E + 0.67 D) + 0.12 Y₈。暖色表示变化较大。上层轨迹和车外视图用于说明用途，由同一场景另行绘制。'
+  }
+  m.label([-1.927, 3.134, 1.17], '共享视觉特征', C.ice, [-46, 1])
   for (const s of [-1, 1]) {
     const enabled = branch === 0 || branch === (s === -1 ? 1 : 2)
-    const c = enabled ? (s === -1 ? C.mint : C.amber) : 0x354858
+    const c = s === -1 ? C.mint : C.amber
     const path = [
-      [0.4 * s, 3.29, 0],
-      [1.72 * s, 3.87, 0],
-      [3.81 * s, 3.78, 0]
+      [s * 1.361, 2.974, -0.018],
+      [s * 1.594, 3.427, -0.116],
+      [s * 2.79, 3.942, -0.526],
+      [s * 2.86, 4.123, -0.62]
     ]
-    pipe(g, path, 0.022, ink(c))
-    if (enabled) animatePath(m, path, c, 0.095, 2, s === 1 ? 0.5 : 0)
-    const goal = group(g, [3.81 * s, 3.78, 0])
+    opticalTrace(m, path, c, enabled)
+    const x = 2.861 * s
     if (s === -1) {
-      frame(goal, [0, 0.39, 0], [2.15, 0.72, 2.54], c, 0.63)
-      grid(goal, [0, 0.04, 0], 6, 0.342, c, 0.36)
-      const course = path2(17, (t) => [-0.62 + 1.28 * t * t, 0.18, 1.04 - 2.21 * t])
-      pipe(goal, course, 0.052, ink(c))
-      if (enabled) animatePath(m, course, C.white, 0.095, 2, 0, goal)
-    } else {
-      for (let j = 0; j < 3; j++) {
-        const screen = group(goal, [-j * 0.08, 0.57 + j * 0.08, -j * 0.22])
-        frame(screen, [0, 0, 0], [1.98, 1.12, 0.04], c, 0.84)
-        box(screen, [0, 0, 0], [1.95, 1.08, 0.014], ink(c, 0.13))
+      const policy = plate(g, [x, 4.135, -0.749], 3.56, 2.478)
+      policy.rotation.set(0.435, 0.273, 0, 'YXZ')
+      for (let q = -1; q <= 1; q++) {
+        const curve = path2(45, (t) => [-0.32 + (q * 0.99 + 0.456) * t * t, 0.048, 0.99 - 2 * t])
+        ribbon(policy, curve, q === 0 ? 0.033 : 0.017, c, enabled ? (q === 0 ? 0.98 : 0.37) : 0.13)
+        if (q === 0 && enabled) animatePath(m, curve, C.white, 0.048, 2, 0, policy)
+      }
+      for (const side of [-1, 1]) {
+        const outline = path2(50, (t) => [
+          -0.32 + 0.389 * t * t + side * (0.597 + t * t * 0.581),
+          0.04,
+          0.99 - 2 * t
+        ])
+        stroke(policy, outline, C.white, enabled ? 0.57 : 0.16)
+      }
+      for (let i = 0; i < 15; i++) {
+        const p = (i - 7) * 0.22
         stroke(
-          screen,
+          policy,
           [
-            [-0.54, -0.49, 0.026],
-            [-0.08, 0.11, 0.026],
-            [0.16, 0.11, 0.026],
-            [0.51, -0.49, 0.026]
+            [p, 0.05, -1.16],
+            [p, 0.05, -1.068]
           ],
-          c,
-          0.89
+          C.white,
+          0.41
         )
       }
+    } else {
+      const preview = filmPlane(g, 7, [x, 4.975, -0.836], 3.206, -0.143, 0.214, enabled ? 1 : 0.14)
+      box(preview, [0, -0.922, -0.002], [3.21, 0.025, 0.014], ink(c, enabled ? 0.94 : 0.35))
     }
-    m.label([3.81 * s, 5.29, 0], s === -1 ? '驾驶任务' : 'Reality View', c, [-39, 0])
+    m.label(
+      [x, s < 0 ? 5.13 : 6.125, -0.92],
+      s < 0 ? '驾驶任务' : 'Reality View',
+      enabled ? c : C.gray,
+      [-34, -4]
+    )
   }
   return report(
     m,
@@ -912,23 +969,17 @@ function encoder(branch) {
   )
 }
 function navigation(weight) {
-  const m = exhibit([17.17, 23.14, 15.36], [6.6, 0.166, -6.9]),
-    g = m.root
-  grid(g, [6, 0, -6], 45, 1, 0x3a5973, 0.47)
-  const scores = preference(weight),
-    selected = scores[0] <= scores[1] ? 0 : 1
-  const data = [],
-    rand = random(54)
-  for (let i = 0; i < 4; i++)
-    for (let j = 0; j < 4; j++) {
-      const x = 2.9 + 2.64 * i,
-        z = -(2.76 + 2.64 * j)
-      const h = 1.6 + rand() * 3.3
-      data.push([[x, h / 2, z], [2.22, h, 2.18], tint(0x203346, 0x4e6c7e, rand())])
-      if (rand() > 0.5) data.push([[x + 0.19, h + 0.231, z + 0.26], [1.13, 0.462, 0.72], 0x658195])
-    }
-  cells(g, data, 1, { lit: true })
-  const make = (points) => new T.CatmullRomCurve3(points.map(V)).getPoints(88).map((v) => v.toArray())
+  const m = exhibit([37.27, 58.68, 24.94], [15.818, 1.51, -13.56])
+  m.angle = 39.824
+  direct(m, [0, [43.465, 49.171, 28.156]], [0.427], [1, [21.717, 64.781, 25.89]])
+  const g = m.root
+  district(g)
+  const scores = preference(weight)
+  const selected = scores[0] <= scores[1] ? 0 : 1
+  const make = (points) =>
+    new T.CatmullRomCurve3(points.map(([x, , z]) => new T.Vector3(x * scale, 0.073, z * scale)))
+      .getPoints(130)
+      .map((v) => v.toArray())
   const routes = [
     make([
       [0, 0.145, 2],
@@ -950,17 +1001,19 @@ function navigation(weight) {
     ])
   ]
   routes.forEach((route, i) => {
-    const c = selected === i ? C.mint : C.gray
-    ribbon(g, route, 2.81, 0x1d3245, 0.85)
-    const raised = route.map(([x, , z]) => [x, 0.22, z])
-    track(m, raised, c, 0.182, i === selected)
-    m.label(raised[46], (i ? 'B  ' : 'A  ') + f(scores[i], 1), c, [0, -13])
+    const active = selected === i
+    const c = active ? C.mint : 0xb7bec0
+    ribbon(g, route, active ? 0.43 : 0.18, c, active ? 1 : 0.78)
+    ribbon(g, route, active ? 1.48 : 0.74, c, active ? 0.179 : 0.089)
+    const loc = V(route[60]).add(new T.Vector3(0, 2.29, 0))
+    m.label(loc, (i ? 'B  ' : 'A  ') + f(scores[i], 1) + ' s', c, [-18, -9])
   })
   const car = vehicle(g, [0, 0.16, 2.5])
   const spline = new T.CatmullRomCurve3(routes[selected].map(V))
   m.animate((t) => {
     const u = 0.98 * ease(t)
     spline.getPointAt(u, car.position)
+    car.position.y = 0
     const tan = spline.getTangentAt(u)
     car.rotation.y = Math.atan2(-tan.x, -tan.z)
     const d = 0.01
@@ -970,8 +1023,8 @@ function navigation(weight) {
     const k = Math.atan2(ta.x * tb.z - ta.z * tb.x, ta.dot(tb)) / ((b - a) * spline.getLength())
     car.travel(u * spline.getLength(), clamp(k, -0.22, 0.22), 0)
   })
-  locator(m, [14, 2.3, -14], C.amber, 0.26)
-  m.label([14, 2.56, -14], '目的地', C.amber)
+  locator(m, [14 * scale, 1.637, -14 * scale], C.amber, 0.357)
+  m.label([14 * scale, 1.72, -14 * scale], '目的地', C.amber, [14, -7])
   m.trace = {
     title: '路线排名示例',
     head: ['路线', '用时 / s', '偏好折算 / s', '代价 / s'],
@@ -997,23 +1050,14 @@ function navigation(weight) {
 // A conditional parking *ranking* example. Keep vehicle trajectories distinct
 // from the unknown cost function of any deployed product.
 function parking(history) {
-  const m = exhibit([10.64, 17.68, 11.93], [0, 0.77, 0.61]),
-    g = m.root
+  const m = exhibit([4.451, 16.878, 14.206], [0.09, 0.344, -0.967])
+  const g = m.root
+  direct(m, [0, [-6.8, 11.864, 16.847]], [0.542, [1.16, 17.927, 13.926]], [1])
   const { scores, chosen, shares, seen, base } = parkingScores(history)
-  grid(g, [0, -0.193, 0], 48, 1, 0x4d6580, 0.34)
-  box(g, [0, -0.095, 1.4], [18, 0.178, 22], ink(0x192839))
-  for (let i = -2; i <= 2; i++) {
-    const x = i * 3.21
-    const occupied = i === 0 || Math.abs(i) === 2
-    if (occupied) vehicle(g, [x, 0, -3.63], i === 0 ? 0x526376 : 0x71889a, i < 0 ? 0 : Math.PI)
-    for (const s of [-1, 1]) {
-      box(g, [x + 0.73 * s, 0.13, -6.1], [0.58, 0.22, 0.185], paint(0x9eabaf), 0.052)
-      box(g, [x + 0.73 * s, 0.249, -6.1], [0.26, 0.03, 0.19], ink(C.amber))
-    }
-    box(g, [x - 1.6, 0.025, -3.66], [0.071, 0.028, 6.02], ink(0x92b1c6))
-  }
-  box(g, [8.02, 0.025, -3.66], [0.071, 0.028, 6.02], ink(0x92b1c6))
-  box(g, [0, 0.076, -6.68], [16.88, 0.18, 0.23], ink(0x6a88a2))
+  garage(g)
+  vehicle(g, [-6.42, 0, -3.532], 0x4a4c4b, 0, 'estate')
+  vehicle(g, [0, 0, -3.568], 0x866556, Math.PI, 'sport')
+  vehicle(g, [6.42, 0, -3.521], 0x4e5a60, Math.PI, 'estate')
   m.label([0, 2.04, -4], '已占用', C.gray, [-22, -6])
   const path = (u, i) => [(i ? 1 : -1) * 3.21 * ease(u / 0.67), 0.095, 10 - 13.63 * u]
   for (let i = 0; i < 2; i++) {
@@ -1021,14 +1065,14 @@ function parking(history) {
     const c = i === chosen ? C.mint : C.ice
     const p = path2(68, (t) => path(t, i))
     ribbon(g, p, i === chosen ? 0.143 : 0.069, c, i === chosen ? 0.97 : 0.4)
-    box(g, [x, 0.064, -3.58], [3.014, 0.055, 5.8], ink(c, i === chosen ? 0.27 : 0.097))
-    reflectedFrame(m, [x, 0.868, -3.58], [2.12, 1.67, 4.81], c, 0, 0.96, 0.02)
+    box(g, [x, 0.033, -3.587], [3.018, 0.027, 5.756], ink(c, i === chosen ? 0.052 : 0.008))
+    for (const side of [-1, 1])
+      for (const back of [-1, 1]) {
+        const a = [x + 1.457 * side, 0.067, -3.61 + back * 2.773]
+        ribbon(g, [a, [a[0] - 0.681 * side, a[1], a[2]]], 0.052, c, 0.98)
+        ribbon(g, [a, [a[0], a[1], a[2] - 0.635 * back]], 0.052, c, 0.98)
+      }
     m.label([x, 2.04, -4.28], (i ? 'B' : 'A') + ' · ' + f(scores[i], 3), c, [-30, -5])
-    for (let j = 0; j < Math.round(shares[i] * 12); j++) {
-      const xx = x + ((j % 6) - 2.5) * 0.38,
-        zz = -7.31 - Math.floor(j / 6) * 0.44
-      box(g, [xx, 0.25, zz], [0.31, 0.49, 0.31], ink(c, 0.86))
-    }
   }
   const car = vehicle(g, [0, 0, 10])
   const arc = new T.CatmullRomCurve3(path2(72, (t) => V(path(t, chosen))))
@@ -1068,121 +1112,53 @@ function parking(history) {
   )
 }
 
-// All eight views are rendered from one synthetic scene at exact n / 36 s.
-// These textures are for the timing diagram only. No display model is executed.
-const strips = new WeakMap()
-function renderStrip(renderer, scene) {
-  if (strips.has(renderer)) return strips.get(renderer)
-  const clip = new T.Scene()
-  clip.environment = scene.environment
-  clip.environmentIntensity = scene.environmentIntensity
-  clip.background = new T.Color(0x1a2f47)
-  clip.fog = new T.FogExp2(0x14233a, 0.023)
-  for (const light of scene.children.filter((o) => o.isLight)) clip.add(light.clone())
-  const camera = new T.PerspectiveCamera(40, 16 / 9, 0.08, 200)
-  camera.position.set(-0.72, 4.6, 6.7)
-  camera.lookAt(0, 0.69, -4.69)
-  const world = group(clip)
-  junction(world, { z: -12.7, details: true, signals: true })
-  const sedan = vehicle(clip)
-  const crossing = cyclist(world, [-4.68, 0, -12.7])
-  const approaching = lorry(world, [-3.77, 0, -21.2], Math.PI)
-  ribbon(
-    world,
-    [
-      [0, 0.045, -2.47],
-      [0, 0.045, -21]
-    ],
-    0.128,
-    C.ice
-  )
-  const initial = renderer.getRenderTarget(),
-    frames = []
-  try {
-    for (let i = 0; i < 8; i++) {
-      const t = i / 36
-      world.position.z = t * 10
-      crossing.position.x = -4.68 + t * 4
-      crossing.travel(t * 4)
-      approaching.position.z = -21.2 + 6 * t
-      approaching.travel(6 * t)
-      sedan.travel(t * 10)
-      const target = new T.WebGLRenderTarget(640, 360, { depthBuffer: true, stencilBuffer: false })
-      renderer.setRenderTarget(target)
-      renderer.render(clip, camera)
-      target.texture.userData.cached = true
-      frames.push(target)
-    }
-  } finally {
-    renderer.setRenderTarget(initial)
-    release(clip)
-  }
-  renderer.domElement.addEventListener(
-    'webglcontextlost',
-    () => {
-      frames.forEach((t) => t.dispose())
-      strips.delete(renderer)
-    },
-    { once: true }
-  )
-  strips.set(renderer, frames)
-  return frames
-}
+// One sample period per still. The slit of light below the last still
+// connects it to the next group without conflating time with compute cost.
 function frameClock(n) {
-  const m = exhibit([0.64, 4.87, 13.92], [0, 2.52, 0.26]),
-    g = m.root
-  grid(g, [0, -0.089, 0], 54, 0.5, 0x34547a, 0.47)
-  const screens = []
-  function screen(slot, center, width, rotation, c) {
-    const mount = group(g, center)
-    mount.rotation.x = rotation
-    const mat = ink(0xffffff)
-    const panel = new T.Mesh(new T.PlaneGeometry(width, (width * 9) / 16), mat)
-    mount.add(panel)
-    frame(mount, [0, 0, 0], [width + 0.031, (width * 9) / 16 + 0.029, 0.055], c)
-    screens.push({ mat, slot })
-    return mount
-  }
-  screen(n - 1, [0, 3.42, -1.52], 7.43, -0.06, C.ice)
+  const m = exhibit([2.28, 4.84, 14.008], [0.057, 2.76, 0.239])
+  m.angle = 33.67
+  direct(m, [0, [-2.4, 6.03, 14.58]], [1])
+  const g = m.root
+  sweep(g, [0, -0.071, 0], 7)
+  filmPlane(g, n - 1, [0, 3.783, -1.493], 7.596, -0.084, 0.106)
+  const trajectory = []
+  let last
   for (let i = 0; i < 8; i++) {
     const k = i - 3.5,
-      x = k * 1.43,
+      x = k * 1.393,
       active = n === i + 1,
-      z = 2.1 - 0.096 * k * k
-    const c = active ? C.amber : 0x718aa1
-    const mount = screen(i, [x, active ? 1.04 : 0.64, z], 1.305, -0.45, c)
-    mount.rotation.y = -k * 0.047
-    const at = [x, 0.11, z + 0.72]
-    ring(g, at, 0.111, 0.041, c)
-    if (active) {
-      m.label([x, 1.65, z], '第 ' + n + ' 帧', c, [-24, -4])
-      const path = [
-        [x, 1.18, z - 0.13],
-        [x, 1.68, z - 0.6],
-        [0, 1.24, -1.44]
-      ]
-      pipe(g, path, 0.019, ink(c, 0.7))
-      animatePath(m, path, c, 0.083, 3)
-    }
+      z = 2.214 - 0.0932 * k * k,
+      y = active ? 1.17 : 0.667
+    const mount = filmPlane(g, i, [x, y, z], 1.292, -0.29, 0.142 - k * 0.069, active ? 1 : 0.52)
+    const color = active ? C.amber : C.white
+    box(mount, [0, -0.395, 0.003], [1.317, active ? 0.032 : 0.016, 0.03], ink(color, active ? 1 : 0.26))
+    const at = [x, 0.109, z + 0.678]
+    typeOnPlane(g, '0' + (i + 1), at, 1.112, color, active ? 1 : 0.53)
+    trajectory.push([x, 0.143, z + 0.314])
+    last = [x, 0.659, z - 0.039]
+    if (!active) continue
+    m.label([x, 1.632, z], '第 ' + n + ' 帧', C.amber, [-23, -5])
+    opticalTrace(
+      m,
+      [
+        [x, 1.16, z - 0.067],
+        [x * 0.82, 1.52, z - 0.722],
+        [x * 0.391, 1.416, -0.9],
+        [0.373 * x, 1.677, -1.284]
+      ],
+      C.amber
+    )
   }
-  const link = [
-    [5.02, 0.13, 0.54],
-    [5.38, 0.52, -0.69],
-    [5.26, 2.11, -1.96],
-    [4.77, 2.8, -2.11]
-  ]
-  pipe(g, link, 0.022, ink(C.mint))
-  animatePath(m, link, C.mint, 0.086, 2)
-  arrow(g, link[2], link[3], C.mint, 0.045)
-  m.label(link[3], '下一组', C.mint, [-24, -3])
-  m.prepaint = (renderer, scene) => {
-    const frames = renderStrip(renderer, scene)
-    for (const { mat, slot } of screens) {
-      mat.map = frames[slot].texture
-      mat.needsUpdate = true
-    }
-    m.prepaint = null
+  const curve = new T.CatmullRomCurve3(trajectory.map(V))
+  stroke(g, curve.getPoints(84), C.white, 0.17)
+  const link = [last, [5.582, 0.746, 0.311], [5.02, 2.35, -1.208], [4.13, 3.55, -1.51]]
+  opticalTrace(m, link, C.mint, n === 8)
+  for (let k = 0; k < 3; k++) {
+    const slot = group(g, [4.332 + k * 0.142, 3.541 + k * 0.11, -1.668 - k * 0.237])
+    slot.rotation.y = -0.83
+    box(slot, [0, 0, 0], [0.606, 1.33, 0.037], ink(C.mint, n === 8 ? 0.31 : 0.096))
   }
+  m.label([4.535, 4.553, -1.977], '下一组', C.mint, [-22, -3])
   const t = clipClock(n)
   m.trace = {
     title: '按每秒 36 帧换算时间',
@@ -1255,22 +1231,44 @@ function reality(h) {
 function latency(ms) {
   const delay = ms / 1000,
     distance = delay * 10
-  const eye = [13.55, 8.3, 3.41],
+  const eye = [10.62 + 0.344 * distance, 5.13 + 0.19 * distance, 3.954],
     focus = [0, 0.42, distance / 2]
   const m = exhibit(eye, focus),
     g = m.root
   const world = group(g)
   junction(world, { details: false, crossing: false, z: -30 })
   const car = vehicle(g)
-  const twin = ghost(g, 0x99b2bc)
+  direct(
+    m,
+    [0, [eye[0] - 0.932, eye[1] - 0.781, 6.884]],
+    [0.58],
+    [1, [eye[0] - 0.782, eye[1] + 3.977, 1.922]]
+  )
+  const twin = ghost(g, 0xa1c7d8)
   twin.position.z = distance
+  twin.visible = distance > 0.001
   if (distance > 0) {
-    arrow(g, [1.6, 0.12, distance], [1.6, 0.12, 0], C.amber, 0.053)
+    const baseline = [
+      [1.486, 0.091, distance],
+      [1.486, 0.091, 0]
+    ]
+    ribbon(g, baseline, 0.045, C.amber, 1)
+    for (const z of [0, distance])
+      ribbon(
+        g,
+        [
+          [1.372, 0.096, z],
+          [1.61, 0.096, z]
+        ],
+        0.046,
+        C.amber,
+        1
+      )
     for (const z of [0, distance])
       stroke(
         g,
         [
-          [1.64, 0.12, z],
+          [1.486, 0.12, z],
           [0.13, 1.97, z]
         ],
         C.white,
@@ -1293,6 +1291,7 @@ function latency(ms) {
     const shift = t * 10
     world.position.z = shift - 6
     car.travel(shift)
+    twin.travel(shift - distance)
   })
   return report(
     m,
@@ -1310,71 +1309,73 @@ function latency(ms) {
   )
 }
 function supervision(arrival) {
-  const m = exhibit([14.91, 20.36, 9.66], [-3.86, 0.59, -8.63]),
+  const m = exhibit([6.32, 16.342, 8.36], [-3.47, 0.384, -10.804]),
     g = m.root
-  junction(g, { details: false, signals: true })
-  const cross = vehicle(g, [0, 0, -15], 0xd57e43, -Math.PI / 2)
+  direct(
+    m,
+    [0, [6.841, 10.952, 7.332], [-3.24, 0.872, -9.813]],
+    [0.312],
+    [0.811, [5.11, 19.837, 6.752], [-3.341, 0.259, -11.01]],
+    [1]
+  )
+  junction(g, { z: -16.85, details: false, signals: true })
+  const cross = vehicle(g, [0, 0, -15], 0x8d4f32, -Math.PI / 2, 'estate')
   const car = vehicle(g)
-  ribbon(
-    g,
-    [
-      [0, 0.106, 0],
-      [0, 0.106, -24]
-    ],
-    0.249,
-    C.mint
-  )
-  ribbon(
-    g,
-    [
-      [-28, 0.137, -15],
-      [10, 0.137, -15]
-    ],
-    0.252,
-    C.amber
-  )
-  const duration = conflict(arrival),
-    color = duration > 0.00001 ? C.hot : C.mint
-  frame(g, [0, 0.14, -15], [6, 0.25, 6], color, 0.92, 0.39)
-  box(g, [0, 0.038, -15], [6, 0.053, 6], ink(color, 0.18))
-  const dot1 = marker(g, [0, 0.54, 0], 0.164, C.mint),
-    dot2 = marker(g, [0, 0.54, -15], 0.164, C.amber)
-  const timeline = group(g, [4, 0.51, -20.1])
-  for (const [time, c, i] of [
-    [2, C.mint, 0],
-    [arrival, C.amber, 1]
-  ]) {
-    stroke(
-      timeline,
-      [
-        [i * 0.83, 0, 0],
-        [i * 0.83, 0, 13.8]
-      ],
-      C.white,
-      0.74
-    )
-    box(timeline, [i * 0.83, 0, time * 3], [0.63, 0.24, 2.4], ink(c, 0.93))
+  const duration = conflict(arrival)
+  const color = duration > 0.00001 ? C.hot : C.mint
+  const origin = [0, 0.055, -15]
+  // Keep the two abstract intervals out of the road surface. Only the sample
+  // centres follow the counterfactual constant-velocity tracks.
+  const travelLine = (a, b, c) => {
+    const path = [a, b]
+    ribbon(g, path, 0.083, c, 0.976)
+    ribbon(g, path, 0.247, c, 0.095)
+    const dot = marker(g, a, 0.172, c)
+    const halo = ring(g, [0, 0, 0], 0.334, 0.026, c, 0.96)
+    return (u) => {
+      dot.position.set(u[0], 0.22, u[1])
+      halo.position.set(u[0], 0.073, u[1])
+    }
   }
-  if (duration > 0.00001)
-    box(timeline, [0.415, 0.167, (arrival + 2) * 1.5], [1.51, 0.116, duration * 3], ink(C.hot, 0.96))
-  m.label([3.91, 1.04, -20.09], '时间窗 / s', C.white)
-  m.label([-0.18, 0.51, -15], duration > 0.00001 ? '时间窗重合' : '时间窗错开', color, [0, -14])
+  const main = travelLine([0, 0.093, 0.56], [0, 0.093, -26], C.mint)
+  const side = travelLine([-30, 0.097, -15], [12, 0.097, -15], C.amber)
+  // A six metre square at 7.5 m/s spans the 0.8 s window.
+  box(g, origin, [6, 0.013, 6], ink(color, 0.0255))
+  for (const x of [-1, 1])
+    for (const z of [-1, 1]) {
+      const corner = [3 * x, 0.083, -15 + 3 * z]
+      ribbon(g, [corner, [2.23 * x, 0.083, corner[2]]], 0.047, color, 0.93)
+      ribbon(g, [corner, [corner[0], 0.083, -15 + 2.23 * z]], 0.047, color, 0.93)
+    }
+  ring(g, origin, 0.482, 0.032, color)
+  m.label(
+    [0, 0.23, -15],
+    duration > 0.00001 ? '重叠 ' + f(duration, 1) + ' s' : '时间窗错开',
+    color,
+    [18, -26]
+  )
+  // The zebra crossings and the two stop bars are visible. The solid cars
+  // approach the bars and ease to rest without blocking either crossing.
   m.animate((t) => {
-    const simulation = 4.5 * t
-    // Stop the solid geometry before the crossing. Dots alone illustrate the hypothetical continuation.
-    const halted = Math.min(simulation, 1.35)
-    car.position.z = -7.5 * halted
-    car.travel(halted * 7.5)
-    cross.position.x = 7.5 * (Math.min(simulation, Math.max(0, arrival - 0.605)) - arrival)
-    cross.travel(cross.position.x)
-    dot1.position.z = -7.5 * simulation
-    dot2.position.x = 7.5 * (simulation - arrival)
+    const seconds = 4.5 * t
+    const halt = (initial, stop) => {
+      const u = Math.min(1, (seconds * 7.5) / (2 * (stop - initial)))
+      return lerp(initial, stop, u * (2 - u))
+    }
+    const a = halt(0, 6.615),
+      b = halt(-19.552, -11.981)
+    car.position.z = -a
+    car.travel(a)
+    cross.position.x = b
+    cross.travel(b + 19.552)
+    main([0, -7.5 * seconds])
+    side([7.5 * (seconds - arrival), -15])
   })
   m.trace = {
     title: '两个假设时间窗',
     head: ['车辆', '进入 / s', '到达中心 / s', '离开 / s'],
     rows: [2, arrival].map((t, i) => [i ? '侧向来车' : '本车', f(t - 0.4, 1), f(t, 1), f(t + 0.4, 1)]),
-    note: '取较早离开的时刻减去较晚进入的时刻，再把负值置零。圆点表示假设的匀速运动，实体车已在路口前停住。时间窗只说明一种风险，不能据此决定是否通行。'
+    note: '取较早离开的时刻减去较晚进入的时刻，再把负值置零。两车的圆点都以 7.5 m/s 匀速穿过 6 m 宽的区域，实体车在停止线前停下。时间窗只说明一种风险，不能据此决定是否通行。'
   }
   return report(
     m,

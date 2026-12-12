@@ -1,3 +1,6 @@
+import { Resolution } from './resolution.js'
+import { Lens } from './optics.js'
+import { lighting } from './light.js'
 import * as T from '../../assets/vendor/three.js'
 import { V, ease, release } from './geometry.js'
 
@@ -23,43 +26,43 @@ export function exhibit(eye, focus = [0, 0, 0]) {
   }
 }
 
-function lighting(scene, renderer) {
-  // A prefiltered studio environment gives the paint and glass stable highlights
-  // as the reader orbits the car. The scene background stays transparent.
-  const pmrem = new T.PMREMGenerator(renderer)
-  const room = new T.RoomEnvironment()
-  const env = pmrem.fromScene(room, 0.025, 0.1, 100, { size: 128 })
-  scene.environment = env.texture
-  scene.environmentIntensity = 0.68
-  room.dispose()
-  pmrem.dispose()
-  const hemi = new T.HemisphereLight(0xd5e9ff, 0x263447, 1.13)
-  scene.add(hemi)
-  const light = (c, power, pos) => {
-    const lamp = new T.DirectionalLight(c, power)
-    lamp.position.set(...pos)
-    scene.add(lamp)
+// Shots are cued to the narration. A free camera or an overhead view
+// always wins. The resting composition is separate from these keyframes.
+export function direct(m, ...shots) {
+  m.view = (progress, phase) => {
+    const i = shots.findIndex(([p]) => p > progress)
+    const left = shots[i < 0 ? shots.length - 1 : Math.max(0, i - 1)]
+    const right = i > 0 ? shots[i] : left
+    const t = left === right ? 0 : ease((progress - left[0]) / (right[0] - left[0]))
+    const value = (key, idx) => {
+      const v = key[idx] ?? (idx === 1 ? m.eye : m.focus)
+      return V(typeof v === 'function' ? v(phase) : v)
+    }
+    return [1, 2].map((idx) => value(left, idx).clone().lerp(value(right, idx), t))
   }
-  light(0xfff6ef, 2.12, [4, 7, -4])
-  light(0x7abaff, 2.5, [-3, 3, 4])
-  light(0x81dcff, 0.44, [-5, 1, -2])
-  scene.fog = new T.FogExp2(0x0a111b, 0.008)
-  return env
+  return m
 }
 
 export class Stage {
   constructor(host, { interactive = true, onDrag = () => {}, onLoss = () => {}, scale = 1 } = {}) {
     this.host = host
     this.scale = scale
+    this.resolution = new Resolution()
+    this.running = false
+    this.gesture = false
     const canvas = document.createElement('canvas')
-    const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, powerPreference: 'high-performance' })
+    const gl = canvas.getContext('webgl2', {
+      alpha: true,
+      antialias: true,
+      powerPreference: 'high-performance'
+    })
     if (!gl) throw Error('WebGL 2')
     this.canvas = canvas
     canvas.setAttribute('aria-hidden', 'true')
     this.renderer = new T.WebGLRenderer({ canvas, context: gl, alpha: true, antialias: true })
     this.renderer.setClearColor(0x000000, 0)
     this.renderer.toneMapping = T.ACESFilmicToneMapping
-    this.renderer.toneMappingExposure = 1.13
+    this.renderer.toneMappingExposure = 1.16
     this.scene = new T.Scene()
     this.camera = new T.PerspectiveCamera(34, 1, 0.035, 450)
     this.env = lighting(this.scene, this.renderer)
@@ -74,11 +77,14 @@ export class Stage {
     this.controls.maxPolarAngle = Math.PI * 0.49
     this.controls.enabled = interactive
     this.controls.addEventListener('start', () => {
+      this.gesture = true
+      clearTimeout(this.settle)
       this.manual = true
       this.overhead = false
       this.transition = null
       onDrag()
     })
+    this.controls.addEventListener('end', () => this.endGesture())
     this.controls.addEventListener('change', () => {
       if (!this.setting) this.request()
     })
@@ -87,10 +93,11 @@ export class Stage {
     this.raf = 0
     this.current = 0
     this.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
-    canvas.addEventListener('webglcontextlost', (e) => {
+    this.handleLoss = (e) => {
       e.preventDefault()
       onLoss()
-    })
+    }
+    canvas.addEventListener('webglcontextlost', this.handleLoss)
     this.fit()
   }
   fit() {
@@ -98,15 +105,52 @@ export class Stage {
       h = this.host.clientHeight
     if (!w || !h) return
     const ratio = w / h
-    this.camera.aspect = ratio
-    this.camera.fov = T.MathUtils.radToDeg(
-      2 * Math.atan(Math.tan((17 * Math.PI) / 180) * Math.max(1, Math.min(1.95, 1.42 / ratio)))
+    // Shift the optical centre so the speaker text has its own space.
+    // Leave the image continuous across the page, including on wide screens.
+    const style = getComputedStyle(this.host)
+    const property = (name, fallback = 0) => parseFloat(style.getPropertyValue('--' + name)) || fallback
+    const shift = property('shift'),
+      lift = property('lift')
+    const frame = Math.min(
+      2.8,
+      Math.max(1 / property('height-budget', 1), 1.42 / (ratio * property('width-budget', 1)))
     )
-    this.camera.updateProjectionMatrix()
+    this.camera.fov = T.MathUtils.radToDeg(
+      2 * Math.atan(Math.tan(((this.model?.angle ?? 34) * Math.PI) / 360) * frame)
+    )
+    this.camera.setViewOffset(w, h, -shift * w, lift * h, w, h)
+    this.exclusion = property('copy-inset') * w
+    this.topEdge = property('type-head') * h
+    this.bottomEdge = property('type-foot') * h
     const dpr = Math.min(window.devicePixelRatio || 1, 1.85, Math.sqrt(2400000 / (w * h))) * this.scale
-    this.renderer.setPixelRatio(dpr)
-    this.renderer.setSize(w, h, false)
+    this.dimensions = { w, h, dpr }
+    this.adjustBuffer()
     this.request()
+  }
+  adjustBuffer(quality = 1) {
+    if (!this.dimensions) return
+    const { w, h, dpr } = this.dimensions
+    const budget = Math.min(1, Math.sqrt(1550000 / (w * h * dpr * dpr)))
+    const ratio = this.moving ? dpr * budget * quality : dpr
+    const key = w + 'x' + h + '@' + ratio
+    if (this.bufferKey === key) return
+    this.bufferKey = key
+    this.renderer.setDrawingBufferSize(w, h, ratio)
+  }
+  endGesture() {
+    clearTimeout(this.settle)
+    this.settle = setTimeout(() => {
+      this.gesture = false
+      if (this.moving && !this.running) this.request()
+    }, 176)
+  }
+  gestureFrame() {
+    this.gesture = true
+    this.endGesture()
+  }
+  playback(enabled) {
+    this.running = enabled
+    if (!enabled && this.moving) this.request()
   }
   pose(eye, focus, smooth = false) {
     if (!this.model) return
@@ -115,7 +159,11 @@ export class Stage {
     this.toEye = V(eye)
     this.toFocus = V(focus)
     this.manual = false
-    this.transition = smooth && !this.reduced ? { fromEye, fromFocus, start: performance.now() } : null
+    this.transition = null
+    if (smooth && !this.reduced) {
+      const from = new T.Spherical().setFromVector3(fromEye.sub(fromFocus))
+      this.transition = { from, fromFocus, start: performance.now() }
+    }
     const distance = this.toEye.distanceTo(this.toFocus)
     this.controls.minDistance = Math.max(0.5, distance * 0.2)
     this.controls.maxDistance = Math.max(40, distance * 3)
@@ -142,14 +190,20 @@ export class Stage {
       release(this.model.root)
       this.model.cleanup?.()
     }
+    const lensChanged = this.model?.angle !== model.angle
     this.model = model
+    if (lensChanged) this.fit()
     this.scene.add(model.root)
     if (model.secondary) {
       this.secondary = new T.PerspectiveCamera(57, 16 / 9, 0.04, 200)
       this.secondary.position.copy(V(model.secondary.eye))
       this.secondary.lookAt(V(model.secondary.focus))
     } else this.secondary = null
-    this.scene.fog.density = model.fog ?? 0.008
+    this.env.arrange(model)
+    this.host.dataset.scene = model.root.getObjectByName('avenue') ? 'street' : 'object'
+    this.exterior =
+      !!model.root.getObjectByName('avenue') && this.renderer.extensions.has('EXT_color_buffer_float')
+    if (this.exterior) this.lens ??= new Lens(this.renderer)
     this.labels.replaceChildren()
     this.tags = model.labels.map((label) => {
       const el = document.createElement('span')
@@ -170,8 +224,13 @@ export class Stage {
       })
   }
   paint(t, now = performance.now()) {
+    // A direct player update supersedes any pending resize or camera RAF.
+    if (this.raf) cancelAnimationFrame(this.raf)
+    this.raf = 0
     this.current = t
     if (!this.model || !this.host.clientWidth) return
+    this.moving = this.running || this.gesture || !!this.transition
+    this.adjustBuffer(this.resolution.frame(this.moving, now))
     this.model.prepaint?.(this.renderer, this.scene)
     this.model.draw(t)
     if (!this.manual) {
@@ -179,19 +238,26 @@ export class Stage {
       const { camera, controls } = this
       let eye = this.toEye,
         focus = this.toFocus
-      if (this.model.view && !this.transition && !this.overhead) [eye, focus] = this.model.view(t).map(V)
+      if (this.directed != null && !this.reduced && this.model.view && !this.overhead)
+        [eye, focus] = this.model.view(this.directed, t)
       if (this.transition) {
-        const { start, fromEye, fromFocus } = this.transition
-        const k = ease((now - start) / 825)
-        camera.position.lerpVectors(fromEye, eye, k)
+        // A reset rejoins the current narrated pose, even if the film
+        // continued to move while the camera was returning.
+        const { start, from, fromFocus } = this.transition
+        const to = new T.Spherical().setFromVector3(eye.clone().sub(focus))
+        const arc = to.theta - from.theta
+        to.theta = from.theta + Math.atan2(Math.sin(arc), Math.cos(arc))
+        const k = ease((now - start) / 940)
+        const mix = (key) => T.MathUtils.lerp(from[key], to[key], k)
         controls.target.lerpVectors(fromFocus, focus, k)
+        camera.position.setFromSphericalCoords(mix('radius'), mix('phi'), mix('theta')).add(controls.target)
         if (k === 1) this.transition = null
-        else this.request()
+        if (!this.running) this.request()
       } else {
         camera.position.copy(eye)
         controls.target.copy(focus)
       }
-      if (!this.reduced && this.drift && !this.transition && !this.overhead) {
+      if (!this.reduced && this.drift && !this.model.view && !this.transition && !this.overhead) {
         camera.position
           .sub(controls.target)
           .applyAxisAngle(new T.Vector3(0, 1, 0), this.drift)
@@ -200,7 +266,9 @@ export class Stage {
       controls.update()
       this.setting = false
     }
-    this.renderer.render(this.scene, this.camera)
+    this.model.beforeLens?.(this.renderer, this.scene, this.camera)
+    if (this.exterior) this.lens.render(this.scene, this.camera)
+    else this.renderer.render(this.scene, this.camera)
     const w = this.host.clientWidth,
       h = this.host.clientHeight
     if (this.secondary) {
@@ -238,10 +306,10 @@ export class Stage {
       const hide =
         p.z > 1 ||
         p.z < -1 ||
-        y < bh + 12 ||
-        y > h - 18 ||
+        y < bh + 12 + this.topEdge ||
+        y > h - 18 - this.bottomEdge ||
         x > w - bw - 12 ||
-        x < 9 ||
+        x < 9 + this.exclusion ||
         occupied.some(([l, b, r]) => x < r + 6 && l < x + bw + 6 && Math.abs(y - b) < bh + 6)
       el.style.visibility = hide ? 'hidden' : 'visible'
       if (!hide) {
@@ -251,6 +319,7 @@ export class Stage {
     })
   }
   dispose() {
+    clearTimeout(this.settle)
     cancelAnimationFrame(this.raf)
     this.resize.disconnect()
     this.controls.dispose()
@@ -258,8 +327,12 @@ export class Stage {
       release(this.model.root)
       this.model.cleanup?.()
     }
+    this.lens?.dispose()
     this.env.dispose()
+    this.canvas.removeEventListener('webglcontextlost', this.handleLoss)
     this.renderer.dispose()
+    this.renderer.forceContextLoss()
+    delete this.host.dataset.scene
     this.labels.remove()
     this.canvas.remove()
     this.model = null

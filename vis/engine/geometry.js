@@ -2,16 +2,16 @@
 import * as T from '../../assets/vendor/three.js'
 
 export const C = {
-  ice: 0x70e3ff,
-  mint: 0x56f3ca,
-  amber: 0xffae56,
-  hot: 0xff6640,
-  gray: 0x70869b,
-  white: 0xf6fbfc,
-  purple: 0xb69dff,
-  blue: 0x4598ff,
-  red: 0xff524d,
-  steel: 0x35485d
+  ice: 0xabccdc,
+  mint: 0x92decb,
+  amber: 0xf3b670,
+  hot: 0xf57a52,
+  gray: 0x8d9596,
+  white: 0xf4f1e8,
+  purple: 0xbdb0de,
+  blue: 0x7aace8,
+  red: 0xe85c45,
+  steel: 0x393b3a
 }
 export const V = (a) => (a?.isVector3 ? a : new T.Vector3(...a))
 export const lerp = (a, b, t) => a + (b - a) * t
@@ -88,7 +88,8 @@ export function stroke(g, path, color = C.ice, opacity = 1, dash = 0, segments =
   if (dash) line.computeLineDistances()
   return add(g, line)
 }
-export const lines = (g, paths, color, opacity = 1, dash = 0) => stroke(g, paths.flat(), color, opacity, dash, true)
+export const lines = (g, paths, color, opacity = 1, dash = 0) =>
+  stroke(g, paths.flat(), color, opacity, dash, true)
 export function frame(g, pos, dim, c = C.mint, opacity = 1, dash = 0) {
   const [x, y, z] = dim.map((a) => a / 2)
   const corners = [
@@ -176,27 +177,110 @@ export function cloud(g, positions, colors, size = 0.065, opacity = 1) {
     toneMapped: false,
     ...translucency(opacity)
   })
-  return add(g, new T.Points(geo, mat))
-}
-export function grid(g, center, n, step, color = C.steel, opacity = 0.55) {
-  const s = (n * step) / 2,
-    pairs = []
-  for (let i = 0; i <= n; i++) {
-    const u = i * step - s
-    pairs.push(
-      [
-        [u, 0, -s],
-        [u, 0, s]
-      ],
-      [
-        [-s, 0, u],
-        [s, 0, u]
-      ]
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <logdepthbuf_vertex>',
+      `
+      gl_PointSize=max(1.26,gl_PointSize);
+      #include <logdepthbuf_vertex>
+    `
+    )
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `
+      float dotRadius=length(gl_PointCoord*2.-1.);
+      if(dotRadius>1.)discard;
+      diffuseColor.a*=1.-smoothstep(.55,1.11,dotRadius);
+      #include <opaque_fragment>
+    `
     )
   }
-  const net = lines(g, pairs, color, opacity)
-  net.position.copy(V(center))
+  return add(g, new T.Points(geo, mat))
+}
+// Derivative-filtered, metric grid. A grid cell remains exactly one step
+// wide at every distance; fine lines dissolve when they fall below a pixel.
+export function grid(g, center, n, step, color = C.steel, opacity = 0.55) {
+  const dye = new T.Color(color)
+  if (Math.max(dye.r, dye.g, dye.b) < 0.36) dye.set(0xa5ada9)
+  const gridMaterial = new T.ShaderMaterial({
+    side: T.DoubleSide,
+    transparent: true,
+    depthWrite: false,
+    uniforms: { dye: { value: dye }, weight: { value: opacity }, count: { value: n } },
+    vertexShader: `
+      varying vec2 p;
+      void main(){p=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
+    `,
+    fragmentShader: `
+      varying vec2 p;
+      uniform vec3 dye;
+      uniform float count,weight;
+      float pen(vec2 u,float w){
+        vec2 f=clamp(fwidth(u),vec2(.0003),vec2(2.));
+        vec2 a=abs(fract(u+.5)-.5);
+        vec2 c=(1.-smoothstep(f*.025,f*w,a))*(1.-smoothstep(.23,.71,f));
+        return max(c.x,c.y);
+      }
+      void main(){
+        vec2 v=p*count;
+        float a=1.-smoothstep(.289,.527,length(p-.5));
+        float mainPen=pen((v-floor(count*.5))*.2,.94);
+        float minor=pen(v,.75);
+        float intensity=mix(.239,.457,mainPen)*max(mainPen,minor);
+        float edge=(1.-smoothstep(.15,.476,max(abs(p.x-.5),abs(p.y-.5))))*.038;
+        gl_FragColor=vec4(dye,weight*a*(intensity+edge));
+        #include <colorspace_fragment>
+      }
+    `
+  })
+  const net = mesh(g, new T.PlaneGeometry(n * step, n * step), gridMaterial, center)
+  net.rotation.x = -Math.PI / 2
+  net.renderOrder = -11
   return net
+}
+
+// Small solid samples with an etched top edge and diffuse faces. Derive
+// lighting in world space, keeping each height and centre unmodified.
+export function samples(g, items, alpha = 1, { edge = 0.24, shade = 1 } = {}) {
+  const o = cells(g, items)
+  o.material.dispose()
+  const mat = new T.ShaderMaterial({
+    transparent: alpha < 1,
+    depthWrite: alpha > 0.78,
+    uniforms: { edge: { value: edge }, shade: { value: shade } },
+    vertexShader: `
+      varying vec3 base,side,p;
+      void main(){
+        p=position;
+        base=instanceColor;
+        side=normalize(mat3(modelMatrix)*mat3(instanceMatrix)*normal);
+        gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+      }
+    `,
+    fragmentShader: `
+      uniform float edge,shade;
+      varying vec3 base,side,p;
+      void main(){
+        vec3 dist=.5-abs(p);
+        vec3 aa=max(fwidth(p),vec3(.001));
+        vec3 b=1.-smoothstep(vec3(.0),aa*1.23,dist);
+        float rim=max(min(b.x,b.y),max(min(b.y,b.z),min(b.x,b.z)));
+        float top=clamp(side.y,0.,1.);
+        float ao=.58+.42*smoothstep(-.48,.23,p.y);
+        vec3 warm=vec3(1.,.83,.68);
+        vec3 sun=normalize(vec3(-.669,.782,.535));
+        float facing=max(0.,dot(sun,side));
+        vec3 lit=mix(vec3(.298,.325,.355),warm,facing);
+        vec3 rgb=base*(lit*ao+.23*top)*shade;
+        rgb+=edge*rim*(.069+.231*base)*(.45+.55*ao);
+        gl_FragColor=vec4(rgb,${alpha.toFixed(4)}*(.86+.14*top));
+        #include <colorspace_fragment>
+      }
+    `
+  })
+  mat.opacity = alpha
+  o.material = mat
+  return o
 }
 export function arrow(g, tail, tip, c = C.ice, r = 0.04) {
   const a = V(tail),
@@ -250,7 +334,10 @@ export function batchMeshes(g) {
   g.traverse((o) => {
     if (!o.isMesh || o.isInstancedMesh) return
     const source = o.geometry
-    const geo = source.index ? source.toNonIndexed() : source.clone()
+    // Retain loft and wheel indices. Flattening them would transform a vertex
+    // as many as six times for every material, car, shadow and rear camera.
+    const geo = source.clone()
+    if (!geo.index) geo.setIndex(Array.from({ length: geo.attributes.position.count }, (_, i) => i))
     geo.applyMatrix4(new T.Matrix4().multiplyMatrices(base, o.matrixWorld))
     for (const key of Object.keys(geo.attributes))
       if (!['position', 'normal'].includes(key)) geo.deleteAttribute(key)

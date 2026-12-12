@@ -94,7 +94,14 @@ export function cyclist(g, pos) {
     torus(hub, 0.303, 0.009, silver)
     for (let i = 0; i < 18; i++) {
       const a = (i * tau) / 18
-      bar(hub, [0, 0, i % 2 ? 0.033 : -0.033], [0.302 * Math.cos(a), 0.302 * Math.sin(a), 0], 0.0032, silver, 5)
+      bar(
+        hub,
+        [0, 0, i % 2 ? 0.033 : -0.033],
+        [0.302 * Math.cos(a), 0.302 * Math.sin(a), 0],
+        0.0032,
+        silver,
+        5
+      )
     }
     box(hub, [0.248, 0, 0], [0.022, 0.055, 0.013], stripe)
     return batchMeshes(hub)
@@ -122,6 +129,9 @@ export function cyclist(g, pos) {
     for (const leg of legs) leg(distance)
   }
   bike.travel(0)
+  bike.traverse((o) => {
+    if (o.isMesh) o.castShadow = true
+  })
   shadow(bike, [0, 0.03, 0], 2.24, 0.66)
   return bike
 }

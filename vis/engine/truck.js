@@ -104,7 +104,10 @@ function build() {
       wheel.scale.x = s
       wheel.name = 'wheel'
     }
-  rig.traverse((o) => (o.userData.cached = true))
+  rig.traverse((o) => {
+    o.userData.cached = true
+    if (o.isMesh) o.castShadow = true
+  })
   return rig
 }
 export function lorry(g, xyz = [4, 0, -11], rotation = 0, dim = truckSize) {

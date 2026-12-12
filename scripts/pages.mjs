@@ -13,7 +13,8 @@ function save(path, source) {
   source = source.replace(/[ \t]+$/gm, '')
   const dir = '.' + path
   if (check) {
-    if (readFileSync(dir + 'index.html', 'utf8') !== source) throw Error('Run npm run pages to update ' + path)
+    if (readFileSync(dir + 'index.html', 'utf8') !== source)
+      throw Error('Run npm run pages to update ' + path)
     return
   }
   mkdirSync(dir, { recursive: true })
@@ -40,40 +41,30 @@ function head({ title, description, path, script, cover }) {
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>${escape(title)} — hova</title>
   <meta name="description" content="${escape(description)}">
-  <meta name="theme-color" content="#0a0e13">
+  <meta name="theme-color" content="#0d0e0d">
   <meta property="og:title" content="${escape(title)}">
   <meta property="og:description" content="${escape(description)}">
   <meta property="og:image" content="https://hova88.github.io${cover}">
   <link rel="canonical" href="https://hova88.github.io${path}">
   <link rel="icon" href="/assets/mark.svg">
+  <link rel="preload" href="/assets/fonts/noto-sans-sc.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/fonts.css">
   <link rel="stylesheet" href="/vis/common.css">
   <link rel="stylesheet" href="/vis/${script}.css">
-  <link rel="modulepreload" href="/vis/engine/stage.js">
+  ${script === 'player' ? '<link rel="modulepreload" href="/vis/engine/stage.js">' : '<link rel="preload" href="/assets/fonts/noto-serif-sc.woff2" as="font" type="font/woff2" crossorigin>'}
   <script type="module" src="/vis/${script}.js"></script>
 </head>`
 }
-const covers = {
-  bevfusion: 2,
-  bevformer: 2,
-  uniad: 2,
-  navsim: 1,
-  emma: 2,
-  diffusiondrive: 1,
-  'waymo-world-model': 2,
-  'xpeng-vla': 2,
-  'tesla-fsd-v15': 4
-}
-const coverIndex = series.map((e) => covers[e.id] ?? 0)
+const coverPhoto = (e) => '/vis/art/chapters/' + e.id + '.webp'
 function card(e, i) {
   return `<li data-group="${e.group}">
         <a class="chapter" href="${route(e)}">
           <div class="cover">
-            <img src="${poster(e, coverIndex[i])}" alt="" width="1040" height="671" ${i >= 3 ? 'loading="lazy" ' : ''}decoding="async">
+            <img src="${coverPhoto(e)}" alt="" width="1344" height="800" ${i >= 3 ? 'loading="lazy" ' : ''}decoding="async">
             <span class="chapter-index">${number(i + 1)}</span>
             <span class="open-icon">${icon('play', 18)}</span>
           </div>
-          <div class="chapter-head"><h3>${escape(e.name)}</h3><span class="metadata"><time>${e.year}</time> · <time datetime="PT${Math.floor(tracks[e.id].at(-1).stop)}S">${clock(tracks[e.id].at(-1).stop)}</time></span></div>
+          <div class="chapter-head"><h3>${escape(e.name)}</h3><span class="metadata"><time>${e.year}</time> · <time datetime="PT${Math.round(tracks[e.id].at(-1).stop)}S">${clock(Math.round(tracks[e.id].at(-1).stop))}</time></span></div>
           <p>${escape(e.title)}</p>
         </a>
       </li>`
@@ -99,7 +90,7 @@ function comparison() {
     .join('\n')
   return `<section id="compare" aria-labelledby="compare-title">
     <div class="eyebrow">2026 / 12</div>
-    <h2 id="compare-title">前沿方案能直接比较吗？</h2>
+    <h2 id="compare-title">五种方案，五种尺度</h2>
     <p>先看系统负责什么、在哪些条件下运行，再看公开证据衡量了什么。五个案例回答的问题不同，无法用一个数字排出高下。</p>
     <div class="comparison-row headings"><span>系统与用途</span><span>能观察什么</span><span>证据的边界</span></div>
     ${rows}
@@ -115,29 +106,48 @@ function catalog() {
         ' 章可交互的三维演示，理解自动驾驶从空间感知到驾驶决策的技术演进。',
       path: '/vis/',
       script: 'catalog',
-      cover: '/vis/frames/hero.webp'
+      cover: '/vis/art/dawn.webp'
     }) +
     `
 <body>
   <header class="mast wrap">${nav}</header>
   <main>
-    <section class="hero wrap" aria-labelledby="hero-title">
+    <section class="hero" aria-labelledby="hero-title">
       <div class="hero-art">
-        <img src="/vis/frames/hero.webp" alt="车身周围的蓝色相机视锥与被选中的橙色观测区域" width="1536" height="960" fetchpriority="high">
-        <div class="host" aria-hidden="true"></div>
+        <picture>
+          <source srcset="/vis/art/portrait.webp" media="(max-aspect-ratio: 9/10), (max-width: 610px) and (orientation: portrait)">
+          <img src="/vis/art/dawn.webp" alt="落日照进一座临水的混凝土建筑。银色轿跑停在光影交界处，远处是群山。" width="2880" height="1620" fetchpriority="high">
+        </picture>
       </div>
-      <div class="intro">
-        <div class="eyebrow">VIS &nbsp; / &nbsp; AUTONOMOUS DRIVING</div>
-        <h1 id="hero-title">自动驾驶<br>三维拆解<span>.</span></h1>
-        <p>从一帧真实点云出发，看一辆车如何感知空间、<br class="wide">预测运动，最后在路口做出决定。</p>
+      <div class="intro wrap">
+        <div class="hero-copy">
+          <div class="eyebrow"><span>自动驾驶</span><i></i>三维交互系列</div>
+          <h1 id="hero-title">看见之后</h1>
+          <p>从一帧点云，到一次路口决策。</p>
+        </div>
         <div class="launch">
-          <a class="primary" href="${route(series[0])}?play=1">${icon('play', 18)} 从第一章开始</a>
+          <a class="primary" href="${route(series[0])}?play=1&amp;sound=1">${icon('play', 16)}<span>开始观看</span><small>${clock(Math.round(duration))}</small></a>
           <a class="featured" href="/vis/tesla-fsd-v15/">Tesla FSD v15 ${icon('arrow', 18)}</a>
         </div>
       </div>
-      <button class="rotate" type="button" hidden>${icon('orbit', 18)}<span>拖动旋转</span></button>
+      <div class="hero-foot wrap">
+        <a class="contents" href="#library">${icon('down', 17)}<span>章节目录</span></a>
+        <button class="rotate" type="button" aria-haspopup="dialog" hidden>${icon('orbit', 21)}<span>探索车身</span></button>
+      </div>
     </section>
-    <section class="library wrap" aria-labelledby="library-title">
+    <dialog id="studio" aria-label="车身三维展台">
+      <div class="host" aria-hidden="true"></div>
+      <header><p>hova <span>Vis</span></p>
+        <button class="close-studio" type="button" aria-label="返回封面">${icon('close', 23)}</button>
+      </header>
+      <div class="studio-controller">
+        <p aria-live="polite" id="turn-hint">正在准备三维车身…</p>
+        <div role="group" aria-label="选择镜头" class="lenses" hidden>
+          ${['全车', '前脸', '轮毂', '尾灯'].map((title, i) => `<button type="button" data-lens="${i}" aria-pressed="${!i}">${title}</button>`).join('')}
+        </div>
+      </div>
+    </dialog>
+    <section class="library wrap" id="library" aria-labelledby="library-title">
       <div class="bar">
         <h2 id="library-title">章节目录 <span>${series.length} 章 · ${count} 幕 · ${clock(Math.round(duration))}</span></h2>
         <div id="filters" role="group" aria-label="按主题筛选" hidden>
@@ -149,13 +159,13 @@ function catalog() {
       </ol>
       ${comparison()}
       <aside class="notes">
-        <h2>如何读这组演示</h2>
-        <p>点播放键看演示，点扬声器听中文旁白。拖动场景可旋转视角，调节参数会暂停播放。每幕下方都能查到公式、假设和原始资料。</p>
+        <h2>观看说明</h2>
+        <p>点播放键看演示，点扬声器听中文旁白。拖动场景可旋转视角，调节参数会暂停播放。打开原理页，可以查看这一幕的公式、假设和出处。</p>
         <p>前四章使用同一组 nuScenes 传感器样本。后续实验将论文里的机制放入合成场景。前沿系统的运行范围、驾驶责任和评价口径各有不同。${credits}。</p>
       </aside>
     </section>
   </main>
-  <footer class="wrap"><span>hova88 © 2026</span><a href="https://github.com/hova88/hova88.github.io/tree/master/vis" rel="noopener">GitHub ${icon('upRight', 14)}</a></footer>
+  <footer class="wrap"><a class="signature" aria-label="hova 首页" href="/">hova</a><span>© 2026</span><a href="https://github.com/hova88/hova88.github.io/tree/master/vis" rel="noopener">GitHub ${icon('upRight', 14)}</a></footer>
 </body>
 </html>
 `
@@ -182,7 +192,7 @@ function menu(i) {
         (e, k) => `
         ${e.group === series[k - 1]?.group ? '' : `<h3>${collection[e.group]}</h3>`}
         <a href="${route(e)}" ${i === k ? 'aria-current="page"' : ''}><span>${number(k + 1)}</span>
-          <img loading="lazy" width="72" height="44" src="${poster(e, coverIndex[k])}" alt="">
+          <img loading="lazy" width="72" height="44" src="${coverPhoto(e)}" alt="">
           <div>${escape(e.name)}<small>${escape(e.title)}</small></div>${icon('next', 16)}</a>`
       )
       .join('')}
@@ -216,7 +226,7 @@ function lesson(e, i) {
       description: e.summary,
       path: route(e),
       script: 'player',
-      cover: poster(e, coverIndex[i])
+      cover: coverPhoto(e)
     }) +
     `
 <body data-lesson="${e.id}">
@@ -224,15 +234,16 @@ function lesson(e, i) {
     <header class="show-nav">
       <a class="exit" href="/vis/" aria-label="返回 Vis 目录">${icon('back', 18)}<span>Vis</span></a>
       <h1><span>${current}</span> ${name}</h1>
+      ${action('share', '复制本幕链接', 'link')}
       <button type="button" id="browse" aria-haspopup="dialog" aria-label="章节目录">${icon('feed', 18)}<span>章节目录</span></button>
-      <a class="next-lesson" href="${next ? route(next) : '/vis/'}">${next ? '下一章' : '回到目录'} ${icon('arrow', 17)}</a>
+      <a class="next-lesson" href="${next ? route(next) : '/vis/#compare'}">${next ? '下一章' : '方案对照'} ${icon('arrow', 17)}</a>
     </header>
     <main>
       <figure class="viewport" aria-label="三维演示，拖动旋转，双指或滚轮缩放">
         <div class="poster"><img src="${poster(e)}" width="1040" height="671" alt="" fetchpriority="high"></div>
         <div class="host"></div>
         <div class="viewport-header">
-          <div class="context"><figcaption id="source"></figcaption><span id="mode" hidden>静态分镜</span></div>
+          <span id="mode" hidden>静态分镜</span>
           <div class="tools" hidden>
             ${action('labels', '隐藏标注', 'eye')}
             ${action('overhead', '切换俯视', 'overhead')}
@@ -259,21 +270,20 @@ function lesson(e, i) {
       </figure>
       <aside class="lesson">
         <div class="lesson-content">
-          <div class="eyebrow" id="step-no"></div>
+          <div class="context"><span id="step-no"></span><span id="source"></span></div>
           <h2 id="question" aria-live="polite"></h2>
           <p id="intro"></p>
           <section class="experiment" hidden>
-            <div class="control-label">
+            <div class="adjust"><div class="control-label">
               <span id="label"></span><button id="default" type="button" title="还原整章实验参数" hidden>恢复默认</button>
               <output id="readout" for="slider"></output>
             </div>
-            <div id="parameter"></div>
-            <dl id="metrics"></dl>
-            <div id="formula"></div>
+            <div id="parameter"></div></div>
+            <div id="passage" hidden></div>
+            <output id="outcome" aria-live="off"></output>
           </section>
           <div class="resources">
-            <button type="button" id="learn" aria-haspopup="dialog">${icon('book', 18)} <span>原理与资料</span> ${icon('next', 15)}</button>
-            ${action('share', '复制本幕链接', 'link')}
+            <button type="button" id="learn" aria-haspopup="dialog"><span>原理与资料</span> ${icon('upRight', 15)}</button>
           </div>
         </div>
       </aside>
@@ -282,8 +292,12 @@ function lesson(e, i) {
           ${action('previous', '上一幕（←）', 'prev')}
           ${action('play', '播放（空格）', 'play')}
           ${action('next', '下一幕（→）', 'next')}
-          <div class="clock" aria-hidden="true"><span id="elapsed">00:00</span> / <span id="duration"></span></div>
-          <input id="seek" type="range" min="0" step="0.05" value="0" aria-label="本章进度">
+          <div class="clock" aria-hidden="true"><span id="elapsed">00:00</span><i>/</i><span id="duration"></span></div>
+          <div class="timeline"><input id="seek" type="range" min="0" step="0.05" value="0" aria-label="本章进度">
+            ${tracks[e.id]
+              .slice(1)
+              .map((s) => `<i style="left:${((100 * s.start) / tracks[e.id].at(-1).stop).toFixed(3)}%"></i>`)
+              .join('')}</div>
           <button id="speed" type="button" aria-label="切换播放速度" title="切换播放速度">1×</button>
           ${action('audio', '开启中文朗读', 'mute', true)}
           <button type="button" id="continuous" aria-pressed="false" aria-label="连续播放下一章" title="本章播放完毕后，自动进入下一章" ${!next ? 'hidden' : ''}><span></span>连续播放</button>
@@ -301,7 +315,8 @@ function lesson(e, i) {
         <div class="eyebrow" id="topic"></div>
         <h3 id="concept"></h3>
         <p id="detail"></p>
-        <div class="calculation"></div>
+        <dl id="metrics"></dl>
+        <div id="formula" class="calculation"></div>
         <section id="trace" hidden></section>
         ${following(e)}
         <h3>本章资料</h3>

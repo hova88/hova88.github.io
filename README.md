@@ -18,11 +18,12 @@ GitHub Pages 从本仓库的 `master` 根目录发布静态文件。读者无需
 
 工作台以打开列表时的分支版本为基础提交，始终关闭强制更新。若期间出现新提交，先下载草稿，再重新登录，对照最新内容后合并修改。
 
-## Vis 自动驾驶三维拆解
+## Vis《看见之后》
 
-- [从 PointPillars 开始连续播放](https://hova88.github.io/vis/pointpillars/?play=1)，或打开 [Tesla FSD v15 的 Reality View 演示](https://hova88.github.io/vis/tesla-fsd-v15/#step-5)。
-- 点扬声器开启中文合成旁白。空格播放或暂停，左右键切换分镜。可旋转、缩放、切换俯视与全屏，拖动时间轴定位。调节参数可暂停实验，恢复播放会使用讲解对应的预设值。
-- 点击“原理与资料”可读技术细节、假设和原始出处。部分分镜另有计算表。WebGL 2 不可用时会切换到同一场景渲染的预设分镜，关闭 JavaScript 仍能逐幕阅读。
+- [封面](https://hova88.github.io/vis/)的“探索车身”可进入三维展台，拖动旋转、双指缩放，或切换全车、前脸、轮毂和尾灯四个镜头。横幅、竖幅和演示使用同一套参数化车身。
+- [从 PointPillars 开始连续播放](https://hova88.github.io/vis/pointpillars/?play=1&sound=1)，或打开 [Tesla FSD v15 的 Reality View 演示](https://hova88.github.io/vis/tesla-fsd-v15/#step-5)。
+- 点扬声器开启中文合成旁白。播放时每句话有自己的运镜，移动指针或轻触可唤回控件。启用系统的“减少动态效果”后，摄像机保持固定。空格播放或暂停，左右键切换分镜。可旋转、缩放、切换俯视与全屏，拖动时间轴定位。调节参数可暂停实验，恢复播放会使用讲解对应的预设值。
+- 展开每一幕的资料，可读技术细节、假设和原始出处。部分分镜另有计算表。WebGL 2 不可用时会切换到同一场景渲染的预设分镜，关闭 JavaScript 仍能逐幕阅读。
 - 前四章采用同一帧 nuScenes 样本。后续数值实验使用合成场景。量产系统按公开功能和可复核证据讲解，厂商未公开的参数用明确标记的教学算例说明。演示不代表真实车辆的性能，也不能用来指导驾驶。
 
 ### 文件位置
@@ -39,6 +40,8 @@ GitHub Pages 从本仓库的 `master` 根目录发布静态文件。读者无需
 | `vis/player.js`、`vis/timeline.js` | 播放控制、字幕、时间轴与参数联动 |
 | `scripts/narration.json` | 每句的实验参数、字幕和可选的朗读文本 |
 | `vis/frames/`、`vis/audio/` | 预渲染 WebP、计算结果、MP3 与逐句时间点 |
+| `vis/art/` | 横竖版封面、15 个章节镜头、Alpamayo 2 的 22 帧合成输入和 FSD 的 11 帧合成曝光 |
+| `scripts/photography/` | 从实时车身导出网格、搭建场景和渲染封面的源码 |
 
 ## 本地维护
 
@@ -53,6 +56,8 @@ npm run dev
 
 ```sh
 npm run vendor
+npm run sequence
+npm run covers
 npm run capture
 npm run pages
 npm test
@@ -60,7 +65,25 @@ npm run test:browser
 npm run test:media
 ```
 
-可以用 `npm run capture -- hero lss tesla-fsd-v15` 只更新封面和指定章节。浏览器测试使用本地服务器、实际 WebGL 渲染和模拟 GitHub 写入，覆盖作者权限、草稿、图片、发布、修改、撤下、交互、手机与降级模式。媒体测试需要 FFmpeg。
+修改路口或车辆后，先运行 `npm run sequence` 按已定义的机位与采样时刻重拍合成输入。`npm run covers` 重拍章节目录。可以用 `npm run capture -- hero lss tesla-fsd-v15` 只更新展台静帧和指定章节的备用画面。浏览器测试使用本地服务器、实际 WebGL 渲染和模拟 GitHub 写入，覆盖作者权限、草稿、图片、发布、修改、撤下、交互、手机与降级模式。媒体测试需要 FFmpeg。
+
+### 可选的字体和封面制作
+
+已提交的字体是本地 WOFF2。新增演示文字后可用 `python scripts/typography.py` 刷新中文字形。脚本使用 curl 下载固定版本的 Google Fonts 并核对 SHA-256，依赖 `fonttools==4.69.1` 和 `brotli==1.2.1`。新博客文章由读者的系统中文字体排版。
+
+封面使用 Blender Cycles、AgX、Open Image Denoise 和程序化山体。导出器从三维课程中读取车身与轮组，按材质写入顶点和法线。以下示例在站点外工作，使用 Python 3.11、`bpy==4.5.16` 和 ImageMagick。低分辨率试镜可设 `W=640 H=360 SAMPLES=3`。
+
+```sh
+site="$PWD"
+mkdir -p ../vis-photos
+cd ../vis-photos
+node "$site/scripts/photography/export.mjs"
+W=2880 H=1620 SAMPLES=64 NAME=lead python "$site/scripts/photography/dawn.py"
+W=1188 H=2048 SAMPLES=59 NAME=portrait PORTRAIT=1 python "$site/scripts/photography/dawn.py"
+convert lead.png -quality 91 "$site/vis/art/dawn.webp"
+convert portrait.png -quality 91 "$site/vis/art/portrait.webp"
+cd "$site"
+```
 
 ### 可选的离线配音
 

@@ -6,12 +6,13 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>Waymo EMMA · 把道路和动作都写成文字 — Vis — hova</title>
   <meta name="description" content="把坐标写成普通文本，在一套视觉语言模型中表达历史位置、道路拓扑、临时障碍和未来轨迹。">
-  <meta name="theme-color" content="#0a0e13">
+  <meta name="theme-color" content="#0d0e0d">
   <meta property="og:title" content="Waymo EMMA · 把道路和动作都写成文字 — Vis">
   <meta property="og:description" content="把坐标写成普通文本，在一套视觉语言模型中表达历史位置、道路拓扑、临时障碍和未来轨迹。">
-  <meta property="og:image" content="https://hova88.github.io/vis/frames/emma-2.webp">
+  <meta property="og:image" content="https://hova88.github.io/vis/art/chapters/emma.webp">
   <link rel="canonical" href="https://hova88.github.io/vis/emma/">
   <link rel="icon" href="/assets/mark.svg">
+  <link rel="preload" href="/assets/fonts/noto-sans-sc.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/fonts.css">
   <link rel="stylesheet" href="/vis/common.css">
   <link rel="stylesheet" href="/vis/player.css">
@@ -23,6 +24,7 @@
     <header class="show-nav">
       <a class="exit" href="/vis/" aria-label="返回 Vis 目录"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="M21 12H4m7-7-7 7 7 7"/></svg><span>Vis</span></a>
       <h1><span>09</span> Waymo EMMA</h1>
+      <button id="share" type="button" class="tool" aria-label="复制本幕链接" title="复制本幕链接"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="m10 7 2.5-2.5a5 5 0 0 1 7 7L17 14m-3 3-2.5 2.5a5 5 0 0 1-7-7L7 10m2 5 6-6"/></svg></button>
       <button type="button" id="browse" aria-haspopup="dialog" aria-label="章节目录"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="M3 5h2m4 0h12M3 12h2m4 0h12M3 19h2m4 0h12"/></svg><span>章节目录</span></button>
       <a class="next-lesson" href="/vis/diffusiondrive/">下一章 <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></a>
     </header>
@@ -31,7 +33,7 @@
         <div class="poster"><img src="/vis/frames/emma-0.webp" width="1040" height="671" alt="" fetchpriority="high"></div>
         <div class="host"></div>
         <div class="viewport-header">
-          <div class="context"><figcaption id="source"></figcaption><span id="mode" hidden>静态分镜</span></div>
+          <span id="mode" hidden>静态分镜</span>
           <div class="tools" hidden>
             <button id="labels" type="button" class="tool" aria-label="隐藏标注" title="隐藏标注"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="M2 12C7 2 17 2 22 12 17 22 7 22 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
             <button id="overhead" type="button" class="tool" aria-label="切换俯视" title="切换俯视"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M12 2v6m0 8v6M2 12h6m8 0h6"/></svg></button>
@@ -61,21 +63,20 @@
       </figure>
       <aside class="lesson">
         <div class="lesson-content">
-          <div class="eyebrow" id="step-no"></div>
+          <div class="context"><span id="step-no"></span><span id="source"></span></div>
           <h2 id="question" aria-live="polite"></h2>
           <p id="intro"></p>
           <section class="experiment" hidden>
-            <div class="control-label">
+            <div class="adjust"><div class="control-label">
               <span id="label"></span><button id="default" type="button" title="还原整章实验参数" hidden>恢复默认</button>
               <output id="readout" for="slider"></output>
             </div>
-            <div id="parameter"></div>
-            <dl id="metrics"></dl>
-            <div id="formula"></div>
+            <div id="parameter"></div></div>
+            <div id="passage" hidden></div>
+            <output id="outcome" aria-live="off"></output>
           </section>
           <div class="resources">
-            <button type="button" id="learn" aria-haspopup="dialog"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="M12 6Q8 3 2.5 5v14Q8 17 12 20q4-3 9.5-1V5Q16 3 12 6v14"/></svg> <span>原理与资料</span> <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="m10 5 7 7-7 7"/></svg></button>
-            <button id="share" type="button" class="tool" aria-label="复制本幕链接" title="复制本幕链接"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="m10 7 2.5-2.5a5 5 0 0 1 7 7L17 14m-3 3-2.5 2.5a5 5 0 0 1-7-7L7 10m2 5 6-6"/></svg></button>
+            <button type="button" id="learn" aria-haspopup="dialog"><span>原理与资料</span> <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="M5 19 19 5M6 5h13v13"/></svg></button>
           </div>
         </div>
       </aside>
@@ -84,8 +85,9 @@
           <button id="previous" type="button" class="tool" aria-label="上一幕（←）" title="上一幕（←）"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="m14 5-7 7 7 7"/></svg></button>
           <button id="play" type="button" class="tool" aria-label="播放（空格）" title="播放（空格）"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path fill="currentColor" stroke="none" d="M6 4q0-2 2-.9l13 7.8q1.7 1.1 0 2.2L8 20.9Q6 22 6 20Z"/></svg></button>
           <button id="next" type="button" class="tool" aria-label="下一幕（→）" title="下一幕（→）"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="m10 5 7 7-7 7"/></svg></button>
-          <div class="clock" aria-hidden="true"><span id="elapsed">00:00</span> / <span id="duration"></span></div>
-          <input id="seek" type="range" min="0" step="0.05" value="0" aria-label="本章进度">
+          <div class="clock" aria-hidden="true"><span id="elapsed">00:00</span><i>/</i><span id="duration"></span></div>
+          <div class="timeline"><input id="seek" type="range" min="0" step="0.05" value="0" aria-label="本章进度">
+            <i style="left:24.105%"></i><i style="left:47.689%"></i><i style="left:73.971%"></i></div>
           <button id="speed" type="button" aria-label="切换播放速度" title="切换播放速度">1×</button>
           <button id="audio" type="button" class="tool" aria-label="开启中文朗读" title="开启中文朗读" hidden><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="M3 9h4l5-5v16l-5-5H3zM16 10l5 5m-5 0 5-5"/></svg></button>
           <button type="button" id="continuous" aria-pressed="false" aria-label="连续播放下一章" title="本章播放完毕后，自动进入下一章" ><span></span>连续播放</button>
@@ -105,63 +107,63 @@
       <div class="menu-list">
         <h3>空间感知</h3>
         <a href="/vis/pointpillars/" ><span>01</span>
-          <img loading="lazy" width="72" height="44" src="/vis/frames/pointpillars-0.webp" alt="">
+          <img loading="lazy" width="72" height="44" src="/vis/art/chapters/pointpillars.webp" alt="">
           <div>PointPillars<small>点云如何变成一张图？</small></div><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="m10 5 7 7-7 7"/></svg></a>
 
         <a href="/vis/lss/" ><span>02</span>
-          <img loading="lazy" width="72" height="44" src="/vis/frames/lss-0.webp" alt="">
+          <img loading="lazy" width="72" height="44" src="/vis/art/chapters/lss.webp" alt="">
           <div>Lift, Splat, Shoot<small>一个像素有多远？</small></div><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="m10 5 7 7-7 7"/></svg></a>
 
         <a href="/vis/bevfusion/" ><span>03</span>
-          <img loading="lazy" width="72" height="44" src="/vis/frames/bevfusion-2.webp" alt="">
+          <img loading="lazy" width="72" height="44" src="/vis/art/chapters/bevfusion.webp" alt="">
           <div>BEVFusion<small>两种传感器怎样对齐？</small></div><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="m10 5 7 7-7 7"/></svg></a>
 
         <a href="/vis/bevformer/" ><span>04</span>
-          <img loading="lazy" width="72" height="44" src="/vis/frames/bevformer-2.webp" alt="">
+          <img loading="lazy" width="72" height="44" src="/vis/art/chapters/bevformer.webp" alt="">
           <div>BEVFormer<small>让地图主动寻找证据</small></div><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="m10 5 7 7-7 7"/></svg></a>
 
         <a href="/vis/occ3d/" ><span>05</span>
-          <img loading="lazy" width="72" height="44" src="/vis/frames/occ3d-0.webp" alt="">
+          <img loading="lazy" width="72" height="44" src="/vis/art/chapters/occ3d.webp" alt="">
           <div>Occ3D<small>看不到的地方能开吗？</small></div><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="m10 5 7 7-7 7"/></svg></a>
         <h3>预测与规划</h3>
         <a href="/vis/uniad/" ><span>06</span>
-          <img loading="lazy" width="72" height="44" src="/vis/frames/uniad-2.webp" alt="">
+          <img loading="lazy" width="72" height="44" src="/vis/art/chapters/uniad.webp" alt="">
           <div>UniAD<small>骑行者会先到路口吗？</small></div><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="m10 5 7 7-7 7"/></svg></a>
 
         <a href="/vis/vad/" ><span>07</span>
-          <img loading="lazy" width="72" height="44" src="/vis/frames/vad-0.webp" alt="">
+          <img loading="lazy" width="72" height="44" src="/vis/art/chapters/vad.webp" alt="">
           <div>VAD<small>把道路写成一串向量</small></div><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="m10 5 7 7-7 7"/></svg></a>
 
         <a href="/vis/navsim/" ><span>08</span>
-          <img loading="lazy" width="72" height="44" src="/vis/frames/navsim-1.webp" alt="">
+          <img loading="lazy" width="72" height="44" src="/vis/art/chapters/navsim.webp" alt="">
           <div>NAVSIM<small>怎么给一次驾驶打分？</small></div><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="m10 5 7 7-7 7"/></svg></a>
 
         <a href="/vis/emma/" aria-current="page"><span>09</span>
-          <img loading="lazy" width="72" height="44" src="/vis/frames/emma-2.webp" alt="">
+          <img loading="lazy" width="72" height="44" src="/vis/art/chapters/emma.webp" alt="">
           <div>Waymo EMMA<small>把道路和动作都写成文字</small></div><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="m10 5 7 7-7 7"/></svg></a>
 
         <a href="/vis/diffusiondrive/" ><span>10</span>
-          <img loading="lazy" width="72" height="44" src="/vis/frames/diffusiondrive-1.webp" alt="">
+          <img loading="lazy" width="72" height="44" src="/vis/art/chapters/diffusiondrive.webp" alt="">
           <div>DiffusionDrive<small>怎样从噪声中选一条路？</small></div><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="m10 5 7 7-7 7"/></svg></a>
         <h3>前沿系统</h3>
         <a href="/vis/waymo-world-model/" ><span>11</span>
-          <img loading="lazy" width="72" height="44" src="/vis/frames/waymo-world-model-2.webp" alt="">
+          <img loading="lazy" width="72" height="44" src="/vis/art/chapters/waymo-world-model.webp" alt="">
           <div>Waymo World Model<small>重走一遍刚才的路口</small></div><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="m10 5 7 7-7 7"/></svg></a>
 
         <a href="/vis/alpamayo/" ><span>12</span>
-          <img loading="lazy" width="72" height="44" src="/vis/frames/alpamayo-0.webp" alt="">
+          <img loading="lazy" width="72" height="44" src="/vis/art/chapters/alpamayo.webp" alt="">
           <div>Alpamayo 2 Edge<small>一句导航怎样接到方向盘？</small></div><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="m10 5 7 7-7 7"/></svg></a>
 
         <a href="/vis/xpeng-vla/" ><span>13</span>
-          <img loading="lazy" width="72" height="44" src="/vis/frames/xpeng-vla-2.webp" alt="">
+          <img loading="lazy" width="72" height="44" src="/vis/art/chapters/xpeng-vla.webp" alt="">
           <div>XPENG VLA<small>任务、动作和车身怎样配合？</small></div><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="m10 5 7 7-7 7"/></svg></a>
 
         <a href="/vis/waymo-driver/" ><span>14</span>
-          <img loading="lazy" width="72" height="44" src="/vis/frames/waymo-driver-0.webp" alt="">
+          <img loading="lazy" width="72" height="44" src="/vis/art/chapters/waymo-driver.webp" alt="">
           <div>Waymo Driver<small>无人运营的边界在哪里？</small></div><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="m10 5 7 7-7 7"/></svg></a>
 
         <a href="/vis/tesla-fsd-v15/" ><span>15</span>
-          <img loading="lazy" width="72" height="44" src="/vis/frames/tesla-fsd-v15-4.webp" alt="">
+          <img loading="lazy" width="72" height="44" src="/vis/art/chapters/tesla-fsd-v15.webp" alt="">
           <div>Tesla FSD v15<small>屏幕里的画面如何关联驾驶？</small></div><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="m10 5 7 7-7 7"/></svg></a>
       </div>
     </dialog>
@@ -173,7 +175,8 @@
         <div class="eyebrow" id="topic"></div>
         <h3 id="concept"></h3>
         <p id="detail"></p>
-        <div class="calculation"></div>
+        <dl id="metrics"></dl>
+        <div id="formula" class="calculation"></div>
         <section id="trace" hidden></section>
         <a class="bridge" href="/vis/diffusiondrive/">
       <strong>下一章 · DiffusionDrive <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></strong>

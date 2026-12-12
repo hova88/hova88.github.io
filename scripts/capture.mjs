@@ -12,7 +12,10 @@ mkdirSync(dir, { recursive: true })
 await browserTest(async (browser, origin) => {
   const page = await browser.newPage({ viewport: { width, height } })
   page.on('console', (m) => {
-    if (m.type() === 'error') console.error(m.text())
+    if (m.type() === 'error') {
+      console.error(m.text())
+      process.exitCode = 1
+    }
   })
   page.on('pageerror', (err) => {
     console.error(err)
@@ -27,8 +30,11 @@ await browserTest(async (browser, origin) => {
     import {series} from '/vis/series.js'
     import {Stage} from '/vis/engine/stage.js'
     import {prepare} from '/vis/model.js'
-    import {vision} from '/vis/lessons/frontier.js'
+    import {showroom} from '/vis/engine/showroom.js'
     const stage=new Stage(document.querySelector('main'),{interactive:false})
+    stage.resize.disconnect()
+    cancelAnimationFrame(stage.raf)
+    stage.request=()=>{}
     let make,episode,v
     window.select=async i=>{
       episode=series[i];make=await prepare(episode)
@@ -36,10 +42,11 @@ await browserTest(async (browser, origin) => {
     }
     window.frame=(step,t,val)=>{
       const values=v?.map((x,i)=>i===step?val:x)
-      const model=step===-1?vision(20,true):make(step,values)
+      const model=step===-1?showroom():make(step,values)
       stage.display(model)
+      stage.fit()
       stage.paint(t)
-      const uri=stage.canvas.toDataURL('image/webp',.88)
+      const uri=stage.canvas.toDataURL('image/webp',.912)
       return {data:uri.slice(uri.indexOf(',')+1), count:stage.renderer.info.render.triangles, metrics:model.metrics,legend:model.legend,math:model.math,trace:model.trace}
     }
     </script>`
@@ -63,7 +70,10 @@ await browserTest(async (browser, origin) => {
       if (ctl.options) ctl.options.forEach((_, n) => param.add(n))
       const states = {}
       for (const [k, value] of Array.from(param).entries()) {
-        const { data, count, ...model } = await page.evaluate(([j, v]) => window.frame(j, 0.58, v), [j, value])
+        const { data, count, ...model } = await page.evaluate(
+          ([j, v]) => window.frame(j, 0.58, v),
+          [j, value]
+        )
         const file = poster(ep, j)
           .split('/')
           .pop()

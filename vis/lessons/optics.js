@@ -11,13 +11,15 @@ import {
   grid,
   pipe,
   box,
-  cells,
+  samples,
+  ring,
   frame,
   ease
 } from '../engine/geometry.js'
 import { f, report, tint, animatePath, pulse, track, pct } from '../engine/illustrate.js'
-import { exhibit } from '../engine/stage.js'
+import { direct, exhibit } from '../engine/stage.js'
 import { vehicle } from '../engine/vehicle.js'
+import { sweep, typeOnPlane } from '../engine/diagram.js'
 import { rawCloud } from './lidar.js'
 import {
   beamSample,
@@ -50,7 +52,9 @@ export function cameraDiagram(
   { distance = 5, lidar = false, active = true, opacity = 1, withBeam = true } = {}
 ) {
   const cam = packet.rig.cameras[k]
-  const origin = lidar ? lidarWorld(inverse(cam.lidar2cam, [0, 0, 0])) : egoWorld(transform(cam.cam2ego, [0, 0, 0]))
+  const origin = lidar
+    ? lidarWorld(inverse(cam.lidar2cam, [0, 0, 0]))
+    : egoWorld(transform(cam.cam2ego, [0, 0, 0]))
   const pos = (u, v) =>
     lidar
       ? lidarWorld(liftLidar(cam, { u, v, d: distance }))
@@ -62,9 +66,15 @@ export function cameraDiagram(
     [0, 900]
   ].map(([u, v]) => pos(u, v))
   const c = active ? C.amber : C.ice
-  surface(m.root, 1, 1, (u, v) => pos(1600 * u, 900 * (1 - v)), ink(0xffffff, opacity, { map: packet.images[k] }))
-  stroke(m.root, [...quad, quad[0]], c, 0.86)
-  if (withBeam) beam(m.root, origin, quad, c, active ? 0.069 : 0.024)
+  surface(
+    m.root,
+    1,
+    1,
+    (u, v) => pos(1600 * u, 900 * (1 - v)),
+    ink(0xffffff, opacity, { map: packet.images[k] })
+  )
+  stroke(m.root, [...quad, quad[0]], c, active ? 0.86 : 0.27)
+  if (withBeam) beam(m.root, origin, quad, c, active ? 0.052 : 0.017)
   marker(m.root, origin, 0.072, c)
   return { pos, origin, camera: cam }
 }
@@ -74,12 +84,15 @@ export function cameraInset(m, cam, pixels) {
 export function sensorGallery(packet, col) {
   const m = exhibit([12.7, 19.3, 17.51], [0, 1.02, -0.18]),
     g = m.root
-  grid(g, [0, -0.82, 0], 40, 1, 0x456984, 0.33)
+  direct(m, [0, [-3.72, 7.341, 15.75], [0, 1.022, -1.8]], [0.491, [-4.19, 21.755, 18.84]], [1])
+  sweep(g, [0, -0.871, 0], 10)
+  ring(g, [0, 0.041, -1.35], 3.39, 0.024, C.white, 0.39)
+  ring(g, [0, 0.041, -1.35], 3.59, 0.013, C.white, 0.24)
   vehicle(g, [0, 0, -1.35])
   const sample = beamSample(packet, col)
   const { u, v } = sample.peak
   for (let k = 0; k < 6; k++) {
-    const info = cameraDiagram(m, packet, k, { distance: 5.36, active: k === 1, opacity: k === 1 ? 0.99 : 0.73 })
+    const info = cameraDiagram(m, packet, k, { distance: 5.36, active: k === 1, opacity: k === 1 ? 1 : 0.69 })
     if (k === 1) {
       const point = info.pos(u, v),
         path = [info.origin, point, info.pos(u, v).map((p, i) => p * 1.5 - 0.5 * info.origin[i])]
@@ -109,18 +122,35 @@ function lifting(packet, col, depth) {
   const q = sample.depths[depth - 4],
     peak = sample.peak
   const o = egoWorld(transform(sample.camera.cam2ego, [0, 0, 0]))
-  const start = egoWorld(sample.depths[0].ego),
-    end = egoWorld(sample.depths.at(-1).ego)
-  const focus = V(start).lerp(V(end), 0.5)
-  const m = exhibit([focus.x + 38, 23, focus.z + 7], focus.toArray()),
+  const end = egoWorld(sample.depths.at(-1).ego)
+  const focus = V(o).lerp(V(end), 0.391)
+  focus.y = 1.755
+  const dir = V(end).sub(V(o))
+  const length = dir.length()
+  dir.y = 0
+  dir.normalize()
+  const normal = new T.Vector3(-dir.z, 0, dir.x)
+  const eye = focus
+    .clone()
+    .addScaledVector(normal, length * 1.08)
+    .addScaledVector(dir, -0.54 * length)
+  eye.y = length * 0.523
+  const m = exhibit(eye.toArray(), focus.toArray()),
     g = m.root
-  grid(g, [0, -0.28, -22], 64, 1, 0x345174, 0.35)
+  const side = focus
+    .clone()
+    .addScaledVector(normal, length * 0.82)
+    .addScaledVector(dir, -0.31 * length)
+  side.y = length * 0.389
+  direct(m, [0, side], [0.6], [1, eye.clone().addScaledVector(dir, 0.124 * length)])
+  sweep(g, [focus.x, -1.15, focus.z], 34)
+  grid(g, [focus.x, -0.99, focus.z], 44, 2, 0x588989, 0.36)
   vehicle(g, [0, 0, -1.35])
   cameraDiagram(m, packet, 1, { distance: 3.2, opacity: 0.78 })
   rawCloud(g, packet, {
     ego: true,
-    size: 0.09,
-    opacity: 0.43,
+    size: 0.14,
+    opacity: 0.57,
     filter: ([x, y]) => y >= 1 && y < 47 && Math.abs(x) < 30
   })
   cameraInset(m, sample.camera, [q])
@@ -129,9 +159,18 @@ function lifting(packet, col, depth) {
   const probs = sample.depths.map((p) => {
     const [x, y, z] = egoWorld(p.ego)
     const h = 0.08 + (6.3 * p.p) / peak.p
-    return [[x, y + h / 2, z], [0.54, h, 0.61], p === q ? C.amber : tint(0x1d5879, C.mint, p.p / peak.p)]
+    return [
+      [x, y + h / 2, z],
+      [0.54, h, 0.61],
+      p === q ? C.amber : tint(0x425052, C.mint, Math.sqrt(p.p / peak.p))
+    ]
   })
-  const sticks = cells(bars, probs, 0.93)
+  const sticks = samples(bars, probs, 0.98, { edge: 0.54 })
+  for (const pt of sample.depths) {
+    if (pt.d % 10) continue
+    const foot = V(egoWorld(pt.ego)).addScaledVector(normal, 1.74)
+    typeOnPlane(g, pt.d + ' m', foot, 3.19, C.white, 0.78, Math.atan2(normal.x, normal.z))
+  }
   const [x, y, z] = egoWorld(q.ego)
   frame(g, [x, y + 3.38, z], [0.83, 6.86, 0.83], C.amber, 0.91, 0.21)
   m.label([x, y + 7.1, z], depth + ' m', C.amber)
@@ -180,6 +219,7 @@ function pooling(packet, col, depth, channel) {
   const h = target ? Math.max(2, ...target.items.map((p) => p.ego[2])) : 3
   const m = exhibit([x + 6.8, h + 4.52, z + 7.9], [x, Math.min(4, h * 0.46), z]),
     g = m.root
+  direct(m, [0, [x + 4.758, h + 7.18, z + 9.613]], [1, [x + 7.584, h + 3.322, z + 6.954]])
   const specs = []
   for (const {
     index: [a, b],
@@ -190,11 +230,12 @@ function pooling(packet, col, depth, channel) {
     specs.push([
       [50 - (b + 0.5) * 0.5, -lift / 2, 50 - (a + 0.5) * 0.5],
       [0.462, lift, 0.462],
-      tint(0x1d3851, sum >= 0 ? C.mint : C.purple, Math.min(1, 0.24 + Math.abs(sum) * 0.28))
+      tint(0x292a2b, sum >= 0 ? 0x79aa9a : 0xb0a2c6, Math.min(1, 0.074 + Math.abs(sum) * 0.104))
     ])
   }
   grid(g, [x + 0.25, 0.02, z + 0.25], 32, 0.5, 0x53677e, 0.46)
-  cells(g, specs, 0.51)
+  sweep(g, [x, -1.49, z], 11)
+  samples(g, specs, 0.885, { edge: 0.172 })
   box(g, [x, 0.04, z], [0.49, 0.075, 0.49], ink(C.amber, 0.92))
   frame(g, [x, (h - 1.7) / 2, z], [0.5, h + 2.05, 0.5], C.amber, 0.74, 0.127)
   const members = target?.items || []
@@ -209,8 +250,10 @@ function pooling(packet, col, depth, channel) {
       z + 1.22 * Math.sin(k * tauAngle(members))
     ]
     stroke(g, [start, to], c, 0.47)
+    marker(g, start, 0.044, c)
     const ball = marker(g, start, 0.07 + Math.min(0.125, Math.abs(item.feature) * 0.05), c)
     const curve = new T.CatmullRomCurve3([V(start), V(way), V(to)])
+    stroke(g, curve.getPoints(42), c, 0.35)
     m.animate((t) => curve.getPoint(ease((t - 0.18) * (1.55 + k * 0.06)), ball.position))
   })
   pulse(m, [x, 0.124, z], C.amber, 1.27, 3)
@@ -254,11 +297,13 @@ function prediction(packet, option) {
   const stats = segmentation(packet.artifacts, variant)
   const m = exhibit([13.5, 50, 18.2], [-1.63, 0, -14.7]),
     g = m.root
+  direct(m, [0, [2.38, 56.784, -9.45]], [0.59], [1, [17.74, 38.31, 19.42]])
   grid(g, [0, -0.044, 0], 100, 1, 0x273c53, 0.6)
   rawCloud(g, packet, { ego: true, opacity: 0.61, size: 0.155 })
   vehicle(g, [0, 0, -1.35])
   const color = { tp: C.mint, fp: C.purple, fn: C.amber }
-  const tiles = cells(
+  sweep(g, [0, -0.172, -14], 41)
+  const tiles = samples(
     g,
     stats.active.map((p) => {
       const h = Math.max(0.145, 2.1 * p.prob)
@@ -287,7 +332,7 @@ function prediction(packet, option) {
   )
 }
 function shoot(x) {
-  const m = exhibit([12.21, 23.51, 8.1], [0, 0, -8.2]),
+  const m = exhibit([14.31, 20.51, 11.81], [0, 0, -9.84]),
     g = m.root
   const cost = (u, v) => Math.exp(-((u - x) ** 2 + (v + 13) ** 2) / 8)
   const specs = []
@@ -295,9 +340,14 @@ function shoot(x) {
     for (let j = -5; j < 46; j++) {
       const value = cost(i / 2, -j / 2),
         h = 0.026 + value * 1.1
-      specs.push([[i / 2, h / 2, -j / 2], [0.46, h, 0.46], tint(0x182f46, C.hot, value)])
+      specs.push([[i / 2, h / 2, -j / 2], [0.46, h, 0.46], tint(0x191b1b, C.hot, value)])
     }
-  cells(g, specs, 0.86)
+  sweep(g, [0, -0.165, -10], 19)
+  samples(g, specs, 0.97, { edge: 0.084 })
+  for (const radius of [1, 2, 3, 4]) {
+    const costY = 0.093 + 1.1 * cost(x + radius, -13)
+    ring(g, [x, costY, -13], radius, 0.024, C.amber, 0.52)
+  }
   vehicle(g, [0, 0.034, 0])
   const tracks = [-1, 0, 1].map((side) => {
     const path = Array.from({ length: 41 }, (_, i) => [side * 3.64 * ease(i / 24), 1.22, -i / 2])

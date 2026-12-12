@@ -1,10 +1,28 @@
-import { C, ink, cells, frame, lines, grid, cyl, ring, stroke, lerp, ease } from '../engine/geometry.js'
-import { exhibit } from '../engine/stage.js'
+import { plate, sweep } from '../engine/diagram.js'
+import { radiograph } from '../engine/vehicle.js'
+import {
+  C,
+  ink,
+  paint,
+  samples,
+  cells,
+  frame,
+  lines,
+  grid,
+  cyl,
+  ring,
+  stroke,
+  lerp,
+  ease,
+  shadow
+} from '../engine/geometry.js'
+import { direct, exhibit } from '../engine/stage.js'
 import { lorry } from '../engine/street.js'
 import { report, tint, pct, f, animatePath, reflectedFrame, pulse } from '../engine/illustrate.js'
 
 const step = 0.4
-const occupied = (i, j) => (Math.abs(i) <= 3 && j >= 18 && j <= 34) || (Math.abs(i) <= 2 && j >= 40 && j <= 41)
+const occupied = (i, j) =>
+  (Math.abs(i) <= 3 && j >= 18 && j <= 34) || (Math.abs(i) <= 2 && j >= 40 && j <= 41)
 const xyz = (i, j, h = 0.13) => [i * step, h, -j * step]
 
 // Amanatides–Woo traversal on cell centres. Cross both axes on a corner.
@@ -76,9 +94,11 @@ export function scoreMask(states, all = false) {
 
 function voxelTruck(option) {
   const size = [0.2, 0.4, 0.8][option],
-    m = exhibit([9.87, 8.12, 13.44], [0, 1.17, 0]),
+    m = exhibit([6.25, 6.16, -16.16], [0, 1.35, 0]),
     g = m.root
-  grid(g, [0, -0.03, 0], 40, 0.5, 0x3d5b74, 0.44)
+  direct(m, [0, [11.38, 5.76, -14.43]], [0.595], [1, [2.429, 6.941, -16.981]])
+  sweep(g, [0, -0.37, 0], 11, 0.75)
+  grid(g, [0, -0.03, 0], 40, 0.5, C.ice, 0.22)
   lorry(g, [-2.54, 0, 0])
   frame(g, [-2.54, 1.58, 0], [2.53, 3.16, 7], C.amber)
   const blocks = []
@@ -89,7 +109,8 @@ function voxelTruck(option) {
     if (Math.abs(z) > 3.5 || Math.abs(x) > 1.26 || y < 0) return false
     if (y > 0.7 && y < 3.15 && z > -1.71) return 'box'
     if (y > 0.4 && y < 2.66 && z <= -1.71) return 'cab'
-    if (Math.abs(x) > 0.76 && (Math.abs(z + 2.56) < 0.43 || Math.abs(z - 2.25) < 0.83) && y < 0.83) return 'wheel'
+    if (Math.abs(x) > 0.76 && (Math.abs(z + 2.56) < 0.43 || Math.abs(z - 2.25) < 0.83) && y < 0.83)
+      return 'wheel'
     return false
   }
   for (let i = -8; i <= 8; i++)
@@ -107,15 +128,17 @@ function voxelTruck(option) {
         ].some(([x, y, z]) => !shape(i + x, j + y, k + z))
         if (!surface) continue
         const pos = [(i + 0.5) * size, (j + 0.5) * size, (k + 0.5) * size]
-        const color = part === 'box' ? tint(0x167698, C.ice, pos[1] / 3.19) : part === 'cab' ? 0x408bba : C.amber
+        const color =
+          part === 'box' ? tint(0x47626e, C.ice, pos[1] / 3.19) : part === 'cab' ? 0x648595 : C.amber
         blocks.push([pos, Array(3).fill(size * 0.884), color])
       }
-  const vox = cells(g, blocks, 1, { lit: true })
+  const vox = samples(g, blocks, 1, { edge: 0.34, shade: 1.04 })
+  const contact = shadow(g, [2.26, 0.012, 0], 4.65, 9.21, 0.92)
   vox.position.x = 2.26
   m.label([-3.15, 3.3, -2], '3D 框', C.amber)
   m.label([2.25, 3.37, -2], '表面体素', C.ice)
   m.animate((t) => {
-    vox.position.x = lerp(-2.54, 2.26, ease(t * 2.66 + 0.29))
+    contact.position.x = vox.position.x = lerp(-2.54, 2.26, ease(t * 3.34 + 0.31))
   })
   return report(
     m,
@@ -131,21 +154,38 @@ function voxelTruck(option) {
     ]
   )
 }
+// A polished dark optical barrel, shared between the two viewpoints.
+function emitter(g, [x, y, z], color) {
+  const metal = paint(0x8d9193, 0.89, 0.26)
+  const glass = paint(0x192526, 0.4, 0.13)
+  cyl(g, [x, y, z], 0.219, 0.355, glass, 48)
+  for (const sign of [-1, 1]) {
+    cyl(g, [x, y + sign * 0.177, z], 0.232, 0.052, metal, 48)
+    cyl(g, [x, y + sign * 0.137, z], 0.227, 0.012, ink(color), 48)
+  }
+  cyl(g, [x, y, z], 0.223, 0.039, ink(color), 48)
+  cyl(g, [x, 0.067, z], 0.295, 0.093, metal, 48)
+  cyl(g, [x, y * 0.5, z], 0.04, y, metal)
+  shadow(g, [x, 0.004, z], 1.25, 1.159, 0.91)
+}
 function section(x) {
-  const m = exhibit([20.7, 13.52, 1.05], [0, 0.73, -9.81]),
+  const m = exhibit([18.4, 11.2, 2.26], [0, 1.08, -9.46]),
     g = m.root
-  grid(g, [0, -0.07, -10], 50, 0.5, 0x4a6380, 0.39)
+  direct(m, [0, [14.38, 7.195, 7.9]], [0.529], [1, [19.27, 10.68, -5.251]])
+  sweep(g, [0, -0.36, -10], 15, 0.56)
+  grid(g, [0, -0.07, -10], 68, 0.4, C.gray, 0.31)
+  radiograph(lorry(g, [0, 0, -10.4], 0, [2.8, 3.24, 6.8]), C.ice)
   const src = [x, 1.52, 0],
     index = Math.round(x / step)
   const first = Array.from({ length: 48 }, (_, i) => i + 1).find((j) => occupied(index, j)) || 49
   const last = [x, 1.52, -(first - 0.5) * step]
-  reflectedFrame(m, [0, 1.62, -10.4], [2.8, 3.24, 6.8], C.gray, 0, 0.9, 0.1)
+  reflectedFrame(m, [0, 1.62, -10.4], [2.8, 3.24, 6.8], C.ice, 0, 0.56, 0.038)
   reflectedFrame(m, [0, 1.25, -16.2], [2, 2.5, 0.8], C.gray, 0, 0.85, 0.16)
   const list = []
   for (let j = 1; j < 49; j++)
     list.push([xyz(index, j, 1.52), [0.36, 0.36, 0.36], j < first ? C.ice : j === first ? C.amber : 0x4c5465])
-  cells(g, list, 0.88)
-  cyl(g, src, 0.218, 0.33, ink(C.white))
+  samples(g, list, 1, { edge: 0.53 })
+  emitter(g, src, C.white)
   stroke(g, [src, last], C.white, 1)
   if (first < 49) stroke(g, [last, [x, 1.52, -19.2]], C.gray, 0.85, 0.12)
   animatePath(m, [src, last], C.white, 0.135, 3)
@@ -169,39 +209,46 @@ function section(x) {
 function coverage(shift, all) {
   const measuring = all !== undefined
   const states = slice(shift),
-    m = exhibit([14.3, 23.89, 10.3], [1.37, 0, -8.53]),
+    m = measuring
+      ? exhibit([18.58, 19.24, 2.23], [0, 0.46, -9.72])
+      : exhibit([14.76, 22.38, 10.8], [1.37, 0.81, -8.53]),
     g = m.root
+  m.angle = 36.6
+  direct(m, [0, [12.631, 25.843, 10.882]], [1])
+  sweep(g, [0, -0.527, -10], 20, 0.27)
+  plate(g, [0, -0.03, -9.8], 11.93, 19.53, 0.264, 0.07)
+  shadow(g, [0, -0.324, -9.8], 24, 34, 0.78)
   const palette = measuring ? [C.mint, C.purple, C.amber] : [C.ice, C.amber, C.gray]
   const tiles = [],
     hints = []
   for (const p of states) {
     const { i, j, seen, solid, predicted } = p
     let h = seen ? 0.058 : 0.35,
-      c = seen ? 0x1e6480 : 0x435165
+      c = seen ? 0x5b7981 : 0x333436
     if (solid && seen) {
       c = C.amber
       h = 1.38
     }
     if (solid) hints.push([xyz(i, j, 1.59), [0.364, 0.044, 0.364], 0xb4b4a1])
     if (measuring) {
-      c = predicted ? (solid ? C.mint : C.purple) : solid ? C.amber : 0x253c54
+      c = predicted ? (solid ? C.mint : C.purple) : solid ? C.amber : 0x25282a
       h = predicted || solid ? 0.89 : 0.048
       if (!all && !seen) {
-        c = predicted ? 0x594e75 : 0x31374b
+        c = predicted ? 0x534b63 : 0x343234
         h = 0.19
       }
     }
     tiles.push([xyz(i, j, h / 2), [0.377, h, 0.377], c])
   }
-  cells(g, tiles, 1, { lit: true })
+  samples(g, tiles, 1, { edge: 0.136 })
   frame(g, [0, 0.824, -10.4], [2.8, 1.65, 6.8], C.white, 0.59, 0.16)
   frame(g, [0, 0.824, -16.2], [2, 1.65, 0.8], C.white, 0.59, 0.16)
   if (!measuring) {
     cells(g, hints, 0.19)
-    for (const s of [0, shift]) {
+    for (const s of new Set([0, shift])) {
       const src = [s, 1.18, 0]
       const c = s ? C.mint : C.ice
-      cyl(g, src, 0.23, 0.32, ink(c))
+      emitter(g, src, c)
       ring(g, [s, 0.082, 0], 0.66, 0.032, c)
       pulse(m, [s, 0.087, 0], c, 1.73, 3)
       const rays = []
@@ -210,7 +257,7 @@ function coverage(shift, all) {
         const [x, j] = line.find(([x, j]) => occupied(x, j)) || line.at(-1)
         rays.push([src, xyz(x, j, 1.18)])
       }
-      lines(g, rays, c, 0.64)
+      lines(g, rays, c, 0.49)
       animatePath(m, rays[7], c, 0.093, 3)
     }
     const hidden = states.filter((p) => !p.seen).length
@@ -261,7 +308,10 @@ function coverage(shift, all) {
   )
 }
 export function occ3d(step, v) {
-  return [() => voxelTruck(v[0]), () => section(v[1]), () => coverage(v[2]), () => coverage(v[2], v[3] === 1)][
-    step
-  ]()
+  return [
+    () => voxelTruck(v[0]),
+    () => section(v[1]),
+    () => coverage(v[2]),
+    () => coverage(v[2], v[3] === 1)
+  ][step]()
 }

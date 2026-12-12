@@ -6,16 +6,108 @@ main {
   width: min(100%, 860px);
 }
 #welcome {
-  max-width: 420px;
-  margin: clamp(58px, 13vh, 160px) auto 0;
+  max-width: 406px;
+  margin: clamp(56px, 12vh, 141px) auto 0;
 }
 .eyebrow {
-  font: 12px var(--mono);
-  letter-spacing: 0.12em;
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  text-transform: uppercase;
+  font: 525 11px var(--sans);
+  letter-spacing: 0.164em;
+  color: #72583d;
+}
+.eyebrow i {
+  height: 1px;
+  width: 35px;
+  background: currentColor;
+  opacity: 0.58;
+}
+#welcome h1 {
+  font-size: clamp(33px, 3vw, 44px);
+  margin: 24px 0 13px;
+}
+#welcome p {
+  max-width: 26em;
+}
+#welcome details summary {
+  padding-block: 7px;
+}
+#welcome details li {
+  margin-bottom: 8px;
+}
+#length {
+  font: 12px var(--sans);
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+.controls {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--rule);
+  background: color-mix(in srgb, var(--paper) 93%, transparent);
+  backdrop-filter: blur(14px);
+}
+#title {
+  font: 480 clamp(27px, 3.4vw, 40px)/1.45 var(--serif);
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  border-radius: 0;
+  background: transparent;
+  padding: 4px 0 12px;
+}
+#body {
+  font: 400 17px/1.96 var(--mono);
+  padding: 21px clamp(14px, 3vw, 28px);
+}
+#body:focus-visible,
+#title:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+}
+#preview {
+  background: white;
+}
+#editor .controls #back {
+  border-color: transparent;
+  padding-left: 0;
+}
+#editor .controls #back:hover {
   color: var(--accent);
+  background: none;
+}
+#editor .controls #show[aria-pressed='true'] {
+  background: #e5e1d8;
+}
+button,
+.masthead a {
+  transition:
+    color 0.21s,
+    background-color 0.21s,
+    border-color 0.21s;
+}
+@media (max-width: 430px) {
+  #editor .controls {
+    gap: 5px;
+  }
+  #editor .controls button {
+    padding: 6px 8px;
+    font-size: 13px;
+  }
+  .row.controls {
+    margin-top: 8px;
+  }
+  #editor .controls #back {
+    padding-right: 0;
+  }
 }
 h1 {
-  font: 600 clamp(28px, 4vw, 36px)/1.4 var(--serif);
+  font:
+    515 clamp(28px, 4vw, 36px)/1.4 'Noto Serif SC',
+    var(--serif);
   margin: 20px 0 14px;
 }
 p,
@@ -38,11 +130,14 @@ details a {
   text-underline-offset: 4px;
 }
 #login {
-  margin: 30px 0 22px;
+  margin: 35px 0 19px;
 }
 #login .primary {
-  margin-top: 20px;
+  border-radius: 100px;
+  margin-top: 21px;
   width: 100%;
+  font-size: 15px;
+  min-height: 52px;
 }
 label {
   font: 500 14px/1.5 var(--sans);
@@ -74,6 +169,7 @@ textarea {
 button {
   font-size: 14px;
   cursor: pointer;
+  border-radius: 100px;
   min-height: 42px;
   padding: 8px 15px;
 }

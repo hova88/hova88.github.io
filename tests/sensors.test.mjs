@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import {
   PROBE,
+  boxMembership,
   planeIndex,
   pillars,
   pointFeatures,
@@ -212,4 +213,13 @@ test('BEV fusion and attention use independent weighted sums, rigid motion and c
     1
   )
   near(value, (0.15 * 0.72 + 0.85 * 0.28) * 0.65 + (0.55 * 0.72 + 0.95 * 0.28) * 0.35)
+})
+test('The displayed yaw-only box and the original nuScenes annotation keep separate counts', () => {
+  const annotations = read('nuscenes-boxes')
+  const truck = annotations.boxes.find((b) => b.token === '83d881a6b3d94ef3a3bc3b585cc514f8')
+  const included = points.filter(boxMembership(truck))
+  assert.equal(truck.numLidarPoints, 495)
+  assert.equal(included.length, 479)
+  assert.equal(included.filter(([x, y]) => Math.hypot(x, y) <= 8).length, 0)
+  assert.equal(included.filter(([x, y]) => Math.hypot(x, y) <= 34).length, 479)
 })

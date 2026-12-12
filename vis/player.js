@@ -2,6 +2,7 @@
 // entries share one timeline, including on devices without WebGL 2.
 import { number, series, route, poster } from './series.js'
 import { icon } from './icons.js'
+import { titleLines, outcome } from './composition.js'
 import { tracks } from './audio/timing.js'
 import { progressBar, parameter, readings, calculation, showCamera, zoomCamera } from './instrument.js'
 import { address, clock, sceneAt, phase, href } from './timeline.js'
@@ -13,6 +14,7 @@ const defaults = ep.steps.map((s) => s.control.value)
 const values = defaults.slice()
 const track = tracks[ep.id]
 const duration = track.at(-1).stop
+const runtime = clock(Math.round(duration))
 const steps = Array.from(document.querySelectorAll('.steps button'))
 const player = $('#player'),
   view = $('.viewport'),
@@ -63,6 +65,17 @@ function button(id, name, label) {
   target.setAttribute('aria-label', label)
   target.innerHTML = icon(name) + (id === '#audio' ? '<span>旁白</span>' : '')
 }
+// Let the speaker and picture occupy the frame when the viewer sits back.
+// Showing controls never depends on hover; keyboard and touch wake them too.
+let quietTimer
+function revealControls() {
+  player.classList.remove('quiet')
+  clearTimeout(quietTimer)
+  if (playing)
+    quietTimer = setTimeout(() => {
+      if (playing) player.classList.add('quiet')
+    }, 3150)
+}
 function transport() {
   const ended = time >= duration
   button(
@@ -78,13 +91,19 @@ function transport() {
   $('#audio').hidden = false
   button('#audio', sound ? 'speaker' : 'mute', sound ? '关闭中文旁白' : '开启中文旁白（合成语音）')
   $('#audio').setAttribute('aria-pressed', String(sound))
-  player.classList.toggle('playing', playing)
+  if (player.classList.contains('playing') !== playing) {
+    player.classList.toggle('playing', playing)
+    revealControls()
+  }
 }
 function clockAt(t) {
   time = clamp(t, 0, duration)
   progressBar(seek, time)
-  $('#elapsed').textContent = clock(time)
-  seek.setAttribute('aria-valuetext', clock(time) + ' / ' + clock(duration))
+  const stamp = time >= duration ? runtime : clock(time)
+  if ($('#elapsed').textContent !== stamp || !seek.hasAttribute('aria-valuetext')) {
+    $('#elapsed').textContent = stamp
+    seek.setAttribute('aria-valuetext', stamp + ' / ' + runtime)
+  }
 }
 function manual(val) {
   if (activeScript) defaults.forEach((value, i) => (values[i] = value))
@@ -125,9 +144,9 @@ function selectStep(n) {
   $('#overhead').setAttribute('aria-pressed', 'false')
   renderKey = null
   const step = ep.steps[n]
-  $('#step-no').textContent = number(n + 1) + ' / ' + number(track.length) + '   ' + step.tab
+  $('#step-no').textContent = number(n + 1) + '   ' + step.tab
   $('#source').textContent = step.evidence
-  $('#question').textContent = step.title
+  titleLines($('#question'), ep, n)
   $('#topic').textContent = number(n + 1) + ' · ' + step.evidence
   $('#concept').textContent = step.title
   $('#detail').textContent = step.detail
@@ -145,7 +164,7 @@ function selectStep(n) {
   const url = href(route(ep), n)
   if (location.pathname + location.search + location.hash !== url) history.replaceState(null, '', url)
 }
-function display(inputs, p, drift = 0) {
+function display(inputs, p, progress = null) {
   if (!make && !stills) return
   const key = index + '#' + inputs.join(',')
   if (renderKey !== key) {
@@ -165,13 +184,15 @@ function display(inputs, p, drift = 0) {
     }
     setControl(value)
     readings(model)
+    outcome(model, ep, index)
     renderKey = key
     sceneChanged = false
     $('.experiment').hidden = false
     $('.calculation').hidden = false
   }
   if (stage) {
-    stage.drift = drift
+    stage.directed = progress
+    stage.drift = progress === null ? 0 : 0.067 * Math.sin(progress * Math.PI)
     stage.paint(p)
   }
 }
@@ -200,7 +221,7 @@ function sync(t) {
   }
   const inputs = defaults.slice()
   inputs[index] = cue.value
-  display(inputs, phase(ep.id, cue), 0.135 * Math.sin(cue.progress * Math.PI))
+  display(inputs, phase(ep.id, cue), cue.progress)
 }
 function jump(n) {
   if (n < 0 || n >= track.length) return
@@ -213,6 +234,7 @@ function jump(n) {
   updated = performance.now()
 }
 function pause() {
+  stage?.playback(false)
   autoplay = false
   playing = false
   cancelAnimationFrame(frame)
@@ -248,7 +270,9 @@ function narration() {
     sound = false
     updated = performance.now()
     transport()
-    toast(error.name === 'NotAllowedError' ? '浏览器已静音，点按扬声器开启旁白。' : '音频不可用，将继续播放字幕。')
+    toast(
+      error.name === 'NotAllowedError' ? '浏览器已静音，点按扬声器开启旁白。' : '音频不可用，将继续播放字幕。'
+    )
   })
 }
 function play() {
@@ -259,6 +283,7 @@ function play() {
   if (playing) return
   cancelAnimationFrame(renderFrame)
   if (time >= duration) clockAt(0)
+  stage?.playback(true)
   playing = true
   sync(time)
   if (sound) narration()
@@ -276,6 +301,7 @@ function openDialog(id) {
 function fullLabel(enter) {
   player.classList.toggle('expanded', enter)
   button('#fullscreen', enter ? 'shrink' : 'expand', enter ? '退出全屏' : '全屏查看')
+  stage?.fit()
   if (enter) $('#fullscreen').focus({ preventScroll: true })
 }
 async function fullscreen() {
@@ -297,6 +323,9 @@ async function fullscreen() {
 }
 
 function bind() {
+  for (const event of ['pointermove', 'pointerdown', 'keydown', 'focusin', 'wheel']) {
+    player.addEventListener(event, revealControls, { passive: true })
+  }
   $('.ending button').onclick = () => {
     $('.ending').hidden = true
   }
@@ -305,9 +334,10 @@ function bind() {
   $('#next').onclick = () => jump(index + 1)
   steps.forEach((el, i) => el.addEventListener('click', () => jump(i)))
   seek.max = duration
-  $('#duration').textContent = clock(duration)
+  $('#duration').textContent = runtime
   seek.addEventListener('input', () => {
     pause()
+    stage?.gestureFrame()
     const t = seek.valueAsNumber
     sync(t >= duration - 0.026 ? duration : t)
     transport()
@@ -333,6 +363,7 @@ function bind() {
     defaults.forEach((v, i) => (values[i] = v))
     manual(defaults[index])
   }
+  $('#parameter').addEventListener('input', () => stage?.gestureFrame())
   $('#parameter').addEventListener('pointerdown', () => {
     if (playing) pause()
   })
@@ -349,7 +380,8 @@ function bind() {
     dialog.addEventListener('click', (e) => {
       if (e.target !== dialog) return
       const r = dialog.getBoundingClientRect()
-      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dialog.close()
+      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
+        dialog.close()
     })
   })
   $('#camera').onclick = () => {

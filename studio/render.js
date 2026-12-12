@@ -8,7 +8,8 @@ const esc = (value) =>
   )
 const md = new MarkdownIt({ html: false, linkify: false, typographer: false })
 // No scriptable HTML or arbitrary URL schemes in Markdown, including imported drafts.
-md.validateLink = (href) => /^(https:\/\/|mailto:|\/(?!\/)|#|\.\.?\/)/i.test(href) && !/[\\\p{Cc}]/u.test(href)
+md.validateLink = (href) =>
+  /^(https:\/\/|mailto:|\/(?!\/)|#|\.\.?\/)/i.test(href) && !/[\\\p{Cc}]/u.test(href)
 export const dateText = (value) =>
   new Date(value + 'T00:00:00Z').toLocaleDateString('en-US', {
     month: 'short',
@@ -23,32 +24,28 @@ export function validate(post) {
   if (!post.title?.trim() || post.title.length > 160) throw Error('请填写 160 字以内的标题。')
   if (post.excerpt.length > 300) throw Error('摘要请控制在 300 字以内。')
   const date = new Date(post.date + 'T00:00:00Z')
-  if (!Number.isFinite(+date) || date.toISOString().slice(0, 10) !== post.date) throw Error('请填写有效日期。')
+  if (!Number.isFinite(+date) || date.toISOString().slice(0, 10) !== post.date)
+    throw Error('请填写有效日期。')
   if (post.slug !== ALBUM && !post.body?.trim()) throw Error('请填写正文。')
 }
-const photos = [
-  ['0510', 'The yellow plains of Io beneath Jupiter'],
-  ['1780', 'An astronaut lit by an orange sky'],
-  ['1370', 'The astronaut amid blue arcs of light']
-]
+const arrow =
+  '<svg viewBox="0 0 30 20" width="30" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M1 10h27M20 2l8 8-8 8"/></svg>'
 function entry(post) {
-  const strip =
-    post.slug === ALBUM
-      ? `<figure class="strip">${photos
-          .map(
-            ([id, alt]) =>
-              `<img src="/blog/${ALBUM}/images/comic/f-${id}.jpg" alt="${alt}" width="1920" height="1080">`
-          )
-          .join('')}</figure>`
-      : ''
+  const album = post.slug === ALBUM
+  const still = album
+    ? `<figure class="still"><img src="/blog/${ALBUM}/images/comic/f-2028.jpg" alt="Io glowing against the Great Red Spot of Jupiter" width="1920" height="1080" fetchpriority="high"></figure>`
+    : ''
+  const special = album && post.title === 'The Very Pulse of the Machine'
+  const title = special ? 'The Very Pulse <span><em>of the</em> Machine</span>' : esc(post.title)
+  const long = post.title.length > 48 || post.excerpt.length > 94
   return `      <li data-slug="${esc(post.slug)}">
-        <a class="entry" href="/blog/${esc(post.slug)}/">
-          ${strip}
+        <a class="entry${album ? ' illustrated' : ''}${long ? ' long' : ''}" href="/blog/${esc(post.slug)}/">
+          ${still}
           <div class="entry-copy">
-            <time datetime="${esc(post.date)}">${dateText(post.date)}</time>
-            <h2>${esc(post.title)}</h2>
+            <div class="byline">${album ? '<span>Visual essay</span>' : ''}<time datetime="${esc(post.date)}">${dateText(post.date)}</time></div>
+            <h2>${title}</h2>
             <p>${esc(post.excerpt)}</p>
-            <svg viewBox="0 0 48 48" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 24h34m-13-13 13 13-13 13"/></svg>
+            <span class="read">${album ? 'View essay' : 'Read'} ${arrow}</span>
           </div>
         </a>
       </li>`
