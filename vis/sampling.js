@@ -31,21 +31,66 @@ export function coordinates(onChange) {
 }
 
 export function probe(stage, onChange) {
+  drag(stage, (e) => {
+    const model = stage.model
+    if (!model?.sheet) return null
+    const hit = (event) => {
+      const ray = stage.ray(event.clientX, event.clientY)
+      return ray.intersectObject(model.sheet, false)[0]?.uv
+    }
+    if (!hit(e)) return null
+    return (event) => {
+      if (!stage.model?.sheet) return
+      const uv = hit(event) ?? model.closest(stage.ray(event.clientX, event.clientY).ray)
+      if (uv) onChange(Math.round(uv.x * 100) / 100, Math.round(uv.y * 100) / 100)
+    }
+  })
+}
+
+// Project the cursor onto a bounded 3-D axis. The pointer need not
+// start at the exact centre of the handle. Preserve its initial offset.
+export function slide(stage, onChange) {
+  drag(stage, (e) => {
+    const handle = stage.model?.handle
+    if (!handle) return null
+    const { axis, at, value } = handle
+    const origin = at.getWorldPosition(axis.clone())
+    const projected = origin.clone().project(stage.camera)
+    const rect = stage.canvas.getBoundingClientRect()
+    const dx = e.clientX - rect.left - ((projected.x + 1) * rect.width) / 2
+    const dy = e.clientY - rect.top - ((1 - projected.y) * rect.height) / 2
+    if (projected.z > 1 || Math.hypot(dx, dy) > (e.pointerType === 'touch' ? 32 : 23)) return null
+    const slider = document.querySelector('#slider')
+    const low = Number(slider.min),
+      high = Number(slider.max),
+      step = Number(slider.step)
+    const from = origin.clone().addScaledVector(axis, low - value)
+    const to = origin.clone().addScaledVector(axis, high - value)
+    // End-on rails have no usable displacement in screen space.
+    if (from.clone().project(stage.camera).distanceTo(to.clone().project(stage.camera)) < 0.039) return null
+    const p = origin.clone()
+    return (event) => {
+      if (!stage.model?.handle) return
+      const ray = stage.ray(event.clientX - dx, event.clientY - dy).ray
+      ray.distanceSqToSegment(from, to, null, p)
+      const dist = p.sub(from).dot(axis) / axis.lengthSq()
+      const next = low + step * Math.round(dist / step)
+      onChange(+Math.min(high, Math.max(low, next)).toFixed(5))
+    }
+  })
+}
+
+function drag(stage, begin) {
   const { canvas } = stage
-  let pointer = null
-  const hit = (e, edge = false) => {
-    if (!stage.model?.sheet) return null
-    const target = stage.model.sheet
-    const ray = stage.ray(e.clientX, e.clientY)
-    return ray.intersectObject(target, false)[0]?.uv ?? (edge ? stage.model.closest(ray.ray) : null)
-  }
-  const move = ({ x, y }) => {
+  let pointer = null,
+    apply = null
+  const move = (e) => {
     stage.manual = true
     stage.transition = null
     stage.gestureFrame()
-    onChange(Math.round(x * 100) / 100, Math.round(y * 100) / 100)
+    apply(e)
   }
-  // Begin on the patch to sample it, or outside it for a free orbit.
+  // Dragging anywhere outside the interactive geometry still orbits.
   // Only claim the pointer that started this particular interaction.
   canvas.addEventListener(
     'pointerdown',
@@ -55,13 +100,13 @@ export function probe(stage, onChange) {
         return
       }
       if (!e.isPrimary || e.button !== 0) return
-      const uv = hit(e)
-      if (!uv) return
+      apply = begin(e)
+      if (!apply) return
       e.stopImmediatePropagation()
       e.preventDefault()
       pointer = e.pointerId
       canvas.setPointerCapture(pointer)
-      move(uv)
+      move(e)
     },
     true
   )
@@ -70,8 +115,7 @@ export function probe(stage, onChange) {
     (e) => {
       if (pointer !== e.pointerId) return
       e.stopImmediatePropagation()
-      const uv = hit(e, true)
-      if (uv) move(uv)
+      move(e)
     },
     true
   )
@@ -81,6 +125,7 @@ export function probe(stage, onChange) {
       (e) => {
         if (pointer !== e.pointerId) return
         pointer = null
+        apply = null
         e.stopImmediatePropagation()
       },
       true

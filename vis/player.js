@@ -627,9 +627,10 @@ async function start() {
     })
     const build = await prepare(ep)
     const picker = ep.id === 'bevfusion' ? await import('./ablation.js') : null
-    const plane = ep.id === 'bevformer' ? await import('./sampling.js') : null
+    const plane = ['lss', 'bevfusion', 'bevformer'].includes(ep.id) ? await import('./sampling.js') : null
     if (!stage) return
-    if (plane) {
+    if (plane && ep.id !== 'bevformer') plane.slide(stage, manual)
+    if (plane && ep.id === 'bevformer') {
       sampler = plane
       sampler.probe(stage, sampleAt)
       if (index === 2) mountControl()

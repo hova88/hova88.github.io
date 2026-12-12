@@ -21,14 +21,13 @@ import { direct, exhibit } from '../engine/stage.js'
 import { crystal, bed, fibre } from '../engine/crystal.js'
 import { sweep as shade, typeOnPlane } from '../engine/diagram.js'
 import { descend, echo } from '../engine/echo.js'
+import { nms } from './detection.js'
 import { vehicle, sensorRack } from '../engine/vehicle.js'
 import {
-  boxMembership,
   pillars,
   pointFeatures,
   poolPFN,
   filters,
-  duplicates,
   PROBE,
   egoWorld,
   lidarWorld,
@@ -396,68 +395,12 @@ function scatter(packet, width, channel, display) {
     ]
   )
 }
-function nms(packet, threshold) {
-  const b = truck(packet),
-    m = exhibit([5.4, 9.54, -3.26], [-4.3, 1.85, -15.21])
-  direct(m, [0, [9.863, 7.271, -6.756]], [0.5], [1, [7.662, 13.94, -10.37]])
-  shade(m.root, [-4, -0.188, -15], 12)
-  grid(m.root, [-4, 0, -15], 56, 0.5, 0x365269, 0.49)
-  rawCloud(m.root, packet, { size: 0.084, filter: ([x, y]) => Math.hypot(x + 4.499, y - 15.253) < 12 })
-  annotation(m, b, C.amber, 0.86, 0.017)
-  const inBox = boxMembership(b)
-  cloud(m.root, packet.points.filter(inBox).map(lidarWorld), 0xf0dbc4, 0.12, 0.92).renderOrder = 4
-  const iou = duplicates(b.dimensions[0], 1.6),
-    suppressed = iou > threshold
-  const best = annotation(m, b, C.mint, 1, 0.1, -0.58)
-  const low = annotation(m, b, C.purple, 1, 0.096, 1.02)
-  m.label([-3.05, 4.1, -9.74], '0.91 · 保留', C.mint)
-  m.label([-3.05, 4.1, -21.35], suppressed ? '0.73 · 抑制' : '0.73 · 保留', C.purple)
-  m.animate((t) => {
-    best.scale.setScalar(0.96 + 0.04 * ease(t * 4))
-    low.children[0].material.opacity = suppressed ? 1 - 0.85 * ease((t - 0.25) * 3) : 1
-    low.children[1].material.opacity = suppressed ? 0.1 * (1 - ease((t - 0.25) * 3)) : 0.1
-  })
-  const length = b.dimensions[0]
-  m.trace = {
-    title: '沿车长方向计算交并比',
-    head: ['一维区间', '长度 / m'],
-    rows: [
-      ['单框', f(length, 3)],
-      ['中心偏移', 1.6],
-      ['相交', f(length - 1.6, 3)],
-      ['并集', f(length + 1.6, 3)]
-    ],
-    note:
-      '两个示例框的宽、朝向相同，面积比中的宽度约掉。相交长度除以并集长度得到 ' +
-      f(iou, 4) +
-      '。若超过阈值，就抑制低分框。'
-  }
-  return report(
-    m,
-    [
-      ['候选框 IoU', f(iou, 3)],
-      ['标注长度', f(b.dimensions[0], 2) + ' m'],
-      ['保留', suppressed ? '1 / 2' : '2 / 2']
-    ],
-    'IoU ' +
-      (suppressed ? '>' : '≤') +
-      ' ' +
-      f(threshold) +
-      '  →  ' +
-      (suppressed ? '抑制重复框' : '保留两框'),
-    [
-      ['标注', C.amber],
-      ['高分框', C.mint],
-      ['低分框', C.purple]
-    ]
-  )
-}
 export function pointpillars(step, v, p) {
   return [
     () => overview(p, v[0]),
     () => pillarView(p, v[1]),
     () => encoding(p, v[1], v[2]),
     () => scatter(p, v[1], v[2], v[3]),
-    () => nms(p, v[4])
+    () => nms(p, truck(p), v[4])
   ][step]()
 }

@@ -228,7 +228,7 @@
     <section>
       <h2>05 · 两只框，还是两辆车？</h2>
       <img src="/vis/frames/pointpillars-4.webp" alt="去重的三维示意图" loading="lazy" width="1040" height="671">
-      <p>检测头用锚框和回归偏移还原候选框。青色与紫色候选框瞄准同一辆卡车。改变重叠阈值，观察低分框何时被压掉。</p><h3>人工标注 · 模拟候选框</h3><p>橙色为真实标注。两只教学框等长、同向，只沿车长错开 1.6 m，故俯视 IoU 可简化成 (L−1.6)/(L+1.6)。按分数 0.91、0.73 排序，高分框保留，低分框在 IoU 超过阈值时被抑制。真实场景要处理旋转框。下一步看没有激光距离的相机。</p>
+      <p>桌上只有一辆卡车。青色与紫色的尺条各代表一个检测框。第三条尺的橙色段是交集，连同两端的灰色是并集。调高阈值，看哪只框又出现了。</p><h3>人工标注 · 模拟候选框</h3><p>检测头从锚框和偏移还原候选框。橙色虚线按原标注尺寸与偏航角绘制，卡车模型仅为示意。下方尺条与车身等比例。两只教学框等长、同向，只沿车长错开 1.6 m，故俯视 IoU 可简化成 (L−1.6)/(L+1.6)。按分数 0.91、0.73 排序，高分框保留，低分框在 IoU 超过阈值时被抑制。真实场景要处理旋转框。下一步看没有激光距离的相机。</p>
     </section>
     <a class="bridge" href="/vis/lss/">
       <strong>下一章 · Lift, Splat, Shoot <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></strong>

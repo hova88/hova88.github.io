@@ -122,13 +122,13 @@ export function crystal(parent, at, [w, h, d], tint, gain = 1, division = 0, ena
 
 // A carbon inlay and small polished edge leave a position visible when
 // that input is disconnected. Zero stays distinguishable from missing.
-export function bed(g, at, w, d, h = 0.109) {
+export function bed(g, at, w, d, h = 0.109, face = paint(0x191b1b, 0.558, 0.32)) {
   const plinth = group(g, at)
   const rim = paint(0x9b958d, 0.941, 0.157)
   const housing = paint(0x393834, 0.831, 0.26)
   box(plinth, [0, -0.526 * h, 0], [w, h, d], housing, 0.052)
   box(plinth, [0, -0.312 * h, 0], [w + 0.002, h * 0.52, d + 0.002], rim, 0.046)
-  box(plinth, [0, -0.126 * h, 0], [w - 0.048, h * 0.252, d - 0.048], paint(0x191b1b, 0.558, 0.32), 0.016)
+  box(plinth, [0, -0.126 * h, 0], [w - 0.048, h * 0.252, d - 0.048], face, 0.016)
   return plinth
 }
 

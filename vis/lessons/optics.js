@@ -19,10 +19,11 @@ import {
   frame,
   ease
 } from '../engine/geometry.js'
-import { f, report, tint, animatePath, pulse, track, pct } from '../engine/illustrate.js'
+import { f, report, tint, animatePath, pulse, pct } from '../engine/illustrate.js'
 import { direct, exhibit } from '../engine/stage.js'
 import { vehicle } from '../engine/vehicle.js'
 import { sweep, typeOnPlane } from '../engine/diagram.js'
+import { shoot } from './shoot.js'
 import { tracks } from '../audio/timing.js'
 import { crystal } from '../engine/crystal.js'
 import { rawCloud } from './lidar.js'
@@ -435,44 +436,6 @@ function prediction(packet, option) {
       ['命中', C.mint],
       ['误报', C.purple],
       ['漏检', C.amber]
-    ]
-  )
-}
-function shoot(x) {
-  const m = exhibit([14.31, 20.51, 11.81], [0, 0, -9.84]),
-    g = m.root
-  const cost = (u, v) => Math.exp(-((u - x) ** 2 + (v + 13) ** 2) / 8)
-  const specs = []
-  for (let i = -20; i <= 20; i++)
-    for (let j = -5; j < 46; j++) {
-      const value = cost(i / 2, -j / 2),
-        h = 0.026 + value * 1.1
-      specs.push([[i / 2, h / 2, -j / 2], [0.46, h, 0.46], tint(0x191b1b, C.hot, value)])
-    }
-  sweep(g, [0, -0.165, -10], 19)
-  samples(g, specs, 0.97, { edge: 0.084 })
-  for (const radius of [1, 2, 3, 4]) {
-    const costY = 0.093 + 1.1 * cost(x + radius, -13)
-    ring(g, [x, costY, -13], radius, 0.024, C.amber, 0.52)
-  }
-  vehicle(g, [0, 0.034, 0])
-  const tracks = [-1, 0, 1].map((side) => {
-    const path = Array.from({ length: 41 }, (_, i) => [side * 3.64 * ease(i / 24), 1.22, -i / 2])
-    return { path, score: path.reduce((s, p) => s + cost(p[0], p[2]), 0) }
-  })
-  const min = Math.min(...tracks.map((t) => t.score))
-  for (const t of tracks) {
-    const c = t.score === min ? C.mint : C.gray
-    track(m, t.path, c, 0.122)
-    m.label(t.path.at(-1), f(t.score), c)
-  }
-  return report(
-    m,
-    tracks.map(({ score }, i) => [['向左', '直行', '向右'][i], f(score, 3)]),
-    'J(τ) = Σ C(xₜ, yₜ)',
-    [
-      ['低代价轨迹', C.mint],
-      ['高代价区', C.hot]
     ]
   )
 }

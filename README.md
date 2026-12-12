@@ -31,6 +31,10 @@ GitHub Pages 从本仓库的 `master` 根目录发布静态文件。读者无需
 - [BEVFusion 第三幕](https://hova88.github.io/vis/bevfusion/#step-3)可以点击玻璃格或下拉选择一个位置。相机与雷达会同时移去这一位置的输入，再点一次复原。默认两路输出是 1.0146，移去右邻格升至 1.0614，移去中心格变成 0。示例权重和每项乘积可以在推导里核算。
 - [BEVFormer 第三幕](https://hova88.github.io/vis/bevformer/#step-3)可直接在曲面上拖动交点，也可以用两个滑杆分别调整 u、v。在曲面外拖动可旋转视角。支柱高度表示特征值，橙色圆盘的面积表示插值权重，四个面积相加等于一个满圆。播放旁白时纵向坐标回到 0.35。
 - 以上点选和曲面拖动使用 WebGL 2。静态分镜仍可切换输入层、查看不同的采样位置与计算表。
+- 在 [PointPillars 第五幕](https://hova88.github.io/vis/pointpillars/#step-5)将阈值从 0.72 调到 0.73。两条尺之间的交集仍是 8.601 米，并集仍是 11.801 米。改变的是同一辆卡车最终留下几个检测框。
+- [LSS 第五幕](https://hova88.github.io/vis/lss/#step-5)可水平拖动峰顶的白点。每条路线沿纵向每半米采样一次，展开推导可核对 41 行代价。山峰居中时两条绕行路线并列最低。
+- [BEVFusion 第四幕](https://hova88.github.io/vis/bevfusion/#step-4)的白色游标将偏移放大五倍。峰值格 84 的中心为 84.5，先加残差，再乘以 0.6 米并加横向起点 −54 米。偏移 0.45 格，预测框移动 27 厘米，卡车静止。
+- [BEVFormer 第一幕](https://hova88.github.io/vis/bevformer/)把列号从 91 调到 87，随后手动切到[第四幕](https://hova88.github.io/vis/bevformer/#step-4)。命中相机从一路变成两路，八个采样点对应的读取总数从 256 增至 512。右侧示意物体查询读取地图，不计入左侧这一次空间交叉注意力。
 - [NAVSIM 第四幕](https://hova88.github.io/vis/navsim/#step-4)用光圈表示评分中的两个乘数。每块玻璃对应一分。切换到越界后，DAC 归零，第二道光圈关闭。
 - [Occ3D 第一幕](https://hova88.github.io/vis/occ3d/)把同一辆卡车分别按 20、40 和 80 厘米划格。展开推导可以核对与网格表面相交的格数、紧挨外部空气的格数，以及每格体积。
 - [FSD 第八幕](https://hova88.github.io/vis/tesla-fsd-v15/#step-8)中，上方滑杆改变来车到达时间。拖动下方两条时间带上的白线，就能停在 4.5 秒模拟中的任一时刻。这个操作不会改变旁白进度。用键盘时，Tab 移到白线上，左右键可逐次移动 0.01 秒。

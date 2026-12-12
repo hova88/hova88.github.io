@@ -229,7 +229,7 @@
     <section>
       <h2>05 · 把路线投到代价地图上</h2>
       <img src="/vis/frames/lss-4.webp" alt="Shoot的三维示意图" loading="lazy" width="1040" height="671">
-      <p>把几条可能的轨迹投到同一张俯视图，累加沿途经过的代价。移动高代价区，观察最低代价路径什么时候切换。</p><h3>教学算例</h3><p>Shoot 部分在论文中学习以车体为中心的代价图，再对轨迹模板打分。上一步的公开检查点只输出车辆分割，不提供规划代价。这里用一个可移动的二维高斯场和三条合成路径单独演示积分。</p>
+      <p>曲面越高，通过的代价越大。把山峰向左或向右移。三条路径仍走原来的路，青色会落在哪一条上？</p><h3>教学算例</h3><p>Shoot 部分在论文中学习以车体为中心的代价图，再对轨迹模板打分。上一步的公开检查点只输出车辆分割，不提供规划代价。这里用一个可移动的二维高斯场和三条合成路线演示离散求和。高度表示代价，粗等值线间隔 0.1。纵向每半米取一个值，青色标出代价之和最低的路线。峰顶白点可左右拖动，切换俯视视角可以直接对照平面上的轨迹。</p>
     </section>
     <a class="bridge" href="/vis/bevfusion/">
       <strong>下一章 · BEVFusion <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></strong>

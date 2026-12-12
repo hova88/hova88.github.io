@@ -8,7 +8,6 @@ import {
   pipe,
   stroke,
   tau,
-  ease,
   samples,
   shadow,
   paint,
@@ -17,13 +16,14 @@ import {
   grid,
   arrow
 } from '../engine/geometry.js'
-import { f, report, tint, animatePath, locator, reflectedFrame } from '../engine/illustrate.js'
+import { f, report, animatePath, locator, reflectedFrame } from '../engine/illustrate.js'
 import { direct, exhibit } from '../engine/stage.js'
 import { patch } from '../engine/interpolation.js'
 import { crystal, bed, fibre } from '../engine/crystal.js'
 import { sweep, typeOnPlane } from '../engine/diagram.js'
-import { vehicle, sensorRack, radiograph } from '../engine/vehicle.js'
-import { lorry } from '../engine/street.js'
+import { vehicle, sensorRack } from '../engine/vehicle.js'
+import { decoding } from './detection.js'
+import { decodingBEV } from './attention.js'
 import { rawCloud, truck, annotation } from './lidar.js'
 import { cameraDiagram, cameraInset } from './optics.js'
 import {
@@ -355,64 +355,6 @@ function convolution(mode, omit = -1) {
     ]
   )
 }
-function decoding(offset) {
-  const m = exhibit([11.75, 13.8, 6.3], [0, 1.61, 0]),
-    g = m.root
-  direct(m, [0, [3.726, 21.912, 2.72]], [0.59], [1, [13.721, 9.461, 7.641]])
-  sweep(g, [0, -0.37, 0], 12)
-  const tiles = []
-  for (let x = -10; x <= 10; x++)
-    for (let z = -11; z < 12; z++) {
-      const score = 0.93 * Math.exp(-0.29 * (x * x + 0.67 * z * z))
-      const h = 0.023 + score * 0.09
-      tiles.push([[x * 0.6, h / 2 - 0.03, z * 0.6], [0.582, h, 0.582], tint(0x171a1a, C.amber, score)])
-    }
-  samples(g, tiles, 1, { edge: 0.069 })
-  const x = (84 + offset) * 0.6 - 54,
-    dx = (offset - 0.5) * 0.6
-  const center = [dx, 1.797, 0]
-  radiograph(lorry(g, [dx, 0, 0], 0, [2.88, 3.594, 10.2]), 0x9faeab)
-  ring(g, [0, 0.12, 0], 0.29, 0.028, C.amber)
-  const cuboid = reflectedFrame(m, center, [2.88, 3.594, 10.2], C.mint, 0, 1, 0.034)
-  pipe(
-    g,
-    [
-      [0, 0.031, 0],
-      [0, 4.21, 0]
-    ],
-    0.027,
-    ink(C.amber)
-  )
-  marker(g, [0, 4.21, 0], 0.105, C.amber)
-  marker(g, [dx, 3.86, 0], 0.127, C.mint)
-  stroke(
-    g,
-    [
-      [0, 4.21, 0],
-      [dx, 3.86, 0]
-    ],
-    C.white
-  )
-  m.label([0, 4.21, 0], '峰值 · 0.93', C.amber, [-71, -15])
-  m.label([dx, 3.86, 0], '框中心', C.mint, [10, 8])
-  m.animate((t) => {
-    cuboid.scale.y = 0.05 + 0.95 * ease(2.7 * t + 0.38)
-    cuboid.position.y = center[1] * cuboid.scale.y
-  })
-  return report(
-    m,
-    [
-      ['格号 i', '84'],
-      ['中心 x', f(x, 3) + ' m'],
-      ['框长', f(10.2, 2) + ' m']
-    ],
-    'x = (84 + ' + f(offset) + ') × 0.6 − 54',
-    [
-      ['中心热图', C.amber],
-      ['解码框', C.mint]
-    ]
-  )
-}
 export function bevfusion(step, v, p, { omit } = {}) {
   return [
     () => registration(p, v[0]),
@@ -613,46 +555,6 @@ function spatial(horizontal, vertical = 0.35) {
     )
   }
   return m.adjust(horizontal, vertical)
-}
-function decodingBEV(packet, col, option) {
-  const count = (option + 1) * 4,
-    ref = anchorsAt(col, 120),
-    hits = views(packet.rig, ref).filter((v) => v.hit).length
-  const m = exhibit([16.2, 20.8, 12.65], [0, 1.13, -8.6]),
-    g = m.root
-  sweep(g, [0, -0.21, -7.96], 27, 0.34)
-  grid(g, [0, 0.013, 0], 88, 0.512, C.ice, 0.35)
-  rawCloud(g, packet, { opacity: 0.68, size: 0.109 })
-  vehicle(g)
-  const b = truck(packet)
-  annotation(m, b, C.amber)
-  const target = lidarWorld(b.center)
-  const query = [target[0], 6.53, target[2]]
-  marker(g, query, 0.22, C.amber)
-  const pts = []
-  for (let i = 0; i < count; i++) {
-    const x = target[0] + 3 * Math.sin(i * 2.4),
-      z = target[2] + 4.87 * Math.cos(i * 1.1)
-    pts.push([[x, 0.1, z], [0.442, 0.18, 0.442], C.ice])
-    stroke(g, [[x, 0.24, z], query], C.ice, 0.66)
-    animatePath(m, [[x, 0.24, z], query], C.ice, 0.102, 2, i / count)
-  }
-  samples(g, pts)
-  m.label(query, '物体查询', C.amber)
-  m.label([target[0] - 3, 0.18, target[2] - 1], 'BEV 特征', C.ice)
-  return report(
-    m,
-    [
-      ['相机命中', hits + ' / 6'],
-      ['高度分组', count / 4 + ' 点 / 高度'],
-      ['SCA 采样', count * 8 * 4 * hits]
-    ],
-    count + ' × 8 头 × 4 层级 × ' + hits + ' 视图',
-    [
-      ['读取地图', C.ice],
-      ['目标标注', C.amber]
-    ]
-  )
 }
 export function bevformer(step, v, p, { vertical } = {}) {
   return [
