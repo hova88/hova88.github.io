@@ -1,3 +1,4 @@
+import { surfaceVoxels } from './surface-voxels.js'
 import { plate, sweep } from '../engine/diagram.js'
 import { radiograph } from '../engine/vehicle.js'
 import {
@@ -92,53 +93,71 @@ export function scoreMask(states, all = false) {
   return { tp, fp, fn, valid, iou: tp / (tp + fp + fn) }
 }
 
+const widths = [0.2, 0.4, 0.8]
+let grids
 function voxelTruck(option) {
-  const size = [0.2, 0.4, 0.8][option],
-    m = exhibit([6.25, 6.16, -16.16], [0, 1.35, 0]),
+  const size = widths[option],
+    m = exhibit([5.21, 3.69, -14.15], [0, 1.49, 0]),
     g = m.root
-  direct(m, [0, [11.38, 5.76, -14.43]], [0.595], [1, [2.429, 6.941, -16.981]])
+  direct(
+    m,
+    [0, [6.55, 2.28, -8.53], [-2.54, 1.395, -0.49]],
+    [0.094, [5.41, 1.61, -9.57], [-2.54, 1.35, -0.55]],
+    [0.277, [5.8, 4.16, -14.76]],
+    [0.58],
+    [1, [3.1, 1.68, -13.275], [0, 1.267, -0.45]]
+  )
   sweep(g, [0, -0.37, 0], 11, 0.75)
   grid(g, [0, -0.03, 0], 40, 0.5, C.ice, 0.22)
-  lorry(g, [-2.54, 0, 0])
+  const truck = lorry(g, [-2.54, 0, 0])
   frame(g, [-2.54, 1.58, 0], [2.53, 3.16, 7], C.amber)
-  const blocks = []
-  const shape = (i, j, k) => {
-    const x = (i + 0.5) * size,
-      y = (j + 0.5) * size,
-      z = (k + 0.5) * size
-    if (Math.abs(z) > 3.5 || Math.abs(x) > 1.26 || y < 0) return false
-    if (y > 0.7 && y < 3.15 && z > -1.71) return 'box'
-    if (y > 0.4 && y < 2.66 && z <= -1.71) return 'cab'
-    if (Math.abs(x) > 0.76 && (Math.abs(z + 2.56) < 0.43 || Math.abs(z - 2.25) < 0.83) && y < 0.83)
-      return 'wheel'
-    return false
+  grids ??= widths.map((width) => surfaceVoxels(truck, width))
+  const { points, triangles } = grids[option]
+  const blocks = points.map((pos) => {
+    const [, y, z] = pos
+    const body = z < -1.71 ? 0x33505a : 0x516b71
+    const color = y < 0.77 ? tint(0x4c3931, C.amber, y / 0.98) : tint(body, C.ice, (y - 0.77) / 2.64)
+    return [pos, Array(3).fill(size * 0.884), color]
+  })
+  m.trace = {
+    title: '同一辆卡车，三种格宽',
+    head: ['格宽', '每格体积', '表面相交格', '外层格'],
+    rows: grids.map(({ points, touched }, j) => [
+      f(widths[j], 1) + ' m',
+      f(widths[j] ** 3, 3) + ' m³',
+      touched,
+      points.length
+    ]),
+    selected: option,
+    note:
+      '用车身与轮组的 ' +
+      triangles.toLocaleString('en-US') +
+      ' 个三角面逐个测试相交，再从车外逐格标出空气。空气只穿过共用一个面的空格。画面只保留紧挨外部空气的那层体素。格宽减半，填满相同体积所需的格数变成八倍，表层的格数另计。'
   }
-  for (let i = -8; i <= 8; i++)
-    for (let j = 0; j * size < 3.2; j++)
-      for (let k = -18; k < 18; k++) {
-        const part = shape(i, j, k)
-        if (!part) continue
-        const surface = [
-          [1, 0, 0],
-          [-1, 0, 0],
-          [0, 1, 0],
-          [0, -1, 0],
-          [0, 0, 1],
-          [0, 0, -1]
-        ].some(([x, y, z]) => !shape(i + x, j + y, k + z))
-        if (!surface) continue
-        const pos = [(i + 0.5) * size, (j + 0.5) * size, (k + 0.5) * size]
-        const color =
-          part === 'box' ? tint(0x47626e, C.ice, pos[1] / 3.19) : part === 'cab' ? 0x648595 : C.amber
-        blocks.push([pos, Array(3).fill(size * 0.884), color])
-      }
   const vox = samples(g, blocks, 1, { edge: 0.34, shade: 1.04 })
   const contact = shadow(g, [2.26, 0.012, 0], 4.65, 9.21, 0.92)
   vox.position.x = 2.26
   m.label([-3.15, 3.3, -2], '3D 框', C.amber)
-  m.label([2.25, 3.37, -2], '表面体素', C.ice)
+  m.label(() => (vox.visible && vox.position.x > 2 ? [2.25, 3.37, -2] : null), '表面体素', C.ice)
+  // Keep the first sentence on the truck. At the word “gap”, a sample of
+  // its shell separates from the source, preserving its metre scale.
+  let lastSplit
+  vox.frustumCulled = false
   m.animate((t) => {
-    contact.position.x = vox.position.x = lerp(-2.54, 2.26, ease(t * 3.34 + 0.31))
+    const split = ease((t - 0.129) / 0.121)
+    vox.visible = contact.visible = split > 0
+    contact.position.x = vox.position.x = lerp(-2.54, 2.26, split)
+    contact.scale.x = 0.2 + 0.8 * split
+    const attr = vox.instanceMatrix
+    if (lastSplit === split) return
+    for (let i = 0; i < blocks.length; i++) {
+      const progress = ease((split - 0.22 * (0.5 + points[i][2] / 8)) / 0.76)
+      const side = blocks[i][1][0] * Math.max(0.0001, progress)
+      const start = i * 16
+      attr.array[start] = attr.array[start + 5] = attr.array[start + 10] = side
+    }
+    attr.needsUpdate = true
+    lastSplit = split
   })
   return report(
     m,
@@ -150,7 +169,7 @@ function voxelTruck(option) {
     'V = Δx · Δy · Δz',
     [
       ['包围框', C.amber],
-      ['货厢表面', C.ice]
+      ['车身表面', C.ice]
     ]
   )
 }

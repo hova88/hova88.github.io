@@ -24,12 +24,19 @@ export function pedalPose(distance, side) {
     py = crank[1] + crankArm * Math.sin(phase)
   const hip = [-0.144, 1.009, side * 0.123],
     pedal = [px, py, side * 0.123]
-  const ankle = [px - 0.067, py + 0.082, pedal[2]]
+  // Modest ankle rotation through the return stroke. Keep the sole
+  // attached to the platform, then solve from the ankle, not the pedal.
+  const pitch = -0.127 + 0.129 * Math.sin(phase - 0.53)
+  const ankle = [
+    px - 0.067 * Math.cos(pitch) - 0.082 * Math.sin(pitch),
+    py - 0.067 * Math.sin(pitch) + 0.082 * Math.cos(pitch),
+    pedal[2]
+  ]
   const dx = ankle[0] - hip[0],
     dy = ankle[1] - hip[1]
   const d = Math.hypot(dx, dy)
   const u = (d * d + thigh * thigh - shin * shin) / (2 * d)
   const v = Math.sqrt(Math.max(0, thigh * thigh - u * u))
   const knee = [hip[0] + (u * dx - v * dy) / d, hip[1] + (u * dy + v * dx) / d, pedal[2]]
-  return { hip, knee, ankle, pedal }
+  return { hip, knee, ankle, pedal, pitch, phase }
 }

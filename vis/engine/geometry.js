@@ -1,4 +1,5 @@
 // World axes: +x right, +y up, -z forward. All distances in metres unless noted.
+import { roadMesh } from './detail.js'
 import * as T from '../../assets/vendor/three.js'
 
 export const C = {
@@ -124,6 +125,7 @@ export function surface(g, nu, nv, fn, m, flip = false) {
     }
   const geo = new T.BufferGeometry()
   geo.setIndex(idx)
+  geo.userData.grid = [nu, nv]
   geo.setAttribute('position', new T.Float32BufferAttribute(xyz, 3))
   geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
   geo.computeVertexNormals()
@@ -327,7 +329,7 @@ export function shadow(g, pos, width, depth, alpha = 0.7) {
 }
 
 // Bake rigid detail into a handful of meshes. Share geometry across repeated vehicles.
-export function batchMeshes(g) {
+export function batchMeshes(g, road = false) {
   g.updateMatrixWorld(true)
   const base = g.matrixWorld.clone().invert()
   const groups = new Map()
@@ -348,6 +350,7 @@ export function batchMeshes(g) {
   g.clear()
   for (const [m, geos] of groups) {
     const geo = T.mergeGeometries(geos)
+    if (road) roadMesh(geo, geos)
     mesh(g, geo, m)
     geos.forEach((x) => x.dispose())
   }
@@ -356,9 +359,11 @@ export function batchMeshes(g) {
 export function release(root) {
   const resources = new Set()
   root.traverse((o) => {
+    // Instance transforms and colours belong to the clone even where
+    // the intersection's geometry and material are shared.
+    if (o.isInstancedMesh) resources.add(o)
     if (o.userData.cached) return
     if (o.geometry) resources.add(o.geometry)
-    if (o.isInstancedMesh) resources.add(o)
     if (o.material) {
       for (const mat of [o.material].flat()) {
         if (mat.map && !mat.map.userData.cached) resources.add(mat.map)

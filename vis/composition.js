@@ -82,19 +82,24 @@ export function outcome(model, ep, n) {
   const [own, other] = model.trace.rows
   const from = Math.max(+own[1], +other[1])
   const to = Math.min(+own[3], +other[3])
-  plot.replaceChildren(
-    ...[own, other].map((row) => {
-      const line = document.createElement('div')
-      const band = document.createElement('span')
-      band.setAttribute('aria-label', row[1] + ' – ' + row[3] + ' 秒')
-      band.style.setProperty('--enter', pct(row[1]))
-      band.style.setProperty('--leave', pct(row[3]))
-      line.append(row[0], band)
-      return line
-    })
-  )
+  if (!plot.childElementCount) buildPassage(plot, [own, other], pct, model.clock)
+  for (const [i, row] of [own, other].entries()) {
+    const band = plot.children[i].querySelector('span')
+    band.setAttribute('aria-label', row[1] + ' – ' + row[3] + ' 秒')
+    band.style.setProperty('--enter', pct(row[1]))
+    band.style.setProperty('--leave', pct(row[3]))
+  }
+  if (!model.clock) plot.querySelector('#instant')?.remove()
   plot.style.setProperty('--from', pct(from))
   plot.style.setProperty('--to', pct(Math.max(from, to)))
+}
+
+function buildPassage(plot, rows, pct, clock) {
+  for (const row of rows) {
+    const line = document.createElement('div')
+    line.append(row[0], document.createElement('span'))
+    plot.append(line)
+  }
   const scale = document.createElement('small')
   for (let i = 0; i < 5; i++) {
     const tick = document.createElement('i')
@@ -103,4 +108,28 @@ export function outcome(model, ep, n) {
     scale.append(tick)
   }
   plot.append(scale)
+  if (!clock) return
+  scale.append(document.createElement('b'))
+  const input = document.createElement('input')
+  input.id = 'instant'
+  input.type = 'range'
+  input.min = '0'
+  input.max = String(clock.duration)
+  input.step = '0.01'
+  input.title = '拖动查看这一刻的两车位置'
+  input.setAttribute('aria-label', '两车通过路口的模拟时刻')
+  plot.append(input)
+}
+
+// The time ruler below the two intervals belongs to the simulated crossing.
+// It can be scrubbed independently of the narration and its chapter clock.
+export function positionRuler(seconds) {
+  const input = document.querySelector('#instant')
+  if (!input) return
+  input.value = seconds
+  const text = input.valueAsNumber.toFixed(2)
+  input.setAttribute('aria-valuetext', text + ' 秒')
+  const plot = input.parentElement
+  plot.style.setProperty('--instant', (100 * seconds) / input.max + '%')
+  plot.querySelector('small').dataset.time = text + ' s'
 }

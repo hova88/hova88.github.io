@@ -183,7 +183,7 @@ function flankPanels(body, m, s) {
       const z = lerp(nose, tail, u)
       return [s * halfDeck(z) * v, deck(z, v), z]
     },
-    m.body
+    m.deck ?? m.body
   )
   // Flush glass-to-aluminium belt reveal.
   pipe(

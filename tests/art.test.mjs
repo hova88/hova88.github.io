@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { Box3, Group, Vector3 } from '../assets/vendor/three.js'
 import { series } from '../vis/series.js'
@@ -8,8 +8,8 @@ import { direct, exhibit } from '../vis/engine/stage.js'
 import { vehicle } from '../vis/engine/vehicle.js'
 import { cameras, captures } from '../vis/lessons/multicam.js'
 
-function photo(path, w, h) {
-  const data = readFileSync('vis/art/' + path + '.webp')
+function photo(path, w, h, dir = 'vis/art/') {
+  const data = readFileSync(dir + path + '.webp')
   assert.equal(data.toString('ascii', 0, 4), 'RIFF')
   assert.equal(data.readUInt32LE(4) + 8, data.length)
   assert.equal(data.toString('ascii', 8, 12), 'WEBP')
@@ -36,6 +36,20 @@ test('catalogue and social previews use a dedicated shot for every chapter', () 
   assert.equal(new Set(exposures).size, series.length)
   photo('portrait', 1188, 2048)
   photo('dawn', 2880, 1620)
+})
+
+test('the four lenses and six section views have both tall and wide exposures', () => {
+  const files = [
+    'hero',
+    ...[1, 2, 3].map((i) => 'studio/lens-' + i),
+    ...[0, 20, 40, 60, 80, 100].map((i) => 'studio/section-' + i)
+  ]
+  const images = files.flatMap((file) => [
+    photo(file, 2352, 1000, 'vis/frames/'),
+    photo(file + '-tall', 912, 2320, 'vis/frames/')
+  ])
+  assert.equal(new Set(images).size, 20)
+  assert.equal(readdirSync('vis/frames/studio').length, images.length - 2)
 })
 
 test('time samples include 8 virtual views, 3 forward exposures and the 22-frame input recipe', () => {

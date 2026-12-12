@@ -44,9 +44,15 @@ let wheelset
 function build(variant) {
   const m = finish(),
     shell = new T.Group()
+  // In the section viewer the normally concealed deck is separate so
+  // that a transverse slice can show the passenger compartment.
+  if (variant === 'section') {
+    m.deck = m.body.clone()
+    m.deck.name = 'deck'
+  }
   coachwork(shell, m, variant)
-  batchMeshes(shell)
-  wheelset ??= batchMeshes(turbine(m))
+  batchMeshes(shell, true)
+  wheelset ??= batchMeshes(turbine(m), true)
   const wheel = wheelset
   wheel.name = 'wheel'
   for (const s of [-1, 1]) {

@@ -48,8 +48,23 @@ await browserTest(async (browser, origin) => {
     await gallery.mouse.move(666, 376)
     await gallery.mouse.up()
     assert.equal(await gallery.locator('.lenses button[aria-pressed="true"]').count(), 0)
+    const blade = gallery.locator('#blade')
+    await gallery.click('[data-lens="4"]')
+    assert.equal(await blade.inputValue(), '40')
+    assert.equal(await blade.getAttribute('step'), '0.25')
+    assert.match(await blade.getAttribute('aria-valuetext'), /乘员舱/)
+    assert.equal(gallery.url(), origin + '/vis/#cutaway')
+    await blade.press('End')
+    assert.equal(await gallery.textContent('#turn-hint'), '双电机底盘')
+    await blade.press('Home')
+    assert.equal(await gallery.textContent('#turn-hint'), '完整车身')
+    await gallery.click('[data-lens="0"]')
+    assert.ok(await blade.isHidden())
+    assert.equal(gallery.url(), origin + '/vis/')
+    await gallery.click('[data-lens="4"]')
     await gallery.keyboard.press('Escape')
     await gallery.waitForSelector('#studio canvas', { state: 'detached' })
+    assert.equal(gallery.url(), origin + '/vis/')
     await gallery.goto(origin + '/vis/#systems')
     await gallery.waitForFunction(() => window.scrollY > window.innerHeight / 2)
     assert.equal(
@@ -134,6 +149,26 @@ await browserTest(async (browser, origin) => {
           (text) => document.querySelector('#metrics').textContent === text,
           expectedText(expected)
         )
+        if (ep.id === 'tesla-fsd-v15' && i === 7) {
+          const instant = page.locator('#instant')
+          assert.equal(await instant.inputValue(), '2')
+          const priorPosition = await page.inputValue('#seek')
+          await instant.press('Home')
+          await page.waitForFunction(
+            () => document.querySelector('#instant').getAttribute('aria-valuetext') === '0.00 秒'
+          )
+          await page.locator('#slider').press('End')
+          await page.waitForFunction(() => document.querySelector('#outcome').textContent.includes('0.0 s'))
+          assert.equal(await instant.inputValue(), '0')
+          assert.equal(await page.inputValue('#seek'), priorPosition)
+          await instant.press('End')
+          await page.waitForFunction(
+            () => document.querySelector('#instant').getAttribute('aria-valuetext') === '4.50 秒'
+          )
+          await page.click('#default')
+          await page.waitForFunction(() => document.querySelector('#instant').value === '2')
+          assert.equal(await metrics.textContent(), expectedText(expected))
+        }
         assert.deepEqual(errors, [])
         scenes++
       }
@@ -205,8 +240,35 @@ await browserTest(async (browser, origin) => {
   await fallback.goto(origin + '/vis/')
   await fallback.click('.rotate')
   await fallback.waitForFunction(() => document.querySelector('#studio .host img')?.naturalWidth > 0)
-  assert.ok(await fallback.isHidden('.lenses'))
+  assert.equal(await fallback.locator('.lenses button:visible').count(), 5)
+  const still = async (filename) => {
+    await fallback.waitForFunction((file) => {
+      const img = document.querySelector('#studio .host img')
+      return img?.complete && img.naturalWidth > 0 && img.currentSrc.endsWith(file)
+    }, filename)
+  }
+  await still('hero-tall.webp')
+  for (const n of [1, 2, 3]) {
+    await fallback.click('[data-lens="' + n + '"]')
+    await still('lens-' + n + '-tall.webp')
+  }
   await fallback.click('.close-studio')
+  await fallback.waitForSelector('#studio .host img', { state: 'detached' })
+  await fallback.goto(origin + '/vis/#cutaway')
+  await still('section-40-tall.webp')
+  const slice = fallback.locator('#blade')
+  assert.equal(await slice.getAttribute('step'), '20')
+  await slice.press('Home')
+  for (const n of [0, 20, 40, 60, 80, 100]) {
+    if (n) await slice.press('ArrowRight')
+    await still('section-' + n + '-tall.webp')
+  }
+  await fallback.setViewportSize({ width: 810, height: 375 })
+  await still('section-100.webp')
+  await fallback.click('.close-studio')
+  await fallback.waitForSelector('#studio .host img', { state: 'detached' })
+  assert.equal(fallback.url(), origin + '/vis/')
+  await fallback.setViewportSize({ width: 375, height: 812 })
   for (const ep of series) {
     await fallback.goto(origin + route(ep))
     await fallback.waitForSelector('#player[data-mode="still"] .experiment')

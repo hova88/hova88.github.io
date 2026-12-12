@@ -1,3 +1,4 @@
+import { detailSwitch } from './detail.js'
 import { Resolution } from './resolution.js'
 import { Lens } from './optics.js'
 import { lighting } from './light.js'
@@ -112,7 +113,7 @@ export class Stage {
     const shift = property('shift'),
       lift = property('lift')
     const frame = Math.min(
-      2.8,
+      property('frame-limit', 2.8),
       Math.max(1 / property('height-budget', 1), 1.42 / (ratio * property('width-budget', 1)))
     )
     this.camera.fov = T.MathUtils.radToDeg(
@@ -185,6 +186,11 @@ export class Stage {
     )
   }
   display(model, { preserve = false, transition = false } = {}) {
+    if (model !== this.model) this.mount(model)
+    if (!preserve || (!this.manual && !this.overhead)) this.reset(transition)
+    this.request()
+  }
+  mount(model) {
     if (this.model) {
       this.scene.remove(this.model.root)
       release(this.model.root)
@@ -200,6 +206,9 @@ export class Stage {
       this.secondary.lookAt(V(model.secondary.focus))
     } else this.secondary = null
     this.env.arrange(model)
+    this.detail = detailSwitch(model.root)
+    this.shadowTime = null
+    this.renderer.shadowMap.autoUpdate = false
     this.host.dataset.scene = model.root.getObjectByName('avenue') ? 'street' : 'object'
     this.exterior =
       !!model.root.getObjectByName('avenue') && this.renderer.extensions.has('EXT_color_buffer_float')
@@ -209,12 +218,9 @@ export class Stage {
       const el = document.createElement('span')
       el.textContent = label.caption
       el.className = 'pin'
-      el.style.setProperty('--pin', '#' + new T.Color(label.color ?? 0xffffff).getHexString())
       this.labels.append(el)
       return el
     })
-    if (!preserve || (!this.manual && !this.overhead)) this.reset(transition)
-    this.request()
   }
   request() {
     if (!this.raf)
@@ -266,7 +272,15 @@ export class Stage {
       controls.update()
       this.setting = false
     }
+    const changed = this.detail(this.moving && this.resolution.level > 0)
     this.model.beforeLens?.(this.renderer, this.scene, this.camera)
+    // Orbiting never moves a shadow caster. The inset camera and main pass
+    // sample one light-space map for a given scene and frame.
+    if (this.renderer.shadowMap.enabled) {
+      this.renderer.shadowMap.needsUpdate =
+        changed || this.shadowTime === null || (this.shadowTime !== t && this.model.frames.length > 0)
+      this.shadowTime = t
+    }
     if (this.exterior) this.lens.render(this.scene, this.camera)
     else this.renderer.render(this.scene, this.camera)
     const w = this.host.clientWidth,
@@ -298,6 +312,11 @@ export class Stage {
         return
       }
       if (el.textContent !== label.caption) el.textContent = label.caption
+      const color = label.color ?? 0xffffff
+      if (el.pinColor !== color) {
+        el.pinColor = color
+        el.style.setProperty('--pin', '#' + new T.Color(color).getHexString())
+      }
       const p = (at.isObject3D ? at.getWorldPosition(new T.Vector3()) : V(at).clone()).project(this.camera)
       const x = Math.round((0.5 + 0.5 * p.x) * w + label.offset[0]),
         y = Math.round((0.5 - 0.5 * p.y) * h + label.offset[1])

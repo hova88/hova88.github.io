@@ -108,12 +108,16 @@ export const views = [
   [
     [3.49, 1.61, 5.629],
     [0.175, 0.851, 1.842]
+  ],
+  [
+    [7.55, 4.417, -8.44],
+    [0, 0.655, 0]
   ]
 ]
 export function showroom() {
   const m = exhibit(...views[0])
   m.angle = 17.2
-  vehicle(m.root)
+  m.vehicle = vehicle(m.root, undefined, undefined, 0, 'section')
   cyclorama(m)
   return m
 }

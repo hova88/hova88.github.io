@@ -137,13 +137,17 @@ function catalog() {
     </section>
     <dialog id="studio" aria-label="车身三维展台">
       <div class="host" aria-hidden="true"></div>
-      <header><p>hova <span>Vis</span></p>
+      <header><p>hova <span id="studio-label" tabindex="-1">Vis</span></p>
+        <a class="axle" href="/vis/xpeng-vla/#step-3" hidden>转向几何 ${icon('arrow', 16)}</a>
         <button class="close-studio" type="button" aria-label="返回封面">${icon('close', 23)}</button>
       </header>
       <div class="studio-controller">
         <p aria-live="polite" id="turn-hint">正在准备三维车身…</p>
+        <label class="slice" hidden><span>车头</span>
+          <input id="blade" type="range" min="0" max="100" step="0.25" value="40" aria-label="前后移动切面">
+          <span>车尾</span></label>
         <div role="group" aria-label="选择镜头" class="lenses" hidden>
-          ${['全车', '前脸', '轮毂', '尾灯'].map((title, i) => `<button type="button" data-lens="${i}" aria-pressed="${!i}">${title}</button>`).join('')}
+          ${['全车', '前脸', '轮毂', '尾灯', '剖面'].map((title, i) => `<button type="button" data-lens="${i}" aria-pressed="${!i}">${title}</button>`).join('')}
         </div>
       </div>
     </dialog>

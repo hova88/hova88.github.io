@@ -2,7 +2,7 @@
 // entries share one timeline, including on devices without WebGL 2.
 import { number, series, route, poster } from './series.js'
 import { icon } from './icons.js'
-import { titleLines, outcome } from './composition.js'
+import { titleLines, outcome, positionRuler } from './composition.js'
 import { tracks } from './audio/timing.js'
 import { progressBar, parameter, readings, calculation, showCamera, zoomCamera } from './instrument.js'
 import { address, clock, sceneAt, phase, href } from './timeline.js'
@@ -42,6 +42,7 @@ let stage,
   model,
   renderKey,
   renderFrame = 0,
+  instant = null,
   sceneChanged = true
 let toastTimer,
   topDown = false,
@@ -111,11 +112,11 @@ function manual(val) {
   normalText()
   values[index] = val
   setControl(val)
-  $('#default').hidden = values.every((v, i) => v === defaults[i])
+  $('#default').hidden = instant === null && values.every((v, i) => v === defaults[i])
   cancelAnimationFrame(renderFrame)
   renderFrame = requestAnimationFrame(() => {
     renderFrame = 0
-    if (!activeScript) display(values, 0.58)
+    if (!activeScript) display(values)
   })
 }
 function mountControl() {
@@ -138,6 +139,7 @@ function normalText() {
   $('#caption').hidden = false
 }
 function selectStep(n) {
+  instant = null
   index = n
   sceneChanged = true
   topDown = manualAngle = false
@@ -170,10 +172,12 @@ function display(inputs, p, progress = null) {
   if (renderKey !== key) {
     const value = inputs[index]
     const isVirtual = ep.id === 'tesla-fsd-v15' && index === 4
-    model = stills ? stills[index][value] : make(index, inputs)
     if (stills) {
+      model = stills[index][value]
       posterImage.src = '/vis/frames/' + model.file
     } else {
+      if (!sceneChanged && model?.adjust) model.adjust(value)
+      else model = make(index, inputs)
       const floatView = isVirtual && !sceneChanged && activeScript
       if (isVirtual && manualAngle) {
         topDown = manualAngle = false
@@ -193,7 +197,11 @@ function display(inputs, p, progress = null) {
   if (stage) {
     stage.directed = progress
     stage.drift = progress === null ? 0 : 0.067 * Math.sin(progress * Math.PI)
-    stage.paint(p)
+    if (model.clock) {
+      p ??= (instant ?? model.clock.rest) / model.clock.duration
+      positionRuler(p * model.clock.duration)
+    }
+    stage.paint(p ?? 0.58)
   }
 }
 // During narrated playback each calculation uses the filmed baseline.
@@ -204,6 +212,7 @@ function sync(t) {
   const cue = sceneAt(track, time)
   if (cue.step !== index) selectStep(cue.step)
   if (!activeScript) {
+    instant = null
     activeScript = true
     $('#default').hidden = true
     $('#intro').replaceChildren(
@@ -230,7 +239,7 @@ function jump(n) {
   if (audio.src) audio.currentTime = time
   selectStep(n)
   if (playing) sync(time)
-  else display(values, 0.58)
+  else display(values)
   updated = performance.now()
 }
 function pause() {
@@ -359,7 +368,14 @@ function bind() {
     else play()
     transport()
   }
+  $('#passage').addEventListener('input', (event) => {
+    if (event.target.id !== 'instant' || !stage || !model.clock) return
+    stage.gestureFrame()
+    instant = event.target.valueAsNumber
+    manual($('#slider').valueAsNumber)
+  })
   $('#default').onclick = () => {
+    instant = null
     defaults.forEach((v, i) => (values[i] = v))
     manual(defaults[index])
   }
@@ -459,7 +475,7 @@ async function staticMode(lost = false) {
     defaults.forEach((value, i) => (values[i] = value))
     mountControl()
     if (activeScript) sync(time)
-    else display(values, 0.58)
+    else display(values)
     status('')
     toast('当前使用预渲染分镜，各幕独立。启用 WebGL 2 可自由旋转与缩放。', 4300)
   } catch {
@@ -494,7 +510,7 @@ async function start() {
     if (!stage) return
     make = build
     if (activeScript) sync(time)
-    else display(values, 0.58)
+    else display(values)
     $('.poster').hidden = true
     $('.tools').hidden = $('#hint').hidden = false
     status('')

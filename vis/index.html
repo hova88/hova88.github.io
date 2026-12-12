@@ -48,13 +48,17 @@
     </section>
     <dialog id="studio" aria-label="车身三维展台">
       <div class="host" aria-hidden="true"></div>
-      <header><p>hova <span>Vis</span></p>
+      <header><p>hova <span id="studio-label" tabindex="-1">Vis</span></p>
+        <a class="axle" href="/vis/xpeng-vla/#step-3" hidden>转向几何 <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></a>
         <button class="close-studio" type="button" aria-label="返回封面"><svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="M5 5l14 14M5 19 19 5"/></svg></button>
       </header>
       <div class="studio-controller">
         <p aria-live="polite" id="turn-hint">正在准备三维车身…</p>
+        <label class="slice" hidden><span>车头</span>
+          <input id="blade" type="range" min="0" max="100" step="0.25" value="40" aria-label="前后移动切面">
+          <span>车尾</span></label>
         <div role="group" aria-label="选择镜头" class="lenses" hidden>
-          <button type="button" data-lens="0" aria-pressed="true">全车</button><button type="button" data-lens="1" aria-pressed="false">前脸</button><button type="button" data-lens="2" aria-pressed="false">轮毂</button><button type="button" data-lens="3" aria-pressed="false">尾灯</button>
+          <button type="button" data-lens="0" aria-pressed="true">全车</button><button type="button" data-lens="1" aria-pressed="false">前脸</button><button type="button" data-lens="2" aria-pressed="false">轮毂</button><button type="button" data-lens="3" aria-pressed="false">尾灯</button><button type="button" data-lens="4" aria-pressed="false">剖面</button>
         </div>
       </div>
     </dialog>

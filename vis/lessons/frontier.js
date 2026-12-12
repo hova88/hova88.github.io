@@ -1186,7 +1186,7 @@ function frameClock(n) {
 }
 
 function reality(h) {
-  const eye = [1.88, h, 8.48 + 0.155 * h],
+  const eye = [1.88, 0, 0],
     focus = [-0.37, 0.548, -1.88]
   const m = exhibit(eye, focus),
     g = m.root
@@ -1204,7 +1204,6 @@ function reality(h) {
     marker(world, pos, 0.083, C.ice)
   }
   m.secondary = { eye: [0, 1.569, -1.035], focus: [0, 1.31, -17], label: '前视相机 · 同一场景' }
-  const tilt = Math.atan2(eye[1] - focus[1], Math.hypot(eye[0], eye[2] - focus[2]))
   m.animate((t) => {
     const distance = t * 6.6
     world.position.z = distance
@@ -1214,19 +1213,27 @@ function reality(h) {
     van.position.z = -25.28 + 3.11 * t
     van.travel(3.11 * t)
   })
-  return report(
-    m,
-    [
-      ['虚拟高度', f(h, 1) + ' m'],
-      ['俯角', f((tilt * 180) / Math.PI, 1) + '°'],
-      ['对照视点', '前视']
-    ],
-    'p ~ Kᵥ Rᵥ (P − Cᵥ)',
-    [
-      ['示意路径', C.ice],
-      ['车外虚拟视角', C.white]
-    ]
-  )
+  // Moving the virtual camera must never move the reference lens or
+  // rebuild the street. Pitch is measured from its full horizontal baseline.
+  m.adjust = (height) => {
+    eye[1] = height
+    eye[2] = 8.48 + 0.155 * height
+    const tilt = Math.atan2(eye[1] - focus[1], Math.hypot(eye[0] - focus[0], eye[2] - focus[2]))
+    return report(
+      m,
+      [
+        ['虚拟高度', f(height, 1) + ' m'],
+        ['俯角', f((tilt * 180) / Math.PI, 1) + '°'],
+        ['对照视点', '前视']
+      ],
+      'p ~ Kᵥ Rᵥ (P − Cᵥ)',
+      [
+        ['示意路径', C.ice],
+        ['车外虚拟视角', C.white]
+      ]
+    )
+  }
+  return m.adjust(h)
 }
 function latency(ms) {
   const delay = ms / 1000,
@@ -1321,43 +1328,39 @@ function supervision(arrival) {
   junction(g, { z: -16.85, details: false, signals: true })
   const cross = vehicle(g, [0, 0, -15], 0x8d4f32, -Math.PI / 2, 'estate')
   const car = vehicle(g)
-  const duration = conflict(arrival)
-  const color = duration > 0.00001 ? C.hot : C.mint
   const origin = [0, 0.055, -15]
   // Keep the two abstract intervals out of the road surface. Only the sample
   // centres follow the counterfactual constant-velocity tracks.
-  const travelLine = (a, b, c) => {
+  const travelLine = (name, a, b, c, radius) => {
     const path = [a, b]
     ribbon(g, path, 0.083, c, 0.976)
     ribbon(g, path, 0.247, c, 0.095)
     const dot = marker(g, a, 0.172, c)
-    const halo = ring(g, [0, 0, 0], 0.334, 0.026, c, 0.96)
+    dot.name = name
+    const halo = ring(g, [0, 0, 0], radius, 0.034, c, 0.96)
     return (u) => {
       dot.position.set(u[0], 0.22, u[1])
       halo.position.set(u[0], 0.073, u[1])
     }
   }
-  const main = travelLine([0, 0.093, 0.56], [0, 0.093, -26], C.mint)
-  const side = travelLine([-30, 0.097, -15], [12, 0.097, -15], C.amber)
+  const main = travelLine('own-centre', [0, 0.093, 0], [0, 0.093, -33.75], C.mint, 0.335)
+  const side = travelLine('other-centre', [-30, 0.097, -15], [30, 0.097, -15], C.amber, 0.461)
   // A six metre square at 7.5 m/s spans the 0.8 s window.
-  box(g, origin, [6, 0.013, 6], ink(color, 0.0255))
+  const zone = group(g)
+  box(zone, origin, [6, 0.013, 6], ink(C.hot, 0.0255))
   for (const x of [-1, 1])
     for (const z of [-1, 1]) {
       const corner = [3 * x, 0.083, -15 + 3 * z]
-      ribbon(g, [corner, [2.23 * x, 0.083, corner[2]]], 0.047, color, 0.93)
-      ribbon(g, [corner, [corner[0], 0.083, -15 + 2.23 * z]], 0.047, color, 0.93)
+      ribbon(zone, [corner, [2.23 * x, 0.083, corner[2]]], 0.047, C.hot, 0.93)
+      ribbon(zone, [corner, [corner[0], 0.083, -15 + 2.23 * z]], 0.047, C.hot, 0.93)
     }
-  ring(g, origin, 0.482, 0.032, color)
-  m.label(
-    [0, 0.23, -15],
-    duration > 0.00001 ? '重叠 ' + f(duration, 1) + ' s' : '时间窗错开',
-    color,
-    [18, -26]
-  )
+  ring(zone, origin, 0.56, 0.027, C.hot)
+  m.label([0, 0.23, -15], '', C.hot, [22, -28])
+  m.clock = { duration: 4.5, rest: 2 }
   // The zebra crossings and the two stop bars are visible. The solid cars
   // approach the bars and ease to rest without blocking either crossing.
   m.animate((t) => {
-    const seconds = 4.5 * t
+    const seconds = m.clock.duration * t
     const halt = (initial, stop) => {
       const u = Math.min(1, (seconds * 7.5) / (2 * (stop - initial)))
       return lerp(initial, stop, u * (2 - u))
@@ -1371,26 +1374,36 @@ function supervision(arrival) {
     main([0, -7.5 * seconds])
     side([7.5 * (seconds - arrival), -15])
   })
-  m.trace = {
-    title: '两个假设时间窗',
-    head: ['车辆', '进入 / s', '到达中心 / s', '离开 / s'],
-    rows: [2, arrival].map((t, i) => [i ? '侧向来车' : '本车', f(t - 0.4, 1), f(t, 1), f(t + 0.4, 1)]),
-    note: '取较早离开的时刻减去较晚进入的时刻，再把负值置零。两车的圆点都以 7.5 m/s 匀速穿过 6 m 宽的区域，实体车在停止线前停下。时间窗只说明一种风险，不能据此决定是否通行。'
+  m.adjust = (value) => {
+    arrival = value
+    const duration = conflict(arrival)
+    const overlap = duration > 0.00001
+    const color = overlap ? C.hot : C.mint
+    zone.children.forEach((o) => o.material.color.set(color))
+    m.labels[0].caption = overlap ? '重叠 ' + f(duration, 1) + ' s' : '时间窗错开'
+    m.labels[0].color = color
+    m.trace = {
+      title: '两个假设时间窗',
+      head: ['车辆', '进入 / s', '到达中心 / s', '离开 / s'],
+      rows: [2, arrival].map((t, i) => [i ? '侧向来车' : '本车', f(t - 0.4, 1), f(t, 1), f(t + 0.4, 1)]),
+      note: '取较早离开的时刻减去较晚进入的时刻，再把负值置零。两车的圆点都以 7.5 m/s 匀速穿过 6 m 宽的区域，实体车在停止线前停下。时间窗只说明一种风险，不能据此决定是否通行。'
+    }
+    return report(
+      m,
+      [
+        ['本车到达', '2.0 s'],
+        ['侧向到达', f(arrival, 1) + ' s'],
+        ['时间窗重叠', f(duration, 1) + ' s']
+      ],
+      '重叠 = max(0, 0.8 − |t − 2|)',
+      [
+        ['本车假设', C.mint],
+        ['侧向来车', C.amber],
+        ['重叠', C.hot]
+      ]
+    )
   }
-  return report(
-    m,
-    [
-      ['本车到达', '2.0 s'],
-      ['侧向到达', f(arrival, 1) + ' s'],
-      ['时间窗重叠', f(duration, 1) + ' s']
-    ],
-    '重叠 = max(0, 0.8 − |t − 2|)',
-    [
-      ['本车假设', C.mint],
-      ['侧向来车', C.amber],
-      ['重叠', C.hot]
-    ]
-  )
+  return m.adjust(arrival)
 }
 export function teslafsdv15(step, v) {
   return [vision, encoder, navigation, parking, reality, frameClock, latency, supervision][step](v[step])

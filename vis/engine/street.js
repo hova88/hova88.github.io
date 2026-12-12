@@ -199,6 +199,10 @@ function grasses(g, z, center) {
   mesh(patches, geo, ink(0xffffff, 1, { vertexColors: true }))
 }
 
+// A chapter uses the same few intersections for every position of a dial.
+// Keep the static meshes/materials, with independent transforms per scene.
+// Wheel motion, traffic, shot-specific overlays and rain stay independent.
+const sets = new Map()
 export function junction(
   g,
   {
@@ -211,7 +215,23 @@ export function junction(
     planting = true
   } = {}
 ) {
-  const street = group(g)
+  const key = JSON.stringify([z, center, crossing, details, signals, weather, planting])
+  let source = sets.get(key)
+  if (!source) {
+    source = build(z, center, crossing, details, signals, weather, planting)
+    source.traverse((o) => {
+      o.userData.cached = true
+    })
+    sets.set(key, source)
+  }
+  const street = source.clone()
+  if (weather > 0) street.rain = street.getObjectByName('drops')
+  g.add(street)
+  return street
+}
+
+function build(z, center, crossing, details, signals, weather, planting) {
+  const street = new T.Group()
   street.name = 'avenue'
   street.userData.visibility = { details, z, weather }
   const lineColor = 0xc0b9aa,
@@ -310,7 +330,7 @@ export function junction(
         [x + 0.022, y - 0.175, z - 0.03]
       ]
     })
-    street.rain = lines(street, drops, 0xb4c7d1, weather * 0.479)
+    lines(street, drops, 0xb4c7d1, weather * 0.479).name = 'drops'
   }
   return street
 }

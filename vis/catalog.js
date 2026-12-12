@@ -1,3 +1,4 @@
+import { componentAt } from './section.js'
 import { series } from './series.js'
 import { tracks } from './audio/timing.js'
 import { clock } from './timeline.js'
@@ -48,78 +49,188 @@ image
   .decode()
   .then(() => art.classList.add('loaded'))
   .catch(() => {})
-let generation = 0,
-  stage
-const buttons = Array.from(lenses.querySelectorAll('[data-lens]'))
-const select = (i) => buttons.forEach((button, k) => button.setAttribute('aria-pressed', String(i === k)))
 const host = dialog.querySelector('.host')
-function lost() {
-  stage?.dispose()
-  stage = null
-  lenses.hidden = true
-  const frame = document.createElement('img')
-  frame.src = '/vis/frames/hero.webp'
-  frame.alt = '银色轿跑的侧后方'
-  host.replaceChildren(frame)
-  hint.textContent = '当前显示静帧，实时旋转需要 WebGL 2。'
+const buttons = [...lenses.querySelectorAll('[data-lens]')]
+const select = (i) => buttons.forEach((el, j) => el.setAttribute('aria-pressed', String(j === i)))
+const blade = dialog.querySelector('#blade')
+const slice = dialog.querySelector('.slice')
+const link = dialog.querySelector('.axle')
+const title = dialog.querySelector('#studio-label')
+const cutaway = 4
+let generation = 0,
+  stage,
+  views,
+  section,
+  change,
+  frame,
+  motion = 0,
+  current = 0,
+  position = 0
+let resumeHash = ''
+function cancelMotion() {
+  cancelAnimationFrame(motion)
+  motion = 0
+  stage?.playback(false)
 }
-async function interactiveCover(ticket) {
-  hint.textContent = '正在准备三维车身…'
-  const [{ Stage }, { showroom, views }] = await Promise.all([
-    import('./engine/stage.js'),
-    import('./engine/showroom.js')
-  ])
-  if (!dialog.open || generation !== ticket) return
-  host.replaceChildren()
-  stage = new Stage(host, {
-    onLoss: () => {
-      if (generation === ticket && dialog.open) lost()
-    },
-    onDrag: () => select(-1)
-  })
-  stage.controls.maxPolarAngle = Math.PI * 0.478
-  stage.display(showroom())
-  const limits = () => {
+function stamp(cutting) {
+  const dest = cutting ? '#cutaway' : resumeHash
+  if (location.hash !== dest) history.replaceState(null, '', location.pathname + location.search + dest)
+}
+function still(path, subtitle) {
+  const base = '/vis/frames/' + path
+  frame.alt = subtitle
+  frame.previousElementSibling.srcset = base + '-tall.webp'
+  frame.src = base + '.webp'
+}
+function move(n) {
+  position = n
+  blade.value = n
+  blade.style.setProperty('--progress', n + '%')
+  const part = componentAt(n)
+  blade.setAttribute('aria-valuetext', part + '，距车头 ' + Math.round(n) + '%')
+  const line = (stage ? '' : '静帧 · ') + part
+  if (hint.textContent !== line) hint.textContent = line
+  if (stage) {
+    change(n)
+  } else {
+    still('studio/section-' + n, part + ' · 电动底盘剖面示意')
+  }
+}
+function sweep() {
+  const started = performance.now()
+  const sync = (now) => {
+    const t = Math.min(1, Math.max(0, (now - started - 160) / 1840))
+    move(40 * t * t * (3 - 2 * t))
+    if (t === 1) {
+      cancelMotion()
+      stage.paint(0)
+    } else {
+      stage.paint(0, now)
+      motion = requestAnimationFrame(sync)
+    }
+  }
+  stage.playback(true)
+  motion = requestAnimationFrame(sync)
+}
+function look(i, smooth = true) {
+  cancelMotion()
+  const cutting = i === cutaway,
+    entered = current !== cutaway
+  current = i
+  select(i)
+  stamp(cutting)
+  slice.hidden = link.hidden = !cutting
+  dialog.classList.toggle('cutting', cutting)
+  title.textContent = cutting ? '电动底盘示意' : 'Vis'
+  if (stage) {
+    if (cutting && !change) {
+      stage.detail(false)
+      change = section(stage.model)
+    }
+    if (!cutting) change?.(0)
+    stage.pose(...views[i], smooth)
     stage.controls.minDistance = 3.4
     stage.controls.maxDistance = 19
+    stage.fit()
+  } else if (!cutting) {
+    still(i ? 'studio/lens-' + i : 'hero', '银色轿跑 · ' + buttons[i].textContent)
   }
-  limits()
-  stage.paint(0)
-  select(0)
-  hint.textContent = '拖动旋转   ·   双指或滚轮缩放'
+  if (cutting) {
+    blade.step = stage ? '0.25' : '20'
+    const animate = smooth && entered && stage && !stage.reduced
+    move(animate ? 0 : entered ? 40 : position)
+    if (animate) sweep()
+  } else {
+    hint.textContent = stage ? '拖动旋转   ·   双指或滚轮缩放' : '预渲染视角 · 实时旋转需要 WebGL 2'
+  }
   lenses.hidden = false
-  buttons.forEach((button, i) => {
-    button.onclick = () => {
-      stage.pose(...views[i], true)
-      limits()
-      select(i)
-    }
-  })
+  if (!motion) stage?.request()
 }
-open.hidden = false
-open.addEventListener('click', async () => {
-  if (dialog.open) return
-  release()
-  dialog.showModal()
-  const ticket = generation
-  try {
-    await interactiveCover(ticket)
-  } catch (error) {
-    if (generation !== ticket || !dialog.open) return
-    lost()
-    if (error.message !== 'WebGL 2') console.warn('展台使用预渲染画面', error)
-  }
-})
-dialog.querySelector('.close-studio').onclick = () => dialog.close()
+function stills() {
+  cancelMotion()
+  stage?.dispose()
+  stage = change = null
+  const picture = document.createElement('picture')
+  const portrait = document.createElement('source')
+  portrait.media = '(max-aspect-ratio: 9/7)'
+  frame = document.createElement('img')
+  picture.append(portrait, frame)
+  host.replaceChildren(picture)
+  if (current === cutaway) position = Math.round(position / 20) * 20
+  look(current, false)
+}
 function release() {
   generation++
+  cancelMotion()
   stage?.dispose()
-  stage = null
-  lenses.hidden = true
-  buttons.forEach((button) => (button.onclick = null))
+  stage = change = frame = null
+  current = position = 0
+  lenses.hidden = slice.hidden = link.hidden = true
+  dialog.classList.remove('cutting')
+  title.textContent = 'Vis'
   host.replaceChildren()
   hint.textContent = ''
 }
+async function enter(i = 0) {
+  if (dialog.open) return
+  release()
+  const ticket = generation
+  resumeHash = location.hash === '#cutaway' ? '' : location.hash
+  hint.textContent = '正在准备三维车身…'
+  dialog.showModal()
+  title.focus({ preventScroll: true })
+  const live = () => dialog.open && ticket === generation
+  try {
+    const [{ Stage }, showroom, parts] = await Promise.all([
+      import('./engine/stage.js'),
+      import('./engine/showroom.js'),
+      import('./engine/cutaway.js')
+    ])
+    if (!live()) return
+    section = parts.sectioned
+    views = showroom.views
+    stage = new Stage(host, {
+      onLoss: () => {
+        if (live()) stills()
+      },
+      onDrag: () => {
+        cancelMotion()
+        if (current !== cutaway) select(-1)
+      }
+    })
+    stage.controls.maxPolarAngle = Math.PI * 0.478
+    stage.display(showroom.showroom())
+    look(i, false)
+    stage.paint(0)
+  } catch (error) {
+    if (!live()) return
+    if (i === cutaway) {
+      current = cutaway
+      position = 40
+    }
+    stills()
+    if (error.message !== 'WebGL 2') console.warn('展台使用预渲染画面', error)
+  }
+}
+buttons.forEach((button, i) => (button.onclick = () => look(i)))
+blade.onpointerdown = cancelMotion
+blade.oninput = () => {
+  cancelMotion()
+  stage?.gestureFrame()
+  move(blade.valueAsNumber)
+  stage?.request()
+}
+dialog.querySelector('.close-studio').onclick = () => dialog.close()
 dialog.addEventListener('close', () => {
-  if (!dialog.open) release()
+  if (dialog.open) return
+  if (location.hash === '#cutaway') stamp(false)
+  release()
 })
+open.hidden = false
+open.addEventListener('click', () => enter())
+function follow() {
+  if (location.hash === '#cutaway') enter(cutaway)
+  else if (dialog.open) dialog.close()
+}
+window.addEventListener('hashchange', follow)
+follow()

@@ -34,7 +34,7 @@ test('Generated Pages HTML, canonical URLs, chapters and transcripts all match t
 })
 
 test('All timed lines select a valid, pre-rendered state with three measurements and a formula', () => {
-  const files = new Set(['hero.webp'])
+  const files = new Set(['hero.webp', 'hero-tall.webp'])
   for (const ep of series) {
     const track = tracks[ep.id],
       states = JSON.parse(read('/vis/frames/' + ep.id + '.json'))
