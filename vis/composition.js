@@ -63,7 +63,12 @@ const highlight = {
 export function outcome(model, ep, n) {
   const parent = document.querySelector('#outcome')
   const k = highlight[ep.id + ':' + n] ?? 2
-  const values = k < 0 ? model.metrics.slice(0, ep.id === 'lss' ? 3 : 2) : [model.metrics[k]]
+  const values =
+    ep.id === 'pointpillars' && n === 2
+      ? model.metrics.slice(1)
+      : k < 0
+        ? model.metrics.slice(0, ep.id === 'lss' ? 3 : 2)
+        : [model.metrics[k]]
   parent.replaceChildren(
     ...values.map(([name, value]) => {
       const group = document.createElement('span')

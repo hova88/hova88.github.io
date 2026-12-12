@@ -11,7 +11,7 @@ export async function prepare(episode) {
         : id === 'lss'
           ? await import('./lessons/optics.js')
           : await import('./lessons/bev.js')
-    return (step, v) => mod[id](step, v, packet)
+    return (step, v, options) => mod[id](step, v, packet, options)
   }
   if (id === 'alpamayo') await (await import('./lessons/multicam.js')).loadRing()
   if (id === 'tesla-fsd-v15') await (await import('./lessons/sequence.js')).loadSequence()

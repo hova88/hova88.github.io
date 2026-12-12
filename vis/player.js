@@ -44,6 +44,10 @@ let stage,
   renderFrame = 0,
   instant = null,
   sceneChanged = true
+let showCell,
+  sampler,
+  omitted = -1,
+  vertical = 0.35
 let toastTimer,
   topDown = false,
   manualAngle = false,
@@ -111,8 +115,9 @@ function manual(val) {
   pause()
   normalText()
   values[index] = val
-  setControl(val)
-  $('#default').hidden = instant === null && values.every((v, i) => v === defaults[i])
+  setControl(val, vertical)
+  $('#default').hidden =
+    instant === null && omitted < 0 && vertical === 0.35 && values.every((v, i) => v === defaults[i])
   cancelAnimationFrame(renderFrame)
   renderFrame = requestAnimationFrame(() => {
     renderFrame = 0
@@ -126,8 +131,8 @@ function mountControl() {
         .map(Number)
         .sort((a, b) => a - b)
     : undefined
-  setControl = parameter(ctl, manual, available)
-  setControl(values[index])
+  setControl = sampler && index === 2 ? sampler.coordinates(sampleAt) : parameter(ctl, manual, available)
+  setControl(values[index], vertical)
   $('#default').hidden = values.every((v, i) => v === defaults[i])
 }
 function normalText() {
@@ -140,6 +145,9 @@ function normalText() {
 }
 function selectStep(n) {
   instant = null
+  omitted = -1
+  vertical = 0.35
+  showCell?.()
   index = n
   sceneChanged = true
   topDown = manualAngle = false
@@ -169,7 +177,7 @@ function selectStep(n) {
 }
 function display(inputs, p, progress = null) {
   if (!make && !stills) return
-  const key = index + '#' + inputs.join(',')
+  const key = index + '#' + inputs.join(',') + '/' + omitted + '/' + vertical
   if (renderKey !== key) {
     const value = inputs[index]
     const isVirtual = ep.id === 'tesla-fsd-v15' && index === 4
@@ -178,8 +186,8 @@ function display(inputs, p, progress = null) {
       posterImage.src = '/vis/frames/' + model.file
       showCamera(model.inset)
     } else {
-      if (!sceneChanged && model?.adjust) model.adjust(value)
-      else model = make(index, inputs)
+      if (!sceneChanged && model?.adjust) model.adjust(value, vertical)
+      else model = make(index, inputs, { omit: omitted, vertical })
       const floatView = isVirtual && !sceneChanged && activeScript
       if (isVirtual && manualAngle) {
         topDown = manualAngle = false
@@ -188,7 +196,7 @@ function display(inputs, p, progress = null) {
       stage.display(model, { preserve: !sceneChanged && !isVirtual, transition: floatView })
       showCamera(model.inset, model.secondary)
     }
-    setControl(value)
+    setControl(value, vertical)
     readings(model)
     outcome(model, ep, index)
     renderKey = key
@@ -196,6 +204,10 @@ function display(inputs, p, progress = null) {
     $('.experiment').hidden = false
     $('.calculation').hidden = false
   }
+  showCell?.(model.ablation, omitted, !activeScript)
+  if (!activeScript && model.sheet)
+    $('#intro').textContent =
+      '拖动曲面上的交点，四个橙色圆盘会跟着变大或缩小。面积表示权重，支柱高度表示特征值。把点拖到角上试试。'
   if (stage) {
     stage.directed = progress
     stage.drift = progress === null ? 0 : 0.067 * Math.sin(progress * Math.PI)
@@ -216,6 +228,8 @@ function sync(t) {
   if (!activeScript) {
     instant = null
     activeScript = true
+    omitted = -1
+    vertical = 0.35
     $('#default').hidden = true
     $('#intro').replaceChildren(
       ...track[index].lines.map(([, , line]) => {
@@ -424,6 +438,8 @@ function bind() {
   })
   $('#default').onclick = () => {
     instant = null
+    omitted = -1
+    vertical = 0.35
     defaults.forEach((v, i) => (values[i] = v))
     manual(defaults[index])
   }
@@ -509,8 +525,32 @@ function bind() {
   })
 }
 
+function sampleAt(u, v) {
+  if (!stage || !model?.sheet) return
+  vertical = v
+  manual(u)
+}
+function removeCell(choice, x, y) {
+  if (!model?.ablation || !stage) return
+  if (choice === null) {
+    const hit = model.ablation.hits.get(stage.pick(x, y))
+    if (hit === undefined) return
+    choice = hit === omitted ? -1 : hit
+  }
+  omitted = choice
+  manual(model.ablation.mode)
+}
+
 async function staticMode(lost = false) {
-  if (lost) pause()
+  omitted = -1
+  showCell?.()
+  showCell = null
+  sampler = null
+  vertical = 0.35
+  if (lost) {
+    pause()
+    if (!activeScript) normalText()
+  }
   instant = null
   make = null
   renderKey = null
@@ -586,7 +626,15 @@ async function start() {
       }
     })
     const build = await prepare(ep)
+    const picker = ep.id === 'bevfusion' ? await import('./ablation.js') : null
+    const plane = ep.id === 'bevformer' ? await import('./sampling.js') : null
     if (!stage) return
+    if (plane) {
+      sampler = plane
+      sampler.probe(stage, sampleAt)
+      if (index === 2) mountControl()
+    }
+    if (picker) showCell = picker.cellPicker(stage.canvas, removeCell)
     make = build
     if (activeScript) sync(time)
     else display(values)

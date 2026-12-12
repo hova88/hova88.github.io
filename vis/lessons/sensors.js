@@ -171,14 +171,30 @@ export function segmentation(artifacts, variant = 'all-cameras', threshold = 0.5
   }
   return { active, tp, fp, fn, iou: tp / (tp + fp + fn) }
 }
-export function fusion(cam = true, laser = true) {
+// Omit the same spatial cell on both channels, before the affine transform and ReLU.
+export function fusion(cam = true, laser = true, omit = -1) {
   const visual = [0.2, 0.34, 0.14, 0.44, 0.92, 0.67, 0.06, 0.47, 0.25]
   const lidar = [0, 0.12, 0.03, 0.39, 0.81, 0.28, 0.22, 0.09, 0.11]
   const wc = [0, -0.1, 0, -0.1, 0.7, -0.1, 0, -0.1, 0]
   const wl = [0, 0.1, 0, 0.1, 0.48, 0.1, 0, 0.1, 0]
-  const a = cam ? dot(visual, wc) : 0,
-    b = laser ? dot(lidar, wl) : 0
-  return { visual, lidar, wc, wl, a, b, out: Math.max(0, 1.2 * (a + b) - 0.1) }
+  const vision = visual.map((v, i) => (cam ? v * wc[i] : 0))
+  const depth = lidar.map((v, i) => (laser ? v * wl[i] : 0))
+  const sum = (weights, skip = -1) => weights.reduce((s, v, i) => (i === skip ? s : s + v), 0)
+  const final = (n) => Math.max(0, 1.2 * n - 0.1)
+  const a = sum(vision, omit),
+    b = sum(depth, omit)
+  return {
+    visual,
+    lidar,
+    wc,
+    wl,
+    vision,
+    depth,
+    a,
+    b,
+    out: final(a + b),
+    baseline: final(sum(vision) + sum(depth))
+  }
 }
 export function anchorsAt(col, row) {
   return [-4.5, -13 / 6, 1 / 6, 2.5].map((z) => [-51.2 + (col + 0.5) * 0.512, -51.2 + (row + 0.5) * 0.512, z])

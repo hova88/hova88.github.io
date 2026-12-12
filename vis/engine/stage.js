@@ -128,6 +128,21 @@ export class Stage {
     this.adjustBuffer()
     this.request()
   }
+  ray(x, y) {
+    const rect = this.canvas.getBoundingClientRect()
+    const ray = new T.Raycaster()
+    ray.setFromCamera(
+      { x: (2 * (x - rect.left)) / rect.width - 1, y: 1 - (2 * (y - rect.top)) / rect.height },
+      this.camera
+    )
+    return ray
+  }
+  pick(x, y) {
+    const ray = this.ray(x, y)
+    // Intersect the whole bench. A lower tile cannot be selected through
+    // the housing of the upper layer or through the output volume.
+    return ray.intersectObject(this.model.root, true)[0]?.object
+  }
   adjustBuffer(quality = 1) {
     if (!this.dimensions) return
     const { w, h, dpr } = this.dimensions

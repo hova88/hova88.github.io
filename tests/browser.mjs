@@ -166,13 +166,51 @@ await browserTest(async (browser, origin) => {
         else await page.locator('#slider').press(value === control.max ? 'End' : 'Home')
         await page.waitForFunction(() => !document.querySelector('#default').hidden)
         await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
-        assert.equal(await page.textContent('#readout'), controlText(control, value))
+        assert.equal(
+          await page.textContent('#readout'),
+          ep.id === 'bevformer' && i === 2 ? '(1.00, 0.35)' : controlText(control, value)
+        )
         assert.doesNotMatch(await metrics.textContent(), /NaN|undefined|Infinity/)
         await page.click('#default')
         await page.waitForFunction(
           (text) => document.querySelector('#metrics').textContent === text,
           expectedText(expected)
         )
+        if (ep.id === 'bevfusion' && i === 2) {
+          const check = async (n, expected) => {
+            await page.selectOption('#omit', String(n))
+            await page.waitForFunction(
+              (v) => document.querySelector('#outcome strong').textContent === v,
+              expected
+            )
+          }
+          await check(5, '1.0614')
+          assert.match(await page.textContent('#intro'), /−0.0670/)
+          await check(4, '0.0000')
+          await page.click('#learn')
+          assert.match(await page.textContent('#trace tr.highlight'), /^1,1/)
+          await page.keyboard.press('Escape')
+          await check(0, '1.0146')
+          await page.click('#default')
+          await page.waitForFunction(() => document.querySelector('#omit').value === '-1')
+        }
+        if (ep.id === 'bevformer' && i === 2) {
+          const at = async (selector, key, result) => {
+            await page.press(selector, key)
+            await page.waitForFunction(
+              (v) => document.querySelector('#outcome strong').textContent === v,
+              result
+            )
+          }
+          await at('#vertical', 'End', '0.6620')
+          await at('#slider', 'End', '0.9500')
+          await at('#vertical', 'Home', '0.8500')
+          await at('#slider', 'Home', '0.1500')
+          await at('#vertical', 'End', '0.5500')
+          await page.click('#default')
+          await page.waitForFunction(() => document.querySelector('#outcome strong').textContent === '0.4566')
+          assert.equal(await page.inputValue('#vertical'), '0.35')
+        }
         if (ep.id === 'tesla-fsd-v15' && i === 7) {
           const instant = page.locator('#instant')
           assert.equal(await instant.inputValue(), '2')

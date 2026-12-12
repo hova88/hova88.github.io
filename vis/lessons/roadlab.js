@@ -9,7 +9,6 @@ import {
   cyl,
   box,
   frame,
-  samples,
   shadow,
   grid,
   ribbon,
@@ -29,7 +28,9 @@ import {
 } from '../engine/illustrate.js'
 import { direct, exhibit } from '../engine/stage.js'
 import { causeway } from '../engine/causeway.js'
-import { sweep, plate, typeOnPlane } from '../engine/diagram.js'
+import { crystal, bed, fibre } from '../engine/crystal.js'
+import { aperture } from '../engine/aperture.js'
+import { sweep, typeOnPlane } from '../engine/diagram.js'
 import { pedestrian } from '../engine/pedestrian.js'
 import { vehicle, ghost } from '../engine/vehicle.js'
 import { junction, cyclist } from '../engine/street.js'
@@ -216,14 +217,18 @@ function corridor(offset) {
   )
 }
 function composite(option) {
-  const m = exhibit([6, 8.6, 12.2], [0, 1.5, 0.18]),
+  const m = exhibit([5.274, 5.588, 14.243], [0.077, 1.266, 0]),
     g = m.root
-  sweep(g, [0, -0.392, 0], 8, 0.33)
-  plate(g, [-1.277, -0.004, 1.34], 4.959, 1.52)
-  plate(g, [3.49, -0.004, -1.11], 1.696, 1.696)
-  shadow(g, [-1.277, -0.298, 1.34], 9, 5, 0.926)
-  shadow(g, [3.46, -0.294, -1.11], 3.98, 4, 0.89)
-  direct(m, [0, [1.214, 5.475, 13.487]], [0.662], [1, [5.496, 6.453, 12.92]])
+  m.angle = 28.1
+  sweep(g, [0, -0.319, 0], 8.731, 0.52)
+  shadow(g, [-2.641, -0.209, 0.423], 7.058, 4.061, 0.969)
+  shadow(g, [3.835, -0.21, 0.817], 3.818, 4.23, 0.912)
+  direct(
+    m,
+    [0, [1.781, 6.44, 14.787], [-0.419, 1.358, 0]],
+    [0.44],
+    [1, [6.72, 4.17, 13.611], [0.297, 1.222, 0]]
+  )
   const input = tests[option],
     { weighted, multiplier, score } = pdms(input)
   const parts = [
@@ -231,56 +236,109 @@ function composite(option) {
     ['TTC', 5, input.ttc ?? 1, C.amber],
     ['舒适', 2, 1, C.purple]
   ]
+  const unit = 0.54,
+    depth = 0.943
+  bed(g, [-2.624, -0.006, 0.437], 4.071, 1.363, 0.177)
+  const trackX = (x) => [x, 1.311, -0.597 + 0.413 * x]
+  const gather = trackX(-1.238)
   for (const [i, [name, w, val, c]] of parts.entries()) {
-    const x = -3.01 + i * 1.73,
-      z = 1.34
-    const h = w * val * 0.55
-    frame(g, [x, w * 0.275, z], [1.1, w * 0.55, 1.1], c, 0.66)
-    const block = samples(g, [[[0, 0, 0], [1.039, 1, 1.039], c]])
-    block.position.set(x, 0, z)
-    typeOnPlane(g, f(val, 1), [x, 0.032, z + 0.991], 1.261, c)
-    m.animate((p) => {
-      const y = Math.max(0.009, h * ease((p - i * 0.06) * 3.3))
-      block.scale.y = y
-      block.position.y = y / 2
-    })
-    m.label([x, w * 0.55 + 0.1, z], name + ' × ' + w, c, [-25, -5])
-    const line = [
-      [x, 0, 0.68],
-      [x, 0.045, -1.23],
-      [-0.28, 0.085, -1.23]
-    ]
-    stroke(g, line, c, 0.78)
-    animatePath(m, line, c, 0.063, 3)
+    const x = -3.994 + i * 1.37,
+      z = 0.437
+    const h = val * w * unit
+    for (let j = 0; j < w; j++) {
+      const base = j * unit
+      if (base < h) {
+        const dh = Math.min(unit, h - base)
+        crystal(g, [x, base + dh * 0.5, z], [1.03, dh - 0.013, depth], c, 0.749, 0, 0.3)
+      } else frame(g, [x, base + 0.5 * unit, z], [1.03, unit - 0.004, depth], c, 0.473)
+    }
+    const y = (h || w * unit) - unit * 0.5
+    typeOnPlane(
+      g,
+      f(w * val, 0),
+      [x, y, z + 0.5 * depth + 0.009],
+      1.251,
+      h ? 0x141512 : c,
+      0.982
+    ).rotation.x = 0
+    if (multiplier === 1) m.label([x, unit * w + 0.16, z], name + ' × ' + w, c, [-28, -9])
+    if (h > 0) {
+      const path =
+        i === 2
+          ? [[x, h, z], [x - 0.016, h + 0.125, z - 0.276], [x - 0.085, 1.296, -0.253], gather]
+          : [
+              [x, h, z],
+              [x, h + 0.128, z - 0.569],
+              [x, h - 0.028, -1.037],
+              [x * 0.724 - 0.139, 1.526, -1.653],
+              gather
+            ]
+      fibre(m, path, c, 0.006 + w * val * 0.0025, 0.22 * i)
+    }
   }
-  const c = score === 0 ? C.hot : C.mint
-  const path = [
-    [-0.22, 0.25, -1.27],
-    [1.4, 0.3, -1.27],
-    [2.14, 0.31, -1.06],
-    [3.57, 0.33, -1.06]
+  const nc = input.nc ?? 1,
+    dac = input.dac ?? 1
+  const stops = [
+    [0.05, 'NC', nc],
+    [1.862, 'DAC', dac]
   ]
-  for (const x of [1.29, 2.11]) {
-    const ringMesh = ring(g, [x, 0.397, -1.17], 0.6, 0.084, multiplier === 1 ? C.mint : C.hot)
-    ringMesh.rotation.set(0, Math.PI / 2, 0)
+  for (const [x, name, v] of stops) {
+    const p = trackX(x)
+    aperture(g, p, Math.atan2(1, 0.413), v)
+    if (multiplier === 1 || v !== 1)
+      m.label([x, 2.219, p[2]], name + ' × ' + v, v === 1 ? C.mint : C.hot, [-34, -2])
   }
-  m.label([1.22, 1.31, -1.22], '惩罚 × ' + multiplier, multiplier === 1 ? C.mint : C.hot, [-29, 0])
-  animatePath(m, path, C.white, 0.13, 3)
-  frame(g, [3.49, 1.92, -1.11], [1.41, 3.84, 1.41], C.gray)
-  const result = samples(g, [[[0, 0, 0], [1.35, 1, 1.35], c]])
-  result.position.set(3.49, 0, -1.11)
-  m.animate((p) => {
-    const y = 0.02 + 3.8 * score * ease((p - 0.42) * 3.5)
-    result.position.y = y / 2
-    result.scale.y = y
-  })
-  m.label([3.49, 4, -1.11], 'PDMS ' + f(score, 3), c, [-44, -9])
+  marker(g, gather, 0.089, C.white)
+  const x = 3.795,
+    z = trackX(x)[2]
+  const h = score * 3.269
+  const c = score > 0 ? C.mint : C.hot
+  const target = [x, h, z]
+  // Each stage transmits the amount left after the previous stop.
+  for (const [a, b, factor] of [
+    [-1.238, 0.05, 1],
+    [0.05, 1.862, nc],
+    [1.862, 3.795, multiplier]
+  ]) {
+    if (factor === 0) continue
+    const path =
+      b === x
+        ? [
+            trackX(a),
+            trackX(a + 0.332),
+            [x - 0.973, Math.max(1.311, h) + 0.171, z - 0.359],
+            [x - 0.237, h + 0.307, z],
+            target
+          ]
+        : [trackX(a), trackX(b)]
+    fibre(m, path, factor < 1 ? C.amber : C.mint, 0.019 * Math.sqrt(weighted * factor))
+  }
+  bed(g, [x, -0.003, z], 1.594, 1.565, 0.16)
+  if (h > 0) {
+    crystal(g, [x, h / 2, z], [1.229, h, 1.229], 0x80d9bf, 0.751, 0.3269)
+    typeOnPlane(g, f(score, 3), [x + 0.067, h - 0.315, z + 0.62], 1.084, 0xf4f2eb, 0.989).rotation.x = 0
+  }
+  stroke(
+    g,
+    [
+      [x - 0.639, 3.269, z + 0.616],
+      [x + 0.634, 3.269, z + 0.616]
+    ],
+    c,
+    0.72,
+    0.057
+  )
+  if (!h) {
+    frame(g, [x, 1.6345, z], [1.229, 3.269, 1.229], c, 0.716, 0.089)
+    typeOnPlane(g, '0.000', [x, 0.031, z], 1.113, c, 0.994)
+  }
+  m.label([x, 3.35, z], score === 0 ? 'PDMS · 0' : '满分 · 1', c, [-27, -1])
   m.trace = {
     title: '各项怎样进入 PDMS',
     head: ['项', '原始分', '系数', '加权结果'],
     rows: parts.map(([name, w, v]) => [name, f(v), w, f(v * w)]),
     note:
-      '上表合计 ' +
+      '左侧每块玻璃表示 1 分，光圈分别表示 NC 和 DAC，开口面积按各自的乘数缩放。上表合计 ' +
       f(weighted * 12) +
       '，除以总权重 12 得 ' +
       f(weighted, 4) +

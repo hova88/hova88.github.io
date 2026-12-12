@@ -1,5 +1,7 @@
 import {
   box,
+  shadow,
+  lines,
   frame,
   group,
   ink,
@@ -14,9 +16,10 @@ import {
   pipe,
   clamp
 } from '../engine/geometry.js'
-import { animatePath, report, f, tint, reflectedFrame, locator } from '../engine/illustrate.js'
+import { report, f, tint, reflectedFrame, locator } from '../engine/illustrate.js'
 import { direct, exhibit } from '../engine/stage.js'
-import { sweep as shade, plate, typeOnPlane } from '../engine/diagram.js'
+import { crystal, bed, fibre } from '../engine/crystal.js'
+import { sweep as shade, typeOnPlane } from '../engine/diagram.js'
 import { descend, echo } from '../engine/echo.js'
 import { vehicle, sensorRack } from '../engine/vehicle.js'
 import {
@@ -231,60 +234,92 @@ function pillarView(packet, width) {
 function encoding(packet, width, channel) {
   const { chosen } = bucket(packet, width)
   const { scores, value, winningID, rows } = poolPFN(packet.points, chosen, channel)
-  const m = exhibit([3.67, 3.1, 7.83], [0, 1.95, 0]),
+  const m = exhibit([1.786, 4.408, 8.992], [0.101, 2.01, 0.033]),
     g = m.root
   const [x, y] = chosen.center
+  const columnX = -2.219 - width * 0.286
   const points = chosen.ids.map((i) => {
     const [a, b, c] = lidarWorld(packet.points[i])
-    return [a - x - 2.24, b, c + y]
+    return [a - x + columnX, b, c + y]
   })
-  direct(m, [0, [1.527, 3.9, 7.59]], [0.518], [1, [2.59, 3.21, 8.14]])
   const winner = chosen.ids.indexOf(winningID)
-  grid(g, [0, 0, 0], 28, 0.45, 0x4c6584, 0.29)
-  frame(g, [-2.24, 2, 0], [width, 4, width], C.ice)
-  cloud(g, points, C.ice, 0.068)
-  marker(g, points[winner], 0.103, C.amber)
-  const bars = group(g, [0, 0.35, 0])
-  const stride = 3.85 / scores.length
-  const specs = scores.map((score, i) => {
-    const h = 0.044 + (score / Math.max(1e-5, value)) * 2.46
-    return [
-      [-0.85 + (i + 0.5) * stride, h / 2, 0],
-      [stride * 0.69, h, 0.24],
-      i === winner ? C.amber : tint(0x344442, 0xaecbce, h / 3)
-    ]
-  })
-  shade(g, [0, -0.055, 0], 6.6)
-  plate(g, [1.074, 0.34, 0], 4.07, 0.681, 0.154)
-  plate(g, [-2.24, 0.019, 0], width + 0.351, width + 0.351, 0.065)
-  samples(bars, specs, 1, { edge: 0.53 })
-  const dest = [specs[winner][0][0], 0.35 + specs[winner][1][1], 0]
-  stroke(
-    g,
-    [
-      [-0.85, 0.35, 0],
-      [3, 0.35, 0]
-    ],
-    C.gray
+  const source = points[winner]
+  const stride = 4.28 / scores.length
+  const start = -1.133,
+    end = start + stride * scores.length
+  const top = 2.674,
+    level = 0.118
+  const pos = (i) => start + (i + 0.5) * stride
+  const dest = [pos(winner), level + top, 0]
+  direct(
+    m,
+    [0, [1.741, 4.551, 9.12], [-0.117, 2.009, 0]],
+    [0.446],
+    [1, [-0.67, 3.617, 8.892], [0.22, 1.903, 0]]
   )
+  shade(g, [0, -0.191, 0], 6.932, 0.8)
+  shadow(g, [1, -0.084, 0], 7.63, 3, 0.921)
+  shadow(g, [columnX, -0.09, 0], 2.19 + width, 2.129 + width, 0.864)
+  bed(g, [columnX, 0.012, 0], width + 0.261, width + 0.261, 0.09)
+  bed(g, [(start + end) * 0.5, 0.091, 0], end - start + 0.213, 0.736, 0.161)
+  frame(g, [columnX, 2, 0], [width, 4, width], C.ice, 0.69)
+  const ticks = []
+  for (let j = 1; j <= 40; j++) {
+    const major = j % 10 === 0
+    const left = columnX - width * 0.5
+    ticks.push([
+      [left, j * 0.1, width * 0.5],
+      [left + (major ? 0.166 : 0.056), j * 0.1, width * 0.5]
+    ])
+  }
+  lines(g, ticks, C.ice, 0.736)
+  cloud(g, points, C.ice, 0.098)
+  marker(g, source, 0.062, 0xffd493)
+  const halo = marker(g, source, 0.127, C.amber)
+  halo.material.transparent = true
+  halo.material.depthWrite = false
+  halo.material.opacity = 0.389
+  const levelAt = source[1]
+  frame(g, [columnX, levelAt, 0], [width, 0.006, width], C.amber, 0.885)
+  box(g, [columnX, levelAt, 0], [width, 0.003, width], ink(C.amber, 0.185))
+  const bars = group(g, [0, level, 0])
+  for (const [i, score] of scores.entries()) {
+    const h = (score * top) / value
+    const tint = i === winner ? 0xff841b : 0x5f98ad
+    if (h > 0)
+      crystal(
+        bars,
+        [pos(i), h / 2, 0],
+        [stride * 0.824, h, 0.261],
+        tint,
+        i === winner ? 1.636 : 0.486,
+        0,
+        i === winner ? 0.98 : 0.677
+      )
+    else box(bars, [pos(i), -0.01, 0], [stride * 0.82, 0.018, 0.265], ink(0x334141))
+  }
   stroke(
     g,
     [
-      [-0.85, dest[1], 0],
-      [3, dest[1], 0]
+      [start, level + top, 0.133],
+      [end, level + top, 0.133]
     ],
     C.amber,
-    0.84,
-    0.065
+    0.748,
+    0.055
   )
-  const path = [points[winner], [-1.21, 3.6, 0.1], dest]
-  pipe(g, path, 0.012, ink(C.amber, 0.88))
-  animatePath(m, path, C.white, 0.052)
-  m.label([-2.28, 4.01, 0], chosen.ids.length + ' × 9', C.ice)
-  m.label(dest, 'MAX  ' + f(value, 3), C.amber, [8, -9])
-  m.animate((t) => {
-    bars.scale.y = 0.3 + 0.7 * ease(t * 2.1 + 0.26)
-  })
+  const arch = [
+    source,
+    [source[0] + 0.268, source[1] + 0.255, 0.02],
+    [(source[0] + dest[0]) / 2, Math.max(source[1], dest[1]) + 0.236, 0.075],
+    [dest[0] - 0.211, dest[1] + 0.25, 0.048],
+    dest
+  ]
+  fibre(m, arch, C.amber, 0.0112)
+  ring(g, dest, 0.077, 0.017, C.amber)
+  marker(g, dest, 0.044, C.white)
+  m.label([source[0] - width * 0.45, levelAt, source[2]], '#' + winningID, C.amber, [-67, 9])
+  m.label(dest, 'MAX   ' + f(value, 4), C.amber, [10, -15])
   const names = ['x', 'y', 'z', 'r', 'x − x̄', 'y − ȳ', 'z − z̄', 'x − xₚ', 'y − yₚ']
   m.trace = {
     title: '第 ' + winningID + ' 号点的九维特征',
@@ -298,7 +333,7 @@ function encoding(packet, width, channel) {
       points.length +
       ' 个点中取最大值 ' +
       f(value, 4) +
-      '。这里用手写权重演示一个通道。'
+      '。这里用手写权重演示一个通道。柱状图按本通道最大值归一化显示，跨通道请比较数值。'
   }
   return report(
     m,

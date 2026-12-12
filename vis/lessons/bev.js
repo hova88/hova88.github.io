@@ -3,6 +3,7 @@ import {
   C,
   group,
   ink,
+  box,
   marker,
   pipe,
   stroke,
@@ -13,13 +14,14 @@ import {
   paint,
   ring,
   cyl,
-  surface,
   grid,
   arrow
 } from '../engine/geometry.js'
-import { f, report, tint, animatePath, locator, heatmap, reflectedFrame } from '../engine/illustrate.js'
+import { f, report, tint, animatePath, locator, reflectedFrame } from '../engine/illustrate.js'
 import { direct, exhibit } from '../engine/stage.js'
-import { sweep, plate, typeOnPlane } from '../engine/diagram.js'
+import { patch } from '../engine/interpolation.js'
+import { crystal, bed, fibre } from '../engine/crystal.js'
+import { sweep, typeOnPlane } from '../engine/diagram.js'
 import { vehicle, sensorRack, radiograph } from '../engine/vehicle.js'
 import { lorry } from '../engine/street.js'
 import { rawCloud, truck, annotation } from './lidar.js'
@@ -182,77 +184,159 @@ function alignment(packet, yaw) {
     ]
   )
 }
-function convolution(mode) {
-  const m = exhibit([5.1, 5.24, 11.84], [0, 1.325, 0]),
+const cells = ['左上角', '上邻', '右上角', '左邻', '中心', '右邻', '左下角', '下邻', '右下角']
+function explain(omit, { vision, depth, baseline, out }, mode) {
+  if (omit === -1)
+    return mode === 0
+      ? '蓝色是相机，橙色是雷达。相机的四个邻格会扣分，雷达的四格都会加分。点一格，移去两层的同一项。'
+      : mode === 1
+        ? '只留相机这一层。中心格加分，相邻的四格都扣分。点一格，观察去掉它的变化。'
+        : '只留雷达这一层。中心格和四个邻格都加分。如果移去中心格，还剩多少？'
+  const signed = (x) => (x === 0 ? '0' : (x > 0 ? '+' : '−') + f(Math.abs(x), 4))
+  const name = cells[omit] + (omit % 2 || omit === 4 ? '格' : '')
+  const terms = [
+    mode === 2 ? '' : '相机 ' + signed(vision[omit]),
+    mode === 1 ? '' : '雷达 ' + signed(depth[omit])
+  ]
+    .filter(Boolean)
+    .join('，')
+  if (!vision[omit] && !depth[omit])
+    return name + '的权重为零。即使原来格子里有数值，移去它也不会改变结果，输出仍为 ' + f(out, 4) + '。'
+  const after =
+    out === 0
+      ? '归一化后得到负数，ReLU 将它截为 0。'
+      : '输出从 ' + f(baseline, 4) + (out > baseline ? ' 升到 ' : ' 降到 ') + f(out, 4) + '。'
+  return name + '的贡献为' + terms + '。移去它，' + after + '再点复原。'
+}
+function convolution(mode, omit = -1) {
+  const m = exhibit([3.852, 6.251, 11.892], [-0.28, 1.61, 0]),
     g = m.root
-  const { visual, lidar, wc, wl, a, b, out } = fusion(mode !== 2, mode !== 1)
-  direct(m, [0, [2.412, 5.224, 13.71]], [1, [5.281, 4.631, 11.519]])
-  sweep(g, [0, -0.261, 0], 7.8, 0.56)
-  shadow(g, [-1.65, -0.132, 0], 7.6, 7.6, 0.79)
-  shadow(g, [3.29, -0.132, 0], 3.8, 3.1, 0.94)
-  const target = [3.29, out * 2.43, 0]
-  const top = heatmap(
-    g,
-    [-1.65, 2.13, 0],
-    3.54,
-    mode === 2 ? visual.map(() => 0) : visual,
-    3,
-    C.ice,
-    -1,
-    0.91
+  const result = fusion(mode !== 2, mode !== 1, omit)
+  const { visual, lidar, wc, wl, a, b, out } = result
+  const hits = new Map()
+  m.ablation = { hits, cells, mode, description: explain(omit, result, mode) }
+  direct(
+    m,
+    [0, [2.216, 7.418, 11.841], [-0.732, 2.061, -0.195]],
+    [0.413, [2.78, 6.2, 12.725], [-0.293, 1.74, 0]],
+    [0.66, [4.117, 6.96, 11.823], [-0.48, 1.271, 0]],
+    [1, [5.89, 5.58, 11.9], [0.07, 1.47, 0]]
   )
-  const bottom = heatmap(
-    g,
-    [-1.65, 0, 0],
-    3.54,
-    mode === 1 ? lidar.map(() => 0) : lidar,
-    3,
-    C.amber,
-    -1,
-    0.91
-  )
-  for (const [pos, field, weights, c, enabled] of [
-    [top.position, visual, wc, C.ice, mode !== 2],
-    [bottom.position, lidar, wl, C.amber, mode !== 1]
+  sweep(g, [0, -0.681, 0], 7.68, 0.7)
+  shadow(g, [-1.47, -0.524, 0.472], 7.2, 7.3, 0.89)
+  shadow(g, [2.69, -0.544, 0], 4.36, 3.927, 0.832)
+  const height = out * 2.371
+  const target = [2.77, height - 0.19, 0]
+  const half = 1.643
+  bed(g, [2.77, -0.19, 0], half + 0.314, half + 0.314, 0.221)
+  if (height > 0) crystal(g, [2.77, height / 2 - 0.19, 0], [half, height, half], 0x8edac3, 0.76, 0.2371)
+  if (height > 0.517)
+    typeOnPlane(g, f(out, 4), [2.824, height - 0.621, half / 2 + 0.006], 1.194, 0xe8efe9, 0.98).rotation.x = 0
+  else m.label([2.77, 0.136, 0], 'ReLU · ' + f(out, 4), C.mint, [0, -5])
+  for (const [pos, field, weights, c, enabled, sum, title] of [
+    [[-1.57, 2.544, -0.58], visual, wc, C.ice, mode !== 2, a, '相机'],
+    [[-1.57, 0.123, 0.58], lidar, wl, C.amber, mode !== 1, b, '雷达']
   ]) {
-    if (!enabled) continue
-    for (let j = 0; j < 9; j++) {
-      if (!weights[j]) continue
-      const start = [
-        pos.x + 1.18 * ((j % 3) - 1),
-        pos.y + field[j] * 0.91 + 0.05,
-        1.18 * (Math.floor(j / 3) - 1)
-      ]
-      const path = [
-        start,
-        [start[0] + 0.17, start[1] + 0.26, start[2] * 0.82],
-        [0.71, pos.y + 1.21, start[2] * 0.22],
-        [2.46, target[1] + (pos.y > 0 ? 0.41 : 0.108), start[2] * 0.09],
-        target
-      ]
-      pipe(g, path, 0.005 + Math.abs(weights[j]) * 0.011, ink(c, 0.71), 32)
-      animatePath(m, path, c, Math.abs(weights[j]) * 0.085 + 0.019, 2, j * 0.14)
+    const layer = bed(g, pos, 3.692, 3.692, 0.14)
+    layer.rotation.x = 0.412
+    layer.updateMatrixWorld()
+    const toWorld = (p) => V(p).applyMatrix4(layer.matrixWorld).toArray()
+    const tint = c === C.ice ? 0x97c8df : 0xffb872
+    const pad = 0.069
+    const rawHeight = (i) => pad + (enabled ? field[i] * 0.735 : 0)
+    const h = (i) => (i === omit ? 0.016 : rawHeight(i))
+    const hub = [0, Math.max(h(4) + 0.18, ...field.map((_, i) => h(i) + 0.16)), 0]
+    for (let i = 0; i < 9; i++) {
+      const x = ((i % 3) - 1) * 1.164,
+        z = (Math.floor(i / 3) - 1) * 1.164
+      const hot = i === 4
+      const factor = weights[i]
+      const gain = enabled ? (hot ? 1.051 : factor ? 0.331 : 0.113) : 0.019
+      const tile = crystal(
+        layer,
+        [x, h(i) / 2, z],
+        [1.109, h(i), 1.109],
+        enabled ? tint : C.gray,
+        i === omit ? 0 : gain
+      )
+      hits.set(tile, i)
+      if (i === omit) {
+        // Keep the previous hit volume for undo. This is especially
+        // useful after a tall tile sinks under a stationary fingertip.
+        const high = rawHeight(i)
+        const undo = box(layer, [x, high / 2, z], [1.109, high, 1.109], ink(0x000000, 0))
+        undo.visible = false
+        hits.set(undo, i)
+        stroke(
+          layer,
+          [
+            [-1, -1],
+            [1, -1],
+            [1, 1],
+            [-1, 1],
+            [-1, -1]
+          ].map(([u, v]) => [x + 0.537 * u, 0.022, z + 0.537 * v]),
+          enabled ? c : C.gray,
+          0.93,
+          0.083
+        )
+        continue
+      }
+      if (!enabled || !factor) continue
+      const caption = hot ? '+' + f(factor) : factor < 0 ? '−' : '+'
+      const mark = typeOnPlane(
+        layer,
+        caption,
+        [x, h(i) + 0.014, z],
+        hot ? 0.991 : 1.791,
+        hot ? 0x0b1113 : 0xf9f8ed,
+        0.989
+      )
+      hits.set(mark, i)
+      if (!hot) {
+        fibre(
+          m,
+          [
+            [x, h(i) + 0.043, z],
+            [0.81 * x, h(i) + 0.195, 0.81 * z],
+            [0.25 * x, hub[1] * 0.99, 0.25 * z],
+            hub
+          ],
+          c,
+          0.0063,
+          i * 0.1,
+          layer
+        )
+      }
     }
+    if (!enabled) continue
+    const here = toWorld(hub)
+    const offset = pos[1] > 1 ? 0.44 : -0.39
+    const path = [
+      here,
+      [-0.782, here[1] + 0.266, here[2]],
+      [0.391, here[1] + 0.14, here[2] * 0.486],
+      [1.571, target[1] + 0.67 + offset * 0.5, offset * 0.25],
+      target
+    ]
+    fibre(m, path, c, 0.018 * Math.abs(sum) + 0.0059)
+    marker(g, here, 0.066, c)
+    m.label([0.221, here[1] + 0.324, here[2] * 0.517], title + ' · ' + f(sum, 4), c, [-12, -5])
   }
-  plate(g, [3.29, -0.014, 0], 1.36, 1.36)
-  samples(g, [[[3.29, target[1] / 2, 0], [1.16, target[1], 1.16], C.mint]])
-  typeOnPlane(g, f(out, 3), [3.29, target[1] + 0.016, 0], 0.936, 0x111512, 0.86)
-  m.label([-3.31, 3.44, 0], '相机 · 3 × 3', C.ice)
-  m.label([-3.23, 0.74, 1.25], '雷达 · 3 × 3', C.amber)
-  m.label(target, 'ReLU · ' + f(out, 3), C.mint, [2, -27])
   m.trace = {
     title: '核位置与点积',
     head: ['行,列', '相机 × 权重', '雷达 × 权重'],
     rows: visual
       .map((v, i) => [
         Math.floor(i / 3) + ',' + (i % 3),
-        f(mode === 2 ? 0 : v) + ' × ' + f(wc[i]),
-        f(mode === 1 ? 0 : lidar[i]) + ' × ' + f(wl[i])
+        f(mode === 2 || i === omit ? 0 : v) + ' × ' + f(wc[i]),
+        f(mode === 1 || i === omit ? 0 : lidar[i]) + ' × ' + f(wl[i])
       ])
       .concat([['求和', f(a, 4), f(b, 4)]]),
-    selected: 4,
+    selected: omit < 0 ? 4 : omit,
     note:
-      '表中标出中心格。关闭的输入用 0 代替，九项乘积逐列求和。将两路相加、缩放、平移后截去负值，输出 ' +
+      (omit < 0 ? '表中标出中心格。' : '标记行是已移去的那一格。') +
+      '关闭的输入用 0 代替，九项乘积逐列求和。将两路相加、缩放、平移后截去负值，输出 ' +
       f(out, 4) +
       '。'
   }
@@ -329,11 +413,11 @@ function decoding(offset) {
     ]
   )
 }
-export function bevfusion(step, v, p) {
+export function bevfusion(step, v, p, { omit } = {}) {
   return [
     () => registration(p, v[0]),
     () => alignment(p, v[1]),
-    () => convolution(v[2]),
+    () => convolution(v[2], omit),
     () => decoding(v[3])
   ][step]()
 }
@@ -489,88 +573,46 @@ function temporal(v) {
     ]
   )
 }
-function spatial(u) {
-  const m = exhibit([5.31, 10.1, 7.99], [0, 1.27, 0]),
-    g = m.root
-  direct(m, [0, [1.792, 10.482, 9.711]], [1, [5.31, 10.1, 7.99]])
-  m.angle = 31
-  const values = [0.15, 0.85, 0.55, 0.95],
-    v = 0.35,
-    { weights, value } = bilinear(values, u, v)
-  const points = [
-    [-2, 0, -2],
-    [2, 0, -2],
-    [-2, 0, 2],
-    [2, 0, 2]
-  ]
-  const target = [u * 4 - 2, value * 3.16, v * 4 - 2]
-  sweep(g, [0, -0.19, 0], 6.35, 0.37)
-  plate(g, [0, -0.065, 0], 4.47, 4.47)
-  grid(g, [0, 0.001, 0], 16, 0.5, C.ice, 0.354)
-  const sample = (x, y, dy = 0) => [4 * x - 2, bilinear(values, x, y).value * 3.16 + dy, 4 * y - 2]
-  const skin = paint(0x8caeaa, 0.61, 0.28, { transparent: true, depthWrite: false, opacity: 0.556, side: 2 })
-  surface(g, 36, 36, sample, skin, true)
-  const corners = points.map(([x, , z], i) => {
-    const y = values[i] * 3.16,
-      top = [x, y, z]
-    cyl(g, [x, y / 2, z], 0.048, y, paint(0xb9bab5, 0.91, 0.243))
-    cyl(g, [x, 0.007, z], 0.14, 0.101, paint(0x4b5456, 0.78, 0.26))
-    marker(g, top, 0.093, C.ice)
-    m.label([x, y + 0.244, z], f(values[i]), C.ice)
-    return top
-  })
-  stroke(g, [corners[0], corners[1], corners[3], corners[2], corners[0]], C.ice, 0.97)
-  for (let i = 1; i < 16; i++) {
-    const p = i / 16
-    stroke(g, [sample(0, p), sample(1, p)], C.white, 0.21)
-    stroke(g, [sample(p, 0), sample(p, 1)], C.white, 0.21)
-  }
-  // First interpolate each row, then interpolate the two row results.
-  for (const row of [0, 1]) {
-    const cross = sample(u, row, 0.018)
-    marker(g, cross, 0.064, C.amber)
-    pipe(g, [sample(0, row, 0.018), sample(1, row, 0.018)], 0.012, ink(C.amber))
-    for (const col of [0, 1]) {
-      const w = weights[2 * row + col]
-      if (w > 0) animatePath(m, [sample(col, row, 0.018), cross], C.amber, 0.033 + w * 0.079, 2)
+function spatial(horizontal, vertical = 0.35) {
+  const m = exhibit([4.117, 12.23, 8.94], [0.047, 0.896, 0.041])
+  direct(m, [0, [1.741, 14.732, 8.531]], [0.525], [1, [5.37, 11.801, 10.96]])
+  m.angle = 34
+  const values = [0.15, 0.85, 0.55, 0.95]
+  const update = patch(m, values)
+  m.adjust = (u, v = 0.35) => {
+    const { weights, value } = bilinear(values, u, v)
+    update(u, v, weights, value)
+    m.trace = {
+      title: '采样点 (' + f(u) + ', ' + f(v) + ') 的四个邻点',
+      head: ['位置', '特征值', '插值权重', '贡献'],
+      rows: weights.map((w, i) => [
+        ['左上', '右上', '左下', '右下'][i],
+        f(values[i]),
+        f(w, 4),
+        f(w * values[i], 5)
+      ]),
+      selected: weights.indexOf(Math.max(...weights)),
+      note:
+        '水平权重为 (1 − u, u)，垂直权重为 (1 − v, v)。两者相乘得到四个权重，总和为 1。将贡献相加得到 ' +
+        f(value, 5) +
+        '。'
     }
-    animatePath(m, [cross, target], C.amber, 0.067, 2, 0.22)
+    return report(
+      m,
+      [
+        ['左侧权重', f(1 - u)],
+        ['右侧权重', f(u)],
+        ['插值结果', f(value, 4)]
+      ],
+      'Σ wᵢ fᵢ = ' + f(value, 4),
+      [
+        ['特征值', C.ice],
+        ['权重面积', C.amber],
+        ['样点', C.mint]
+      ]
+    )
   }
-  pipe(g, [sample(u, 0, 0.018), sample(u, 1, 0.018)], 0.015, ink(C.amber))
-  stroke(g, [sample(0, v, 0.023), sample(1, v, 0.023)], C.mint, 0.98)
-  typeOnPlane(g, 'u', [0, -0.022, 2.84], 1.3, C.ice)
-  typeOnPlane(g, 'v', [-2.671, -0.022, 0], 1.3, C.ice)
-  locator(m, target, C.mint, 0.143)
-  m.label(target, '采样 ' + f(value, 3), C.mint, [8, -13])
-  m.trace = {
-    title: '采样点 (' + f(u) + ', ' + f(v) + ') 的四个邻点',
-    head: ['位置', '特征值', '插值权重', '贡献'],
-    rows: weights.map((w, i) => [
-      ['左上', '右上', '左下', '右下'][i],
-      f(values[i]),
-      f(w, 4),
-      f(w * values[i], 5)
-    ]),
-    selected: weights.indexOf(Math.max(...weights)),
-    note:
-      '水平权重为 (1 − u, u)，垂直权重为 (1 − v, v)。两者相乘得到四个权重，总和为 1。将贡献相加得到 ' +
-      f(value, 5) +
-      '。'
-  }
-  return report(
-    m,
-    [
-      ['左侧权重', f(1 - u)],
-      ['右侧权重', f(u)],
-      ['插值结果', f(value, 4)]
-    ],
-    'Σ wᵢ fᵢ = ' + f(value, 4),
-    [
-      ['特征值', C.ice],
-      ['插值贡献', C.amber],
-      ['样点', C.mint]
-    ]
-  )
+  return m.adjust(horizontal, vertical)
 }
 function decodingBEV(packet, col, option) {
   const count = (option + 1) * 4,
@@ -612,8 +654,11 @@ function decodingBEV(packet, col, option) {
     ]
   )
 }
-export function bevformer(step, v, p) {
-  return [() => query(p, v[0]), () => temporal(v[1]), () => spatial(v[2]), () => decodingBEV(p, v[0], v[3])][
-    step
-  ]()
+export function bevformer(step, v, p, { vertical } = {}) {
+  return [
+    () => query(p, v[0]),
+    () => temporal(v[1]),
+    () => spatial(v[2], vertical),
+    () => decodingBEV(p, v[0], v[3])
+  ][step]()
 }

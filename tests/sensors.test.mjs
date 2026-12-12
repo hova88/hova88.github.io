@@ -13,6 +13,8 @@ import {
   project,
   liftLidar,
   lssPacket,
+  liftAnchor,
+  transform,
   beamSample,
   splat,
   decode,
@@ -128,6 +130,30 @@ test('LSS inverts the network crop and all 18 calibration anchors, then selects 
   near(context, -4.73046875)
   near(peak.feature, -1.103506565)
   assert.deepEqual(peak.cell, [127, 108])
+})
+
+test('The eight rays in the LSS shot reach one 50 cm cell at different heights, even after changing channel', () => {
+  const camera = rig.cameras[1]
+  const origin = transform(camera.cam2ego, [0, 0, 0])
+  const first = splat(packet, 0, [127, 108]).get('127,108')
+  const second = splat(packet, 3, [127, 108]).get('127,108')
+  near(first.sum, -3.308852)
+  near(second.sum, 0.502291097)
+  assert.equal(second.items.length, 8)
+  near(second.items[0].ego[2], 4.029798)
+  near(second.items.at(-1).ego[2], -1.44009)
+  const scale = 0.521
+  for (const [row, q] of second.items.entries()) {
+    assert.deepEqual([q.k, q.col, q.d, q.row], [1, 5, 12, row])
+    assert.deepEqual(q.ego, first.items[row].ego)
+    const onPrint = liftAnchor(camera, packet.lss.anchors, q.col, row, q.d * scale)
+    for (const axis of [0, 1, 2])
+      near(onPrint.ego[axis] - origin[axis], scale * (q.ego[axis] - origin[axis]), 1e-9)
+    assert.deepEqual(
+      q.ego.slice(0, 2).map((x) => Math.floor(2 * (x + 50))),
+      [127, 108]
+    )
+  }
 })
 
 test('Strict geometric mask matches every exported contributor bin. PyTorch long() adds 330 boundary points', () => {

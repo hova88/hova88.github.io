@@ -1,6 +1,9 @@
 import * as T from '../../assets/vendor/three.js'
 import {
   V,
+  clamp,
+  sphere,
+  paint,
   beam,
   surface,
   stroke,
@@ -20,9 +23,12 @@ import { f, report, tint, animatePath, pulse, track, pct } from '../engine/illus
 import { direct, exhibit } from '../engine/stage.js'
 import { vehicle } from '../engine/vehicle.js'
 import { sweep, typeOnPlane } from '../engine/diagram.js'
+import { tracks } from '../audio/timing.js'
+import { crystal } from '../engine/crystal.js'
 import { rawCloud } from './lidar.js'
 import {
   beamSample,
+  liftAnchor,
   liftLidar,
   egoWorld,
   lidarWorld,
@@ -123,26 +129,27 @@ function lifting(packet, col, depth) {
     peak = sample.peak
   const o = egoWorld(transform(sample.camera.cam2ego, [0, 0, 0]))
   const end = egoWorld(sample.depths.at(-1).ego)
-  const focus = V(o).lerp(V(end), 0.391)
-  focus.y = 1.755
   const dir = V(end).sub(V(o))
   const length = dir.length()
   dir.y = 0
   dir.normalize()
   const normal = new T.Vector3(-dir.z, 0, dir.x)
-  const eye = focus
-    .clone()
-    .addScaledVector(normal, length * 1.08)
-    .addScaledVector(dir, -0.54 * length)
-  eye.y = length * 0.523
+  const point = (d, side, height) =>
+    V(o)
+      .addScaledVector(dir, length * d)
+      .addScaledVector(normal, side * length)
+      .setY(height * length)
+  const focus = point(0.313, 0, 0.068)
+  const eye = point(-0.428, 0.673, 0.369)
   const m = exhibit(eye.toArray(), focus.toArray()),
     g = m.root
-  const side = focus
-    .clone()
-    .addScaledVector(normal, length * 0.82)
-    .addScaledVector(dir, -0.31 * length)
-  side.y = length * 0.389
-  direct(m, [0, side], [0.6], [1, eye.clone().addScaledVector(dir, 0.124 * length)])
+  direct(
+    m,
+    [0, point(-0.245, 0.236, 0.156), point(0.146, 0, 0.056)],
+    [0.278, point(-0.344, 0.513, 0.287), point(0.284, 0, 0.071)],
+    [0.573],
+    [1, point(0.063, 1.004, 0.273), point(0.443, 0, 0.06)]
+  )
   sweep(g, [focus.x, -1.15, focus.z], 34)
   grid(g, [focus.x, -0.99, focus.z], 44, 2, 0x588989, 0.36)
   vehicle(g, [0, 0, -1.35])
@@ -155,29 +162,37 @@ function lifting(packet, col, depth) {
   })
   cameraInset(m, sample.camera, [q])
   stroke(g, [o, end], C.white, 0.69)
-  const bars = group(g)
-  const probs = sample.depths.map((p) => {
-    const [x, y, z] = egoWorld(p.ego)
-    const h = 0.08 + (6.3 * p.p) / peak.p
-    return [
-      [x, y + h / 2, z],
-      [0.54, h, 0.61],
-      p === q ? C.amber : tint(0x425052, C.mint, Math.sqrt(p.p / peak.p))
-    ]
+  const maxHeight = 6.114
+  const axisAngle = Math.atan2(-dir.x, -dir.z)
+  const sticks = []
+  sample.depths.forEach((pt, i) => {
+    const base = egoWorld(pt.ego)
+    const grip = group(g, base)
+    grip.rotation.y = axisAngle
+    const h = (pt.p / peak.p) * maxHeight
+    const tint = pt === q ? 0xff9c3a : 0x6ccebe
+    box(grip, [0, -0.023, 0], [0.825, 0.046, 0.803], ink(pt === q ? C.amber : 0x53655e))
+    if (h > 0.003) {
+      crystal(grip, [0, h * 0.5, 0], [0.586, h, 0.723], tint, 1.05, 0, 0.849)
+      sticks.push([grip, i])
+    }
   })
-  const sticks = samples(bars, probs, 0.98, { edge: 0.54 })
   for (const pt of sample.depths) {
     if (pt.d % 10) continue
     const foot = V(egoWorld(pt.ego)).addScaledVector(normal, 1.74)
     typeOnPlane(g, pt.d + ' m', foot, 3.19, C.white, 0.78, Math.atan2(normal.x, normal.z))
   }
   const [x, y, z] = egoWorld(q.ego)
-  frame(g, [x, y + 3.38, z], [0.83, 6.86, 0.83], C.amber, 0.91, 0.21)
+  const column = group(g, [x, y, z])
+  column.rotation.y = axisAngle
+  frame(column, [0, 3.27, 0], [0.786, 6.54, 0.85], C.amber, 0.887, 0.21)
+  const cursor = marker(column, [0, 0.104, 0], 0.117, C.amber)
   m.label([x, y + 7.1, z], depth + ' m', C.amber)
   animatePath(m, [o, end], C.white, 0.188, 2)
   m.animate((t) => {
-    const k = 0.8 + 0.2 * ease(t * 4)
-    sticks.scale.y = k
+    const rise = (i) => Math.max(0.001, ease((t - i * 0.0045) * 14))
+    for (const [grip, i] of sticks) grip.scale.y = rise(i)
+    cursor.position.y = 0.104 + (q.p / peak.p) * maxHeight * rise(q.d - 4)
   })
   const strongest = [...sample.depths].sort((a, b) => b.p - a.p).slice(0, 5)
   if (!strongest.includes(q)) strongest.push(q)
@@ -210,54 +225,147 @@ function lifting(packet, col, depth) {
   )
 }
 function pooling(packet, col, depth, channel) {
-  const q = beamSample(packet, col).depths[depth - 4]
+  const { camera, depths } = beamSample(packet, col)
+  const q = depths[depth - 4]
   const table = splat(packet, channel, q.cell)
   const target = table.get(q.cell.join(','))
   const [i, j] = q.cell,
     x = 50 - (j + 0.5) * 0.5,
     z = 50 - (i + 0.5) * 0.5
-  const h = target ? Math.max(2, ...target.items.map((p) => p.ego[2])) : 3
-  const m = exhibit([x + 6.8, h + 4.52, z + 7.9], [x, Math.min(4, h * 0.46), z]),
+  const members = target?.items ?? []
+  const unit = depth / 12
+  const h = Math.max(1.6, ...members.map((p) => p.ego[2]))
+  const low = Math.min(-0.52, ...members.map((p) => p.ego[2]))
+  const origin = V(egoWorld(transform(camera.cam2ego, [0, 0, 0])))
+  const endpoint = V(egoWorld(q.ego))
+  const direction = endpoint.clone().sub(origin)
+  direction.y = 0
+  const range = direction.length()
+  direction.normalize()
+  const axis = V(egoWorld(transform(camera.cam2ego, [0, 0, 1]))).sub(origin)
+  axis.y = 0
+  axis.normalize()
+  const normal = new T.Vector3(-axis.z, 0, axis.x)
+  const face = normal.dot(direction) < 0 ? -1 : 1
+  normal.multiplyScalar(face)
+  const midpoint = (frac) =>
+    origin
+      .clone()
+      .addScaledVector(direction, range * frac)
+      .setY((low + h) / 2)
+  const focus = midpoint(0.785)
+  const length = Math.max(depth * 1.25, depth * 0.914 + 2.078)
+  const cameraAt = (azimuth, elevation, scale = 1) => {
+    const eye = focus
+      .clone()
+      .addScaledVector(normal, length * Math.cos(azimuth) * scale)
+      .addScaledVector(axis, -length * Math.sin(azimuth) * scale)
+    eye.y += length * elevation
+    return eye
+  }
+  const m = exhibit(cameraAt(0.797, 0.318).toArray(), focus.toArray()),
     g = m.root
-  direct(m, [0, [x + 4.758, h + 7.18, z + 9.613]], [1, [x + 7.584, h + 3.322, z + 6.954]])
+  direct(
+    m,
+    [0, cameraAt(0.87, 0.216), midpoint(0.733)],
+    [0.363],
+    [0.662, cameraAt(0.687, 0.355, 1.057), midpoint(0.846)],
+    [1, cameraAt(0.843, 0.18, 1.019), midpoint(0.803)]
+  )
+
+  // Cut a calibrated section of the front photograph at a convenient
+  // display distance. The pixel sampling positions stay in native units.
+  const span = 1048,
+    left = clamp(q.u - (face < 0 ? 0.292 : 0.708) * span, 0, 1600 - span)
+  const panelDepth = depth * 0.521
+  const pos = (u, v) => egoWorld(transform(camera.cam2ego, ray(camera, u, v, panelDepth)))
+  const panel = surface(
+    g,
+    1,
+    1,
+    (u, v) => pos(left + span * u, 900 * (1 - v)),
+    ink(0xffffff, 0.96, { map: packet.images[1] })
+  )
+  panel.renderOrder = -1
+  const uv = panel.geometry.attributes.uv
+  for (let a = 0; a < uv.count; a++) uv.setX(a, (left + span * uv.getX(a)) / 1600)
+  const corners = [pos(left, 0), pos(left + span, 0), pos(left + span, 900), pos(left, 900)]
+  stroke(g, [...corners, corners[0]], C.white, 0.829)
+  const origins = new Map()
+  for (let row = 0; row < 8; row++) {
+    const sample = liftAnchor(camera, packet.lss.anchors, col, row, depth)
+    const start = V(pos(sample.u, sample.v)).lerp(origin, 0.003)
+    origins.set(row, start)
+    marker(g, start, (row === 4 ? 0.066 : 0.043) * unit, row === 4 ? C.amber : C.white)
+    const band = [0, 1].map((j) => V(pos(left + j * span, sample.v)).lerp(origin, 0.002))
+    stroke(g, band, row === 4 ? C.amber : C.white, row === 4 ? 0.923 : 0.31)
+  }
+  const column = [0, 900].map((v) => V(pos(q.u, v)).lerp(origin, 0.002))
+  stroke(g, column, C.amber, 0.86)
+  m.label(column[0], '前视 · 列 ' + col, C.amber, [-42, -3])
+
   const specs = []
   for (const {
     index: [a, b],
     sum
   } of table.values()) {
     if (a === i && b === j) continue
-    const lift = 0.03 + Math.min(1.33, Math.abs(sum) * 0.133)
+    const distance = Math.hypot(a - i, b - j) * 0.5
+    if (distance > 2.11 + unit * 2.76) continue
+    const lift = 0.024 + Math.min(1.1, Math.abs(sum) * 0.086)
     specs.push([
       [50 - (b + 0.5) * 0.5, -lift / 2, 50 - (a + 0.5) * 0.5],
-      [0.462, lift, 0.462],
-      tint(0x292a2b, sum >= 0 ? 0x79aa9a : 0xb0a2c6, Math.min(1, 0.074 + Math.abs(sum) * 0.104))
+      [0.463, lift, 0.463],
+      tint(0x252727, sum >= 0 ? 0x6c9782 : 0xa79db9, Math.min(1, 0.09 + Math.abs(sum) * 0.115))
     ])
   }
-  grid(g, [x + 0.25, 0.02, z + 0.25], 32, 0.5, 0x53677e, 0.46)
-  sweep(g, [x, -1.49, z], 11)
-  samples(g, specs, 0.885, { edge: 0.172 })
-  box(g, [x, 0.04, z], [0.49, 0.075, 0.49], ink(C.amber, 0.92))
-  frame(g, [x, (h - 1.7) / 2, z], [0.5, h + 2.05, 0.5], C.amber, 0.74, 0.127)
-  const members = target?.items || []
+  grid(g, [x + 0.25, 0.01, z + 0.25], 34, 0.5, 0x657483, 0.437)
+  sweep(g, [x, low - 0.717, z], 11.25 * unit + 0.251)
+  samples(g, specs, 0.641, { edge: 0.176 })
+  box(g, [x, 0.02, z], [0.494, 0.038, 0.494], ink(C.amber, 0.81))
+  frame(g, [x, (h + low) / 2, z], [0.5, h - low + 0.411 * unit, 0.5], C.amber, 0.64, 0.138 * unit)
+  const peak = Math.max(0.00001, ...members.map((p) => Math.abs(p.feature)))
+  const { start, stop, lines } = tracks.lss[2]
+  const cut = (lines.at(-1)[0] - start) / (stop - start)
+  const at = [x, 0.067, z]
   members.forEach((item, k) => {
-    const start = egoWorld(item.ego)
-    const to = [x, 0.16, z]
+    const end = V(egoWorld(item.ego))
+    const rayFrom = item.k === 1 && item.col === col && item.d === depth ? origins.get(item.row) : null
+    const chosen = !!rayFrom && item.row === 4
     const c = item.feature >= 0 ? C.mint : C.purple
-    const sign = item.ego[2] > 0.3 ? 1 : -1
-    const way = [
-      x + 1.22 * Math.cos(k * tauAngle(members)),
-      start[1] + sign * 0.2,
-      z + 1.22 * Math.sin(k * tauAngle(members))
-    ]
-    stroke(g, [start, to], c, 0.47)
-    marker(g, start, 0.044, c)
-    const ball = marker(g, start, 0.07 + Math.min(0.125, Math.abs(item.feature) * 0.05), c)
-    const curve = new T.CatmullRomCurve3([V(start), V(way), V(to)])
-    stroke(g, curve.getPoints(42), c, 0.35)
-    m.animate((t) => curve.getPoint(ease((t - 0.18) * (1.55 + k * 0.06)), ball.position))
+    const radius = (0.044 + 0.112 * Math.cbrt(Math.abs(item.feature) / peak)) * unit
+    if (rayFrom) {
+      stroke(g, [rayFrom, end], chosen ? C.amber : c, chosen ? 0.992 : 0.773)
+      if (chosen) pipe(g, [rayFrom, end], 0.012 * unit, ink(C.amber), 3)
+    }
+    marker(g, end, 0.049 * unit, c)
+    const to = V(at)
+    stroke(g, [end, to], c, 0.698)
+    const node = sphere(g, end, radius, paint(c, 0.436, 0.272, { emissive: c, emissiveIntensity: 0.365 }))
+    const hue = marker(g, end, radius * 1.6, c)
+    hue.material.transparent = true
+    hue.material.opacity = 0.157
+    hue.material.depthWrite = false
+    m.animate((t) => {
+      // Show a second collection when the narrator changes channels.
+      // Fade through zero at the cut to keep the spatial path continuous.
+      const phase = k / members.length
+      const first = t < cut
+      const lift = first ? ease((t - 0.011 - 0.059 * phase) / 0.219) : ease((t - cut - 0.019 * phase) / 0.071)
+      const drop = first
+        ? ease((t - 0.582 - 0.019 * phase) / 0.071)
+        : ease((t - 0.817 - 0.047 * phase) / 0.101)
+      node.position
+        .copy(rayFrom ?? end)
+        .lerp(end, lift)
+        .lerp(to, drop)
+      node.scale.setScalar((1 - 0.717 * drop) * ease(Math.abs(t - cut) / 0.023))
+      hue.position.copy(node.position)
+      hue.scale.copy(node.scale)
+    })
   })
-  pulse(m, [x, 0.124, z], C.amber, 1.27, 3)
-  m.label([x, h + 0.39, z], members.length + ' 项 → 1 格', C.amber)
+  pulse(m, at, C.amber, 0.691 * unit, 3)
+  m.label([x, h + 0.356 * unit, z], members.length + ' 项 → 1 格', C.amber, [-23, -1])
   if (members.length)
     m.trace = {
       title: '格子 (' + i + ', ' + j + ') · 通道 ' + channel,
@@ -291,7 +399,6 @@ function pooling(packet, col, depth, channel) {
     ]
   )
 }
-const tauAngle = (items) => (2 * Math.PI) / items.length
 function prediction(packet, option) {
   const variant = ['all-cameras', 'drop-cam-front', 'front-yaw-+3', 'front-yaw--3'][option]
   const stats = segmentation(packet.artifacts, variant)

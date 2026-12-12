@@ -1,21 +1,5 @@
 import * as T from '../../assets/vendor/three.js'
-import { plate } from './diagram.js'
-import {
-  V,
-  C,
-  clamp,
-  group,
-  ink,
-  marker,
-  ring,
-  stroke,
-  tau,
-  box,
-  frame,
-  ribbon,
-  beam,
-  samples
-} from './geometry.js'
+import { V, C, clamp, group, ink, marker, ring, stroke, tau, box, frame, ribbon, beam } from './geometry.js'
 
 export const f = (v, d = 2) => Number(v).toFixed(d)
 export const pct = (v) => f(100 * v, 1) + '%'
@@ -72,26 +56,6 @@ export function locator(m, at, color = C.amber, r = 0.11) {
   stroke(m.root, [at, p], color, 0.92, r * 0.56)
   ring(m.root, p, r * 2.4, r * 0.29, color)
   pulse(m, p, color, 6 * r)
-}
-
-export function heatmap(g, origin, size, values, n, col, hot = -1, amplitude = 0.45) {
-  const layer = group(g, origin)
-  const step = size / n
-  plate(layer, [0, -0.011, 0], size + 0.104, size + 0.104, 0.084, 0.019)
-  const samples3d = values.map((v, i) => {
-    const x = ((i % n) - (n - 1) / 2) * step,
-      z = (Math.floor(i / n) - (n - 1) / 2) * step
-    const h = amplitude * Math.abs(v) + 0.029
-    return [
-      [x, h / 2, z],
-      [step * 0.964, h, step * 0.964],
-      i === hot ? C.amber : tint(0x252526, col, Math.abs(v) ** 0.64)
-    ]
-  })
-  samples(layer, samples3d, 1, { edge: 0.33 })
-  const peak = samples3d[(samples3d.length - 1) / 2][1][1]
-  if (peak > 0.04) frame(layer, [0, peak + 0.007, 0], [step * 0.969, 0.004, step * 0.969], C.white, 0.85)
-  return layer
 }
 
 export function reflectedFrame(m, xyz, dim, c, angle = 0, opacity = 0.8, solid = 0.075) {
