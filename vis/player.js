@@ -1,0 +1,480 @@
+// All interaction is local. Seeking, scrubbing, changing chapters and linked
+// entries share one timeline, including on devices without WebGL 2.
+import { number, series, route, poster } from './series.js'
+import { icon } from './icons.js'
+import { tracks } from './audio/timing.js'
+import { progressBar, parameter, readings, calculation, showCamera, zoomCamera } from './instrument.js'
+import { address, clock, sceneAt, phase, href } from './timeline.js'
+
+const $ = (selector) => document.querySelector(selector)
+const ep = series.find((e) => e.id === document.body.dataset.lesson)
+const next = series[series.indexOf(ep) + 1]
+const defaults = ep.steps.map((s) => s.control.value)
+const values = defaults.slice()
+const track = tracks[ep.id]
+const duration = track.at(-1).stop
+const steps = Array.from(document.querySelectorAll('.steps button'))
+const player = $('#player'),
+  view = $('.viewport'),
+  seek = $('#seek'),
+  posterImage = $('.poster img')
+const query = new URL(location.href).searchParams
+const audio = new Audio()
+audio.preload = 'none'
+const rates = [1, 1.25, 1.5, 2, 0.75]
+let speed = rates.includes(+query.get('speed')) ? +query.get('speed') : 1
+let continuous = query.get('play') === '1',
+  autoplay = continuous || query.get('start') === '1',
+  sound = query.get('sound') === '1'
+let index = -1,
+  time = 0,
+  playing = false,
+  frame = 0,
+  updated = 0,
+  take = -1,
+  activeScript = false
+let stage,
+  make,
+  stills,
+  setControl,
+  model,
+  renderKey,
+  renderFrame = 0,
+  sceneChanged = true
+let toastTimer,
+  topDown = false,
+  manualAngle = false,
+  loadPromise
+const clamp = (n, min, max) => Math.min(max, Math.max(min, n))
+const status = (message) => {
+  $('.status').textContent = message
+  $('.status').hidden = !message
+}
+function toast(message, ms = 2400) {
+  clearTimeout(toastTimer)
+  $('#toast').textContent = message
+  $('#toast').hidden = false
+  toastTimer = setTimeout(() => ($('#toast').hidden = true), ms)
+}
+function button(id, name, label) {
+  const target = $(id)
+  if (target.title === label) return
+  target.title = label
+  target.setAttribute('aria-label', label)
+  target.innerHTML = icon(name) + (id === '#audio' ? '<span>旁白</span>' : '')
+}
+function transport() {
+  const ended = time >= duration
+  button(
+    '#play',
+    playing ? 'pause' : ended ? 'replay' : 'play',
+    playing ? '暂停（空格）' : ended ? '重播（空格）' : '播放（空格）'
+  )
+  $('#previous').disabled = index === 0
+  $('#next').disabled = index === ep.steps.length - 1
+  $('#continuous').setAttribute('aria-pressed', String(continuous))
+  $('#speed').textContent = speed + '×'
+  $('#speed').setAttribute('aria-label', '切换播放速度，当前 ' + speed + ' 倍')
+  $('#audio').hidden = false
+  button('#audio', sound ? 'speaker' : 'mute', sound ? '关闭中文旁白' : '开启中文旁白（合成语音）')
+  $('#audio').setAttribute('aria-pressed', String(sound))
+  player.classList.toggle('playing', playing)
+}
+function clockAt(t) {
+  time = clamp(t, 0, duration)
+  progressBar(seek, time)
+  $('#elapsed').textContent = clock(time)
+  seek.setAttribute('aria-valuetext', clock(time) + ' / ' + clock(duration))
+}
+function manual(val) {
+  if (activeScript) defaults.forEach((value, i) => (values[i] = value))
+  pause()
+  normalText()
+  values[index] = val
+  setControl(val)
+  $('#default').hidden = values.every((v, i) => v === defaults[i])
+  cancelAnimationFrame(renderFrame)
+  renderFrame = requestAnimationFrame(() => {
+    renderFrame = 0
+    if (!activeScript) display(values, 0.58)
+  })
+}
+function mountControl() {
+  const ctl = ep.steps[index].control
+  const available = stills
+    ? Object.keys(stills[index])
+        .map(Number)
+        .sort((a, b) => a - b)
+    : undefined
+  setControl = parameter(ctl, manual, available)
+  setControl(values[index])
+  $('#default').hidden = values.every((v, i) => v === defaults[i])
+}
+function normalText() {
+  $('.ending').hidden = true
+  activeScript = false
+  take = -1
+  $('#intro').textContent = ep.steps[index].text
+  $('#caption').textContent = ep.steps[index].title
+  $('#caption').hidden = false
+}
+function selectStep(n) {
+  index = n
+  sceneChanged = true
+  topDown = manualAngle = false
+  $('#overhead').setAttribute('aria-pressed', 'false')
+  renderKey = null
+  const step = ep.steps[n]
+  $('#step-no').textContent = number(n + 1) + ' / ' + number(track.length) + '   ' + step.tab
+  $('#source').textContent = step.evidence
+  $('#question').textContent = step.title
+  $('#topic').textContent = number(n + 1) + ' · ' + step.evidence
+  $('#concept').textContent = step.title
+  $('#detail').textContent = step.detail
+  $('.lesson').scrollTop = 0
+  $('.calculation').hidden = !make && !stills
+  steps.forEach((el, i) => {
+    if (i === n) el.setAttribute('aria-current', 'step')
+    else el.removeAttribute('aria-current')
+  })
+  posterImage.src = poster(ep, n)
+  posterImage.alt = ep.name + ' · ' + step.title
+  normalText()
+  mountControl()
+  transport()
+  const url = href(route(ep), n)
+  if (location.pathname + location.search + location.hash !== url) history.replaceState(null, '', url)
+}
+function display(inputs, p, drift = 0) {
+  if (!make && !stills) return
+  const key = index + '#' + inputs.join(',')
+  if (renderKey !== key) {
+    const value = inputs[index]
+    const isVirtual = ep.id === 'tesla-fsd-v15' && index === 4
+    model = stills ? stills[index][value] : make(index, inputs)
+    if (stills) {
+      posterImage.src = '/vis/frames/' + model.file
+    } else {
+      const floatView = isVirtual && !sceneChanged && activeScript
+      if (isVirtual && manualAngle) {
+        topDown = manualAngle = false
+        $('#overhead').setAttribute('aria-pressed', 'false')
+      }
+      stage.display(model, { preserve: !sceneChanged && !isVirtual, transition: floatView })
+      showCamera(model.inset, model.secondary)
+    }
+    setControl(value)
+    readings(model)
+    renderKey = key
+    sceneChanged = false
+    $('.experiment').hidden = false
+    $('.calculation').hidden = false
+  }
+  if (stage) {
+    stage.drift = drift
+    stage.paint(p)
+  }
+}
+// During narrated playback each calculation uses the filmed baseline.
+// Paused exploration has separate values that carry over to later steps.
+function sync(t) {
+  if (!$('.ending').hidden) $('.ending').hidden = true
+  clockAt(t)
+  const cue = sceneAt(track, time)
+  if (cue.step !== index) selectStep(cue.step)
+  if (!activeScript) {
+    activeScript = true
+    $('#default').hidden = true
+    $('#intro').replaceChildren(
+      ...track[index].lines.map(([, , line]) => {
+        const span = document.createElement('span')
+        span.textContent = line
+        return span
+      })
+    )
+  }
+  if (take !== cue.i) {
+    take = cue.i
+    Array.from($('#intro').children).forEach((el, i) => el.classList.toggle('now', i === take))
+    $('#caption').textContent = cue.caption
+  }
+  const inputs = defaults.slice()
+  inputs[index] = cue.value
+  display(inputs, phase(ep.id, cue), 0.135 * Math.sin(cue.progress * Math.PI))
+}
+function jump(n) {
+  if (n < 0 || n >= track.length) return
+  cancelAnimationFrame(renderFrame)
+  clockAt(track[n].start)
+  if (audio.src) audio.currentTime = time
+  selectStep(n)
+  if (playing) sync(time)
+  else display(values, 0.58)
+  updated = performance.now()
+}
+function pause() {
+  autoplay = false
+  playing = false
+  cancelAnimationFrame(frame)
+  frame = 0
+  audio.pause()
+  transport()
+}
+function finish() {
+  pause()
+  const params = new URLSearchParams(continuous ? { play: '1' } : { start: '1' })
+  if (sound) params.set('sound', '1')
+  if (speed !== 1) params.set('speed', String(speed))
+  if (continuous && next) return location.assign(route(next) + '?' + params)
+  const end = $('.ending')
+  if (next) end.querySelector('a').href = route(next) + '?' + params
+  end.hidden = false
+}
+function tick(now) {
+  if (!playing) return
+  const delta = Math.max(0, now - updated) * 0.001 * speed
+  updated = now
+  const t = sound ? (audio.ended ? duration : audio.currentTime) : time + delta
+  sync(t)
+  if (time >= duration) finish()
+  else frame = requestAnimationFrame(tick)
+}
+function narration() {
+  if (!audio.src) audio.src = '/vis/audio/' + ep.id + '.mp3'
+  audio.playbackRate = speed
+  audio.currentTime = time
+  audio.play().catch((error) => {
+    if (!playing || !sound || error.name === 'AbortError') return
+    sound = false
+    updated = performance.now()
+    transport()
+    toast(error.name === 'NotAllowedError' ? '浏览器已静音，点按扬声器开启旁白。' : '音频不可用，将继续播放字幕。')
+  })
+}
+function play() {
+  if (!make && !stills) {
+    autoplay = true
+    return
+  }
+  if (playing) return
+  cancelAnimationFrame(renderFrame)
+  if (time >= duration) clockAt(0)
+  playing = true
+  sync(time)
+  if (sound) narration()
+  transport()
+  updated = performance.now()
+  frame = requestAnimationFrame(tick)
+}
+const toggle = () => (playing ? pause() : play())
+
+function openDialog(id) {
+  pause()
+  $(id).showModal()
+  $(id).scrollTop = 0
+}
+function fullLabel(enter) {
+  player.classList.toggle('expanded', enter)
+  button('#fullscreen', enter ? 'shrink' : 'expand', enter ? '退出全屏' : '全屏查看')
+  if (enter) $('#fullscreen').focus({ preventScroll: true })
+}
+async function fullscreen() {
+  if (document.fullscreenElement) {
+    await document.exitFullscreen()
+    return
+  }
+  if (player.classList.contains('expanded')) {
+    fullLabel(false)
+    return
+  }
+  try {
+    if (!player.requestFullscreen) throw Error('inline')
+    await player.requestFullscreen()
+    fullLabel(true)
+  } catch {
+    fullLabel(true)
+  }
+}
+
+function bind() {
+  $('.ending button').onclick = () => {
+    $('.ending').hidden = true
+  }
+  $('#play').onclick = toggle
+  $('#previous').onclick = () => jump(index - 1)
+  $('#next').onclick = () => jump(index + 1)
+  steps.forEach((el, i) => el.addEventListener('click', () => jump(i)))
+  seek.max = duration
+  $('#duration').textContent = clock(duration)
+  seek.addEventListener('input', () => {
+    pause()
+    const t = seek.valueAsNumber
+    sync(t >= duration - 0.026 ? duration : t)
+    transport()
+  })
+  $('#continuous').onclick = () => {
+    continuous = !continuous
+    transport()
+    toast(continuous ? '已开启连续播放，结束后进入下一章。' : '本章播放结束后停止。', 1800)
+  }
+  $('#speed').onclick = () => {
+    speed = rates[(rates.indexOf(speed) + 1) % rates.length]
+    audio.playbackRate = speed
+    transport()
+  }
+  $('#audio').onclick = () => {
+    sound = !sound
+    if (!sound) audio.pause()
+    else if (playing) narration()
+    else play()
+    transport()
+  }
+  $('#default').onclick = () => {
+    defaults.forEach((v, i) => (values[i] = v))
+    manual(defaults[index])
+  }
+  $('#parameter').addEventListener('pointerdown', () => {
+    if (playing) pause()
+  })
+  $('#learn').onclick = () => {
+    calculation(model?.trace)
+    openDialog('#details')
+  }
+  $('#browse').onclick = () => {
+    openDialog('#menu')
+    $('#menu [aria-current]').scrollIntoView({ block: 'center' })
+  }
+  document.querySelectorAll('dialog').forEach((dialog) => {
+    dialog.querySelector('.dismiss').onclick = () => dialog.close()
+    dialog.addEventListener('click', (e) => {
+      if (e.target !== dialog) return
+      const r = dialog.getBoundingClientRect()
+      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dialog.close()
+    })
+  })
+  $('#camera').onclick = () => {
+    pause()
+    zoomCamera(model.inset)
+  }
+  $('#share').onclick = async () => {
+    const link = location.origin + href(route(ep), index)
+    try {
+      await navigator.clipboard.writeText(link)
+      toast('本幕链接已复制')
+    } catch {
+      window.prompt('复制本幕链接', link)
+    }
+  }
+  $('#labels').onclick = () => {
+    const hidden = view.classList.toggle('no-labels')
+    button('#labels', hidden ? 'blind' : 'eye', hidden ? '显示标注' : '隐藏标注')
+  }
+  $('#reset').onclick = () => {
+    topDown = manualAngle = false
+    $('#overhead').setAttribute('aria-pressed', 'false')
+    stage.reset()
+  }
+  $('#overhead').onclick = () => {
+    topDown = !topDown
+    manualAngle = topDown
+    $('#overhead').setAttribute('aria-pressed', String(topDown))
+    if (topDown) stage.top()
+    else stage.reset()
+  }
+  $('#fullscreen').onclick = fullscreen
+  document.addEventListener('fullscreenchange', () => fullLabel(Boolean(document.fullscreenElement)))
+  document.addEventListener('keydown', (e) => {
+    if (e.altKey || e.metaKey || e.ctrlKey || document.querySelector('dialog[open]')) return
+    if (e.key === 'Escape' && player.classList.contains('expanded')) {
+      fullLabel(false)
+      return
+    }
+    if (e.target.matches('input,select,textarea')) return
+    if (e.code === 'Space' && !e.target.matches('a,button')) toggle()
+    else if (e.key === 'ArrowLeft') jump(index - 1)
+    else if (e.key === 'ArrowRight') jump(index + 1)
+    else if (e.key === 'Home') jump(0)
+    else if (e.key === 'End') jump(track.length - 1)
+    else return
+    e.preventDefault()
+  })
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && playing) pause()
+  })
+  window.addEventListener('pagehide', () => {
+    if (playing) pause()
+  })
+  window.addEventListener('hashchange', () => jump(address(location.hash, track.length)))
+}
+
+async function staticMode(lost = false) {
+  if (lost) pause()
+  make = null
+  renderKey = null
+  stage?.dispose()
+  stage = null
+  $('.poster').hidden = false
+  $('.tools').hidden = $('#hint').hidden = true
+  showCamera()
+  $('#mode').hidden = false
+  $('#player').dataset.mode = 'still'
+  try {
+    const res = await fetch('/vis/frames/' + ep.id + '.json')
+    if (!res.ok) throw Error('frames')
+    stills = await res.json()
+    // A lost graphics context can leave an arbitrary slider value with no
+    // recorded counterpart. Start with the real default still for each scene.
+    defaults.forEach((value, i) => (values[i] = value))
+    mountControl()
+    if (activeScript) sync(time)
+    else display(values, 0.58)
+    status('')
+    toast('当前使用预渲染分镜，各幕独立。启用 WebGL 2 可自由旋转与缩放。', 4300)
+  } catch {
+    status('当前仅显示分镜和文字')
+    $('.experiment').hidden = true
+    $('.calculation').hidden = true
+    $('#play').disabled = $('#audio').disabled = true
+    seek.disabled = true
+  }
+}
+async function start() {
+  bind()
+  $('#transcript').hidden = true
+  player.hidden = false
+  jump(address(location.hash, track.length))
+  try {
+    const [{ Stage }, { prepare }] = await Promise.all([import('./engine/stage.js'), import('./model.js')])
+    stage = new Stage($('.host'), {
+      onLoss: () => {
+        loadPromise = staticMode(true)
+      },
+      onDrag: () => {
+        $('.ending').hidden = true
+        manualAngle = true
+        topDown = false
+        $('#overhead').setAttribute('aria-pressed', 'false')
+        $('#hint').hidden = true
+        pause()
+      }
+    })
+    const build = await prepare(ep)
+    if (!stage) return
+    make = build
+    if (activeScript) sync(time)
+    else display(values, 0.58)
+    $('.poster').hidden = true
+    $('.tools').hidden = $('#hint').hidden = false
+    status('')
+    player.dataset.mode = 'webgl'
+  } catch (error) {
+    if (error.message !== 'WebGL 2') console.warn('使用预渲染分镜', error)
+    await (loadPromise ?? staticMode())
+  }
+  if (autoplay) play()
+}
+start().catch((error) => {
+  console.error(error)
+  player.hidden = true
+  $('#transcript').hidden = false
+})

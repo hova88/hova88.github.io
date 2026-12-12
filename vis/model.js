@@ -1,0 +1,21 @@
+import { getPacket } from './lessons/sensors.js'
+
+export async function prepare(episode) {
+  const { id } = episode
+  if (['pointpillars', 'lss', 'bevfusion', 'bevformer'].includes(id)) {
+    const packet = await getPacket(id)
+    if (id !== 'pointpillars') await (await import('./lessons/optics.js')).photos(packet)
+    const mod =
+      id === 'pointpillars'
+        ? await import('./lessons/lidar.js')
+        : id === 'lss'
+          ? await import('./lessons/optics.js')
+          : await import('./lessons/bev.js')
+    return (step, v) => mod[id](step, v, packet)
+  }
+  if (id === 'occ3d') return (await import('./lessons/occupancy.js')).occ3d
+  if (id === 'emma' || id === 'navsim' || id === 'xpeng-vla')
+    return (await import('./lessons/roadlab.js'))[id.replaceAll('-', '')]
+  if (episode.group === 1) return (await import('./lessons/planning.js'))[id]
+  return (await import('./lessons/frontier.js'))[id.replaceAll('-', '')]
+}

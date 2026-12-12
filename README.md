@@ -1,23 +1,81 @@
 # hova88.github.io
 
-Personal site: **Blog**, **Book**, **Vis**.
+[Blog](https://hova88.github.io/) · [Book](https://hova88.github.io/book/) · [Vis](https://hova88.github.io/vis/)
 
-## Structure
+GitHub Pages 从本仓库的 `master` 根目录发布静态文件。读者无需登录，打开文章时不会请求 GitHub API。仓库中的 HTML、依赖、字体、音频和图像都可直接提供给浏览器。
 
+## 写作和发布
+
+1. 在主站点击页脚的锁，进入 [作者工作台](https://hova88.github.io/studio/)。核对地址栏的域名。
+2. 用 `hova88` 在 GitHub [创建短期细粒度令牌](https://github.com/settings/personal-access-tokens/new?name=hova%20studio&contents=write&expires_in=7)。选择 **Only select repositories**，只勾选 **hova88.github.io**，把 **Contents** 设为 **Read and write**。其他权限保持默认。
+3. 在工作台验证身份。选择已有文章或点击“写文章”，填写标题、网址、日期、摘要和 Markdown 正文。发布后的网址保持固定。可以插入单张不超过 5 MB 的 JPG、PNG、GIF 或 WebP。
+4. 点击“预览”检查排版。“下载草稿”会在本地保存包含插图的 JSON，稍后可从列表导入。未发布的文字与图片只在当前页面中，退出、刷新或离开前请先保存。
+5. 点击“发布”或“更新文章”并确认。文章、引用的新图片和首页列表会在一次提交里更新。等 GitHub Pages 构建完成后再查看公开地址。“撤下文章”会同时从当前版本移除该文章的目录和附件，Git 历史仍然公开。
+
+[The Very Pulse of the Machine](https://hova88.github.io/blog/pulse-of-the-machine/) 是单独排版的图文作品。工作台支持修改它的标题、摘要、日期和图注，并保留原图顺序、版式和出处。
+
+令牌授予所选仓库的内容写权限。只在自己的设备上使用，完成后退出，可随时在 GitHub 撤销。工作台不把令牌写入存储、草稿、网址或仓库。登录和写入前，页面通过 GitHub 检查用户 ID、登录名、仓库归属和推送权限。实际写入由 GitHub 在服务端鉴权。请保持仓库写权限只属于站主，并定期检查协作者、部署密钥和授权的应用。
+
+工作台以打开列表时的分支版本为基础提交，始终关闭强制更新。若期间出现新提交，先下载草稿，再重新登录，对照最新内容后合并修改。
+
+## Vis 自动驾驶三维拆解
+
+- [从 PointPillars 开始连续播放](https://hova88.github.io/vis/pointpillars/?play=1)，或打开 [Tesla FSD v15 的 Reality View 演示](https://hova88.github.io/vis/tesla-fsd-v15/#step-5)。
+- 点扬声器开启中文合成旁白。空格播放或暂停，左右键切换分镜。可旋转、缩放、切换俯视与全屏，拖动时间轴定位。调节参数可暂停实验，恢复播放会使用讲解对应的预设值。
+- 点击“原理与资料”可读技术细节、假设和原始出处。部分分镜另有计算表。WebGL 2 不可用时会切换到同一场景渲染的预设分镜，关闭 JavaScript 仍能逐幕阅读。
+- 前四章采用同一帧 nuScenes 样本。后续数值实验使用合成场景。量产系统按公开功能和可复核证据讲解，厂商未公开的参数用明确标记的教学算例说明。演示不代表真实车辆的性能，也不能用来指导驾驶。
+
+### 文件位置
+
+| 路径 | 内容 |
+| --- | --- |
+| `index.html`、`blog/` | 发布列表、文章和图片。`/blog/` 指向首页 |
+| `studio/` | 作者界面、Markdown 渲染与 GitHub Git Data API 客户端 |
+| `book/` | 独立的阅读项目目录 |
+| `vis/series.js` | 章节、分镜、资料和控件定义 |
+| `vis/engine/` | Three.js 场景、光照、相机、参数化车辆与街道模型 |
+| `vis/lessons/` | 标定投影、特征计算、规划算例与分镜 |
+| `vis/data/` | 传感器样本、标注、模型导出与校验信息 |
+| `vis/player.js`、`vis/timeline.js` | 播放控制、字幕、时间轴与参数联动 |
+| `scripts/narration.json` | 每句的实验参数、字幕和可选的朗读文本 |
+| `vis/frames/`、`vis/audio/` | 预渲染 WebP、计算结果、MP3 与逐句时间点 |
+
+## 本地维护
+
+使用 Node.js 22 或更高版本。开发服务器默认监听 [127.0.0.1:3000](http://127.0.0.1:3000/)，支持音频分段请求。浏览器测试优先使用系统的 `/usr/bin/chromium`，也可设置 `CHROMIUM` 路径，或用 `npx playwright install chromium` 安装。
+
+```sh
+npm ci
+npm run dev
 ```
-├── index.html              # Home hub (Blog · Book · Vis)
-├── blog/                   # Essays
-├── book/                   # Interactive reading projects
-├── vis/                    # Visualizations (placeholder)
-└── css/
+
+按修改范围更新对应产物。更改第三方依赖时重新打包。修改场景、画面参数或分镜预设时，重新生成分镜和计算结果。修改章节、时长或模板后，重新生成目录和阅读页。
+
+```sh
+npm run vendor
+npm run capture
+npm run pages
+npm test
+npm run test:browser
+npm run test:media
 ```
 
-## Related repos
+可以用 `npm run capture -- hero lss tesla-fsd-v15` 只更新封面和指定章节。浏览器测试使用本地服务器、实际 WebGL 渲染和模拟 GitHub 写入，覆盖作者权限、草稿、图片、发布、修改、撤下、交互、手机与降级模式。媒体测试需要 FFmpeg。
 
-- [read_dostoevsky](https://github.com/hova88/read_dostoevsky) — deployed at `/read_dostoevsky/` via its own GitHub Pages workflow
+### 可选的离线配音
 
-## Local preview
+已有音轨可直接使用。重录时准备 FFmpeg 和带有 libmp3lame 的编码器。从 [sherpa-onnx 模型库](https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_1.tar.bz2) 下载 Kokoro v1.1 多语言模型，在站点目录外解压。示例使用 Python 3.12 和普通话音色 3。
 
-```bash
-python3 -m http.server 8080
+```sh
+python3 -m venv ../voice-env
+../voice-env/bin/python -m pip install sherpa-onnx==2.0.4 numpy==2.5.5 soundfile==0.14.0
+../voice-env/bin/python scripts/narrate.py --model ../kokoro-multi-lang-v1_1 --cache ../voice-cache
+npm run pages
+npm run test:media
 ```
+
+生成器依据实际采样点计算每句的时间。若调整了每句的实验参数，也要更新对应的分镜。模型、令牌、个人草稿和临时 WAV 均应留在公开站点以外。
+
+### 来源和许可证
+
+[传感器和模型数据说明](vis/data/NOTICE.md) · [前端库](assets/vendor/LICENSES.txt) · [字体许可](assets/fonts/) · [Kokoro](vis/audio/KOKORO-LICENSE.txt)。各章末尾列出论文、项目、发布说明与报道，并在文中区分原始数据、几何演算、公开说明和假设。

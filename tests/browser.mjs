@@ -1,0 +1,230 @@
+// Project smoke tests on actual Three.js/WebGL plus a browser without WebGL 2.
+// No external accounts or data writes are used.
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { series, route, controlText } from '../vis/series.js'
+import { tracks } from '../vis/audio/timing.js'
+import { browserTest } from './support.mjs'
+
+const expectedText = (model) => model.metrics.map((x) => x.join('')).join('')
+const checkWidth = async (page) => {
+  const size = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth])
+  assert.ok(size[0] <= size[1], page.url() + ' ' + size)
+}
+
+await browserTest(async (browser, origin) => {
+  const errors = []
+  async function testPage(width = 1290, height = 810) {
+    const p = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' })
+    p.setDefaultTimeout(20000)
+    p.on('pageerror', (err) => {
+      errors.push(err.message)
+      console.error(p.url(), err)
+    })
+    p.on('console', (msg) => {
+      if (msg.type() === 'error' || msg.text().includes('使用预渲染分镜'))
+        errors.push(p.url() + ' ' + msg.text().slice(0, 220))
+    })
+    p.on('response', (res) => {
+      if (res.status() >= 400) errors.push(res.status() + ' ' + res.url())
+    })
+    return p
+  }
+  if (!process.argv.includes('--mobile-only')) {
+    const gallery = await testPage()
+    await gallery.goto(origin + '/vis/')
+    await gallery.waitForSelector('.hero-art.loaded')
+    assert.equal(await gallery.locator('.chapters li:visible').count(), series.length)
+    for (const i of [0, 1, 2, -1]) {
+      await gallery.click('#filters [data-group="' + i + '"]')
+      const cards = series.filter((e) => i < 0 || e.group === i)
+      assert.equal(await gallery.locator('.chapters li:visible').count(), cards.length)
+    }
+    await gallery.setViewportSize({ width: 320, height: 685 })
+    await checkWidth(gallery)
+    await gallery.close()
+    console.log('Gallery loads a WebGL vehicle and filters all chapters')
+
+    const page = await testPage()
+    let scenes = 0
+    for (const ep of series) {
+      const data = JSON.parse(readFileSync('vis/frames/' + ep.id + '.json'))
+      await page.goto(origin + route(ep))
+      await page.waitForSelector('#player[data-mode="webgl"]')
+      await page.waitForSelector('.host canvas')
+      await page.evaluate(() => document.fonts.ready)
+      const steps = page.locator('.steps button')
+      assert.equal(await steps.count(), ep.steps.length)
+      for (const [i, step] of ep.steps.entries()) {
+        if (i) await steps.nth(i).click()
+        const metrics = page.locator('#metrics')
+        const title = await page.textContent('#question')
+        assert.equal(title, step.title)
+        assert.equal(await page.textContent('#source'), step.evidence)
+        const expected = data[i][step.control.value]
+        assert.equal(await metrics.textContent(), expectedText(expected), ep.id + ' ' + i + ' metrics')
+        assert.equal(await page.textContent('#formula'), expected.math)
+        if (expected.trace) {
+          await page.click('#learn')
+          await page.waitForSelector('#trace table')
+          assert.equal(await page.textContent('#trace h3'), expected.trace.title)
+          const content = await page
+            .locator('#trace tbody tr')
+            .evaluateAll((rows) => rows.map((row) => Array.from(row.cells, (cell) => cell.textContent)))
+          assert.deepEqual(
+            content,
+            expected.trace.rows.map((r) => r.map(String))
+          )
+          await page.keyboard.press('Escape')
+        }
+        await checkWidth(page)
+        assert.equal(
+          await page.evaluate(
+            () =>
+              document.querySelector('#metrics').scrollWidth <= document.querySelector('#metrics').clientWidth + 2
+          ),
+          true,
+          ep.id + ' readings fit'
+        )
+        if (await page.isVisible('#camera')) {
+          await page.click('#camera')
+          await page.waitForFunction(() => document.querySelector('#zoom img').naturalWidth === 1600)
+          assert.ok((await page.textContent('#zoom p')).includes('投影'))
+          await page.keyboard.press('Escape')
+        }
+        // Change the actual control. Then check that both the state and the reset
+        // survive a round trip without hauling any non-defaults to the next test.
+        const control = step.control
+        const value = control.options
+          ? (control.value + 1) % control.options.length
+          : control.value === control.max
+            ? control.min
+            : control.max
+        if (control.options) await page.locator('.choices button').nth(value).click()
+        else await page.locator('#slider').press(value === control.max ? 'End' : 'Home')
+        await page.waitForFunction(() => !document.querySelector('#default').hidden)
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+        assert.equal(await page.textContent('#readout'), controlText(control, value))
+        assert.doesNotMatch(await metrics.textContent(), /NaN|undefined|Infinity/)
+        await page.click('#default')
+        await page.waitForFunction(
+          (text) => document.querySelector('#metrics').textContent === text,
+          expectedText(expected)
+        )
+        assert.deepEqual(errors, [])
+        scenes++
+      }
+      await page.click('#learn')
+      assert.equal(await page.textContent('#detail'), ep.steps.at(-1).detail)
+      assert.equal(await page.locator('#details .references a').count(), ep.refs.length)
+      await page.click('#details .dismiss')
+      await page.click('#browse')
+      assert.equal(await page.locator('#menu a').count(), series.length)
+      await page.keyboard.press('Escape')
+      await page.keyboard.press('Home')
+      assert.equal(await page.textContent('#question'), ep.steps[0].title)
+      console.log(ep.name + ' · ' + ep.steps.length + ' live scenes, measurements and controls')
+    }
+    assert.equal(scenes, series.flatMap((e) => e.steps).length)
+    await page.close()
+  }
+  const phone = await testPage(375, 812)
+  const fsd = series.at(-1)
+  const path = origin + route(fsd)
+  await phone.goto(path + '#step-5')
+  await phone.waitForSelector('#player[data-mode="webgl"]')
+  await phone.waitForSelector('.scope.secondary')
+  await checkWidth(phone)
+  assert.ok((await phone.textContent('.scope.secondary')).includes('前视相机'))
+  await phone.click('#labels')
+  assert.ok(await phone.isVisible('.viewport.no-labels'))
+  await phone.click('#overhead')
+  await phone.click('#reset')
+  await phone.click('#fullscreen')
+  await phone.waitForSelector('#player.expanded')
+  await phone.click('#fullscreen')
+  await phone.waitForSelector('#player:not(.expanded)')
+  await phone.click('#speed')
+  assert.equal(await phone.textContent('#speed'), '1.25×')
+  await phone.keyboard.press('ArrowRight')
+  await phone.waitForSelector('[data-step="5"][aria-current]')
+  await phone.click('#play')
+  await phone.waitForSelector('#intro .now')
+  await phone.waitForFunction((t) => +document.querySelector('#seek').value > t + 0.1, tracks[fsd.id][5].start)
+  await phone.click('#play')
+  await phone.click('#audio')
+  await phone.waitForFunction(
+    (t) =>
+      +document.querySelector('#seek').value > t + 0.5 &&
+      document.querySelector('#audio').getAttribute('aria-pressed') === 'true',
+    tracks[fsd.id][5].start
+  )
+  await phone.click('#play')
+  await phone.locator('#seek').press('Home')
+  assert.equal(await phone.textContent('#question'), fsd.steps[0].title)
+  await phone.locator('#seek').press('End')
+  assert.equal(await phone.textContent('#question'), fsd.steps.at(-1).title)
+  await phone.setViewportSize({ width: 320, height: 664 })
+  await checkWidth(phone)
+  await phone.close()
+  console.log('Small screens, fullscreen controls, deep links, playback, voice and scrubbing')
+
+  const fallback = await testPage(375, 812)
+  await fallback.addInitScript(() => {
+    const orig = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {
+      return kind === 'webgl2' ? null : orig.call(this, kind, ...rest)
+    }
+  })
+  for (const ep of series) {
+    await fallback.goto(origin + route(ep))
+    await fallback.waitForSelector('#player[data-mode="still"] .experiment')
+    await fallback.waitForFunction(() => document.querySelector('.poster img').naturalWidth > 0)
+    await checkWidth(fallback)
+    for (const [i, s] of ep.steps.entries()) {
+      if (i) await fallback.locator('.steps button').nth(i).click()
+      assert.equal(await fallback.textContent('#question'), s.title)
+      assert.ok((await fallback.locator('.choices button').count()) > 1)
+      await fallback.locator('.choices [aria-pressed="false"]').first().click()
+      await fallback.waitForSelector('#default')
+      await fallback.click('#default')
+      await fallback.waitForFunction(() => document.querySelector('.poster img').naturalWidth > 0)
+    }
+  }
+  const nearEnd = async () => {
+    await fallback.locator('#seek').evaluate((el) => {
+      el.value = String(+el.max - 0.33)
+      el.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await fallback.click('#play')
+  }
+  // The final episode links to the comparison, rather than looping silently.
+  await nearEnd()
+  await fallback.waitForSelector('.ending a')
+  await fallback.click('.ending a')
+  await fallback.waitForURL((url) => url.hash === '#compare')
+  await checkWidth(fallback)
+  assert.equal(await fallback.locator('#compare .comparison-row a[title]').count(), 5)
+  await fallback.goto(origin + route(series[0]))
+  await fallback.waitForSelector('#player[data-mode="still"] .experiment')
+  await nearEnd()
+  await fallback.click('.ending a')
+  await fallback.waitForURL((url) => url.pathname === route(series[1]))
+  await fallback.waitForSelector('#player.playing')
+  assert.equal(await fallback.getAttribute('#continuous', 'aria-pressed'), 'false')
+
+  // Jump almost to the end to check automatic progression without waiting for a chapter.
+  await fallback.goto(origin + route(series[0]) + '?play=1')
+  await fallback.waitForSelector('#player.playing')
+  await nearEnd()
+  await fallback.waitForURL((url) => url.pathname === route(series[1]))
+  await fallback.waitForSelector('#player.playing')
+  await fallback.close()
+  const plain = await browser.newPage({ javaScriptEnabled: false })
+  await plain.goto(path)
+  assert.equal(await plain.locator('#transcript section').count(), fsd.steps.length)
+  assert.equal(await plain.isVisible('#transcript'), true)
+  await plain.close()
+  console.log('Fallback scenes, continuous play and static transcripts')
+  assert.deepEqual(errors, [])
+})

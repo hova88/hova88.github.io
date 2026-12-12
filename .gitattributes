@@ -1,0 +1,6 @@
+# Keep minified packages and embedded GLSL identical to the esbuild output.
+assets/vendor/*.js linguist-vendored -whitespace
+vis/audio/timing.js linguist-generated
+vis/frames/*.json linguist-generated
+vis/index.html linguist-generated
+vis/*/index.html linguist-generated

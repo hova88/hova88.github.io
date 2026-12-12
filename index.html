@@ -1,98 +1,42 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>hova</title>
-  <meta name="description" content="Blog by hova88.">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;500&family=DM+Sans:opsz,wght@9..40,400;9..40,500&family=IBM+Plex+Mono&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/base.css">
-  <link rel="stylesheet" href="/css/index.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Blog — hova</title>
+  <meta name="description" content="Personal writing and visual essays by Yan haixu.">
+  <link rel="canonical" href="https://hova88.github.io/">
+  <link rel="icon" href="/assets/mark.svg">
+  <link rel="stylesheet" href="/assets/fonts.css">
+  <link rel="stylesheet" href="/css/journal.css">
 </head>
 <body>
-  <div id="wrapper">
-    <header id="header">
-      <div id="site-header" class="site-header">
-        <div class="navbar-logo">
-          <a href="/" class="logo-handwritten">hova</a>
-        </div>
-        <div class="nav-group">
-          <nav class="top-nav" aria-label="Primary">
-            <a href="/book/">Book</a>
-            <a href="/vis/">Vis</a>
-            <a href="/" aria-current="page">Blog</a>
-          </nav>
-          <button id="menu-toggle" class="hamburger" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-menu">
-            <span></span><span></span><span></span>
-          </button>
-        </div>
-      </div>
-      <div id="mobile-menu" class="mobile-menu-overlay" hidden aria-hidden="true">
-        <nav class="mobile-menu-nav" aria-label="Mobile">
-          <a href="/book/">Book</a>
-          <a href="/vis/">Vis</a>
-          <a href="/" aria-current="page">Blog</a>
-        </nav>
-      </div>
-    </header>
-
-    <main id="main" class="index list section-blog">
-      <h1 class="blog-page-title">Blog</h1>
-      <div class="post-group">
-        <ul>
-          <li>
-            <a class="post-item-link" href="/blog/sparse-conv-to-dsvt/">
-              <time class="desktop-time" datetime="2026-08-16">Aug 16, 2026</time>
-              <div class="post-info">
-                <div class="post-title">From Sparse to ...</div>
-                <div class="author-date">Yan haixu</div>
-                <time class="mobile-time" datetime="2026-08-16">Aug 16, 2026</time>
-              </div>
-            </a>
-          </li>
-          <li>
-            <a class="post-item-link" href="/blog/point-cloud-annotation-tool/">
-              <time class="desktop-time" datetime="2026-08-16">Aug 16, 2026</time>
-              <div class="post-info">
-                <div class="post-title">Designing the Point-Cloud Annotation Loop</div>
-                <div class="author-date">Yan haixu</div>
-                <time class="mobile-time" datetime="2026-08-16">Aug 16, 2026</time>
-              </div>
-            </a>
-          </li>
-          <li>
-            <a class="post-item-link" href="/blog/pulse-of-the-machine/">
-              <time class="desktop-time" datetime="2026-08-09">Aug 9, 2026</time>
-              <div class="post-info">
-                <div class="post-title">The Very Pulse of the Machine</div>
-                <div class="author-date">Yan haixu</div>
-                <time class="mobile-time" datetime="2026-08-09">Aug 9, 2026</time>
-              </div>
-            </a>
-          </li>
-          <li>
-            <a class="post-item-link" href="/blog/uniad-planner-grpo/">
-              <time class="desktop-time" datetime="2026-08-09">Aug 9, 2026</time>
-              <div class="post-info">
-                <div class="post-title">Post-Training the UniAD Planner with LoRA and GRPO</div>
-                <div class="author-date">Yan haixu</div>
-                <time class="mobile-time" datetime="2026-08-09">Aug 9, 2026</time>
-              </div>
-            </a>
-          </li>
-        </ul>
-      </div>
-    </main>
-
-    <footer id="footer">
-      <div class="footer-inner">
-        <span>hova88 © 2026</span>
-        <a href="https://github.com/hova88">GitHub</a>
-      </div>
-    </footer>
-  </div>
-  <script src="/js/main.js" defer></script>
+  <header class="masthead">
+    <a class="signature" href="/">hova</a>
+    <nav aria-label="Main"><a href="/book/">Book</a><a href="/vis/">Vis</a><a href="/" aria-current="page">Blog</a></nav>
+  </header>
+  <main class="journal">
+    <div class="heading"><h1>Blog</h1><span>Yan haixu</span></div>
+    <ol id="articles">
+<!-- published -->
+      <li data-slug="pulse-of-the-machine">
+        <a class="entry" href="/blog/pulse-of-the-machine/">
+          <figure class="strip"><img src="/blog/pulse-of-the-machine/images/comic/f-0510.jpg" alt="The yellow plains of Io beneath Jupiter" width="1920" height="1080"><img src="/blog/pulse-of-the-machine/images/comic/f-1780.jpg" alt="An astronaut lit by an orange sky" width="1920" height="1080"><img src="/blog/pulse-of-the-machine/images/comic/f-1370.jpg" alt="The astronaut amid blue arcs of light" width="1920" height="1080"></figure>
+          <div class="entry-copy">
+            <time datetime="2026-08-09">Aug 9, 2026</time>
+            <h2>The Very Pulse of the Machine</h2>
+            <p>frames that flash past — held still</p>
+            <svg viewBox="0 0 48 48" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 24h34m-13-13 13 13-13 13"/></svg>
+          </div>
+        </a>
+      </li>
+<!-- /published -->
+    </ol>
+  </main>
+  <footer class="mastfoot">
+    <span>hova88 © 2026</span>
+    <a href="https://github.com/hova88" rel="me">GitHub</a>
+    <a class="owner" href="/studio/" title="作者入口" aria-label="Author sign-in"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 018 0v3M12 14v3"/></svg></a>
+  </footer>
 </body>
 </html>
