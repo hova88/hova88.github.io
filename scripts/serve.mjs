@@ -15,6 +15,7 @@ const types = {
   '.jpg': 'image/jpeg',
   '.webp': 'image/webp',
   '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
   '.txt': 'text/plain; charset=utf-8',
   '.md': 'text/plain; charset=utf-8',
@@ -33,7 +34,8 @@ export function server() {
       if (file !== root && !file.startsWith(root + sep)) return fail(404)
       let info = await stat(file)
       if (info.isDirectory()) {
-        if (!path.endsWith('/')) return res.writeHead(301, { Location: url.pathname + '/' + url.search }).end()
+        if (!path.endsWith('/'))
+          return res.writeHead(301, { Location: url.pathname + '/' + url.search }).end()
         file = resolve(file, 'index.html')
         info = await stat(file)
       }

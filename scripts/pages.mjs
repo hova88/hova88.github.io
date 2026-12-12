@@ -50,7 +50,7 @@ function head({ title, description, path, script, cover }) {
   <link rel="preload" href="/assets/fonts/noto-sans-sc.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/fonts.css">
   <link rel="stylesheet" href="/vis/common.css">
-  <link rel="stylesheet" href="/vis/${script}.css">
+  <link rel="stylesheet" href="/vis/${script}.css">${path === '/vis/bevfusion/' ? '\n  <link rel="stylesheet" href="/vis/depth.css">' : ''}
   ${script === 'player' ? '<link rel="modulepreload" href="/vis/engine/stage.js">' : '<link rel="preload" href="/assets/fonts/noto-serif-sc.woff2" as="font" type="font/woff2" crossorigin>'}
   <script type="module" src="/vis/${script}.js"></script>
 </head>`
@@ -187,6 +187,39 @@ function dialogue(id, heading, content) {
       ${content}
     </dialog>`
 }
+function depthPlate(e) {
+  if (e.id !== 'bevfusion') return ''
+  const buttons = e.steps[0].control.options
+    .map((s, i) => `<button type="button" data-eye="${i}">${s}</button>`)
+    .join('')
+  return `
+    <dialog id="depth" aria-labelledby="depth-title" autofocus>
+      <header>
+        <div><h2 id="depth-title" tabindex="-1">从像素到回波</h2><span id="ray-total"></span></div>
+        <div class="ray-lenses" role="group" aria-label="选择相机">${buttons}</div>
+        <button class="tool dismiss" type="button" aria-label="关闭深度演示">${icon('close')}</button>
+      </header>
+      <figure tabindex="0" aria-label="选择回波。方向键选择相邻点，回车键回到初始点。">
+        <div id="ray-pin" hidden></div>
+      </figure>
+      <div class="ray-foot">
+        <p class="ray-detail" aria-live="polite" aria-atomic="true"><span id="ray-id"></span><span id="ray-pixel"></span></p>
+        <div class="ray-scale">
+          <div>
+            ${action('ray-play', '演示投影', 'play')}
+            <span>照片</span>
+            <input type="range" id="ray-amount" min="0" max="1000" step="1" aria-label="照片平面到实测深度">
+            <span>点云</span>
+          </div>
+          <p>点选回波，<span>金色</span>标出深度相差 30 厘米以内的点。</p>
+        </div>
+        <div class="ray-pair" aria-live="polite" aria-atomic="true">
+          <p class="ray-distance"><span>雷达水平距离</span><strong id="ray-range"></strong> m</p>
+          <p class="ray-distance"><span>相机光轴深度</span><strong id="ray-measure"></strong> m</p>
+        </div>
+      </div>
+    </dialog>`
+}
 function menu(i) {
   return dialogue(
     'menu',
@@ -321,7 +354,12 @@ function lesson(e, i) {
         <p id="detail"></p>
         <dl id="metrics"></dl>
         <div id="formula" class="calculation"></div>
-        <section id="trace" hidden></section>
+        <section id="trace" hidden></section>${
+          e.id === 'pointpillars'
+            ? `
+        <a class="return-link" href="/vis/bevfusion/#ray-2-6616">在前视照片里找到回波 #6616 ${icon('arrow', 16)}</a>`
+            : ''
+        }
         ${following(e)}
         <h3>本章资料</h3>
         ${sources(e)}
@@ -329,7 +367,7 @@ function lesson(e, i) {
         <p class="updated">${credits}</p>
       </div>`
     )}
-    ${dialogue('zoom', '相机原图', `<figure><img alt="" width="1600" height="900"><canvas width="1600" height="900" aria-hidden="true"></canvas></figure><p></p>`)}
+    ${dialogue('zoom', '相机原图', `<figure><img alt="" width="1600" height="900"><canvas width="1600" height="900" aria-hidden="true"></canvas></figure><p></p>`)}${depthPlate(e)}
     <div id="toast" role="status" hidden></div>
   </div>
   ${reader(e)}

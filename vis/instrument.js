@@ -54,7 +54,8 @@ export function showCamera(inset, secondary) {
   if (secondary) view.children[0].textContent = secondary.label
   if (!inset) return
   camera.querySelector('img').src = inset.image
-  camera.querySelector('b').textContent = inset.alt
+  camera.setAttribute('aria-label', inset.projection ? '放大相机图像并查看回波深度' : '放大相机图像')
+  camera.querySelector('b').textContent = inset.projection ? '查看回波深度' : inset.alt
   renderPixels(camera.querySelector('canvas'), inset)
 }
 export function zoomCamera(source) {

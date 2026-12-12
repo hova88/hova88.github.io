@@ -28,6 +28,7 @@ import {
   PROBE,
   project,
   liftLidar,
+  transform,
   inverse,
   lidarWorld,
   planeIndex,
@@ -37,6 +38,8 @@ import {
   bilinear,
   alignSE2
 } from './sensors.js'
+
+import { inspection, planeDepth } from './reprojection.js'
 
 function registration(packet, k) {
   const cam = packet.rig.cameras[k],
@@ -50,16 +53,9 @@ function registration(packet, k) {
   sweep(g, [-1, -0.49, -6], 21, 0.48)
   grid(g, [0, -0.15, 0], 42, 1, C.ice, 0.23)
   rawCloud(g, packet, { size: 0.086, opacity: 0.79 })
-  let visible = 0
-  const projections = []
-  for (const p of packet.points) {
-    const q = project(cam, p)
-    if (q.visible) {
-      visible++
-      projections.push(q)
-    }
-  }
-  const { origin, pos } = cameraDiagram(m, packet, k, { distance: 4.15, lidar: true, opacity: 0.79 })
+  m.inset = inspection(packet, k)
+  const visible = m.inset.returns.length
+  const { origin, pos } = cameraDiagram(m, packet, k, { distance: planeDepth, lidar: true, opacity: 0.79 })
   const target = lidarWorld(pt)
   const route = [origin, target]
   if (pixel.visible) {
@@ -70,8 +66,28 @@ function registration(packet, k) {
   annotation(m, truck(packet), C.amber, 0.69, 0.04)
   locator(m, target, C.amber, 0.142)
   m.label(target, '#6616', C.amber, [4, -9])
-  cameraInset(m, cam, [pixel])
-  m.inset.returns = projections
+  const [x, y, z] = transform(cam.lidar2cam, pt)
+  const [[fx, , cx], [, fy, cy]] = cam.cam2img
+  const xyz = (values) => values.map((v) => f(v, 3)).join('，')
+  m.trace = {
+    title: '追踪同一回波 #' + PROBE,
+    head: ['坐标或量法', '结果'],
+    rows: [
+      ['雷达坐标 x, y, z (m)', xyz(pt.slice(0, 3))],
+      ['雷达水平距离 √(x² + y²)', f(Math.hypot(...pt.slice(0, 2)), 3) + ' m'],
+      ['相机坐标 X, Y, Z (m)', xyz([x, y, z])],
+      ['相机光轴深度 Z', f(z, 3) + ' m'],
+      ['焦距 fₓ, fᵧ (px)', xyz([fx, fy])],
+      ['主点 cₓ, cᵧ (px)', xyz([cx, cy])],
+      ['u = fₓ X / Z + cₓ', z <= 0 ? '相机后方' : f(pixel.u, 2) + ' px'],
+      ['v = fᵧ Y / Z + cᵧ', z <= 0 ? '相机后方' : f(pixel.v, 2) + ' px']
+    ],
+    note:
+      '水平距离从雷达原点在地面平面中量取。光轴深度从相机光心沿镜头朝向量取，只取变换后的 Z 分量，两者的原点和量法都不同。' +
+      (pixel.visible
+        ? '缩略图中的橙色十字标出了这个投影。'
+        : '这条回波没有落进所选镜头，放大时会默认选中另一个入画的回波。')
+  }
   return report(
     m,
     [

@@ -175,6 +175,7 @@ function display(inputs, p, progress = null) {
     if (stills) {
       model = stills[index][value]
       posterImage.src = '/vis/frames/' + model.file
+      showCamera(model.inset)
     } else {
       if (!sceneChanged && model?.adjust) model.adjust(value)
       else model = make(index, inputs)
@@ -331,6 +332,25 @@ async function fullscreen() {
   }
 }
 
+const rayAddress = () => {
+  const turn = /^#ray(?:-([1-6])-(\d{1,5}))?$/.exec(location.hash)
+  return ep.id === 'bevfusion' && turn ? [turn[1] ? +turn[1] - 1 : 1, turn[2] ? +turn[2] : undefined] : null
+}
+async function enlarge(target = null) {
+  pause()
+  const source = model?.inset
+  if (!source) return
+  if (source.projection) {
+    try {
+      const { openProjection } = await import('./depth.js')
+      if (source === model?.inset) openProjection(source.projection, target, () => zoomCamera(source))
+      return
+    } catch (error) {
+      console.warn('相机投影使用静态照片', error)
+    }
+  }
+  zoomCamera(source)
+}
 function bind() {
   for (const event of ['pointermove', 'pointerdown', 'keydown', 'focusin', 'wheel']) {
     player.addEventListener(event, revealControls, { passive: true })
@@ -372,6 +392,7 @@ function bind() {
     if (event.target.id !== 'instant' || !stage || !model.clock) return
     stage.gestureFrame()
     instant = event.target.valueAsNumber
+    positionRuler(instant)
     manual($('#slider').valueAsNumber)
   })
   $('#default').onclick = () => {
@@ -400,10 +421,7 @@ function bind() {
         dialog.close()
     })
   })
-  $('#camera').onclick = () => {
-    pause()
-    zoomCamera(model.inset)
-  }
+  $('#camera').onclick = () => enlarge()
   $('#share').onclick = async () => {
     const link = location.origin + href(route(ep), index)
     try {
@@ -452,7 +470,12 @@ function bind() {
   window.addEventListener('pagehide', () => {
     if (playing) pause()
   })
-  window.addEventListener('hashchange', () => jump(address(location.hash, track.length)))
+  window.addEventListener('hashchange', () => {
+    const target = rayAddress()
+    $('#depth[open]')?.dispatchEvent(new Event('stop-depth'))
+    jump(address(location.hash, track.length))
+    if (target) enlarge(target)
+  })
 }
 
 async function staticMode(lost = false) {
@@ -478,6 +501,15 @@ async function staticMode(lost = false) {
     else display(values)
     status('')
     toast('当前使用预渲染分镜，各幕独立。启用 WebGL 2 可自由旋转与缩放。', 4300)
+    if (ep.id === 'bevfusion') {
+      try {
+        const { stillLenses } = await import('./lessons/reprojection.js')
+        await stillLenses(stills[0])
+        showCamera(model?.inset)
+      } catch {
+        toast('未载入相机数据，可继续查看预渲染分镜。')
+      }
+    }
   } catch {
     status('当前仅显示分镜和文字')
     $('.experiment').hidden = true
@@ -490,6 +522,7 @@ async function start() {
   bind()
   $('#transcript').hidden = true
   player.hidden = false
+  const target = rayAddress()
   jump(address(location.hash, track.length))
   try {
     const [{ Stage }, { prepare }] = await Promise.all([import('./engine/stage.js'), import('./model.js')])
@@ -519,7 +552,8 @@ async function start() {
     if (error.message !== 'WebGL 2') console.warn('使用预渲染分镜', error)
     await (loadPromise ?? staticMode())
   }
-  if (autoplay) play()
+  if (target) await enlarge(target)
+  else if (autoplay) play()
 }
 start().catch((error) => {
   console.error(error)

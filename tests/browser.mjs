@@ -126,9 +126,33 @@ await browserTest(async (browser, origin) => {
         )
         if (await page.isVisible('#camera')) {
           await page.click('#camera')
-          await page.waitForFunction(() => document.querySelector('#zoom img').naturalWidth === 1600)
-          assert.ok((await page.textContent('#zoom p')).includes('投影'))
-          await page.keyboard.press('Escape')
+          if (ep.id === 'bevfusion' && i === 0) {
+            await page.waitForSelector('#depth[open] canvas')
+            assert.ok(page.url().endsWith('#ray-2-6616'))
+            assert.equal(await page.textContent('#ray-measure'), '10.06')
+            assert.equal(await page.textContent('#ray-range'), '11.28')
+            assert.equal(await page.textContent('#ray-pixel'), '(293.5, 438.3) px')
+            assert.equal(await page.inputValue('#ray-amount'), '0')
+            const photo = page.locator('#depth figure')
+            await photo.press('ArrowRight')
+            assert.notEqual(await page.textContent('#ray-id'), '回波 #6616')
+            await photo.press('Enter')
+            assert.equal(await page.textContent('#ray-id'), '回波 #6616')
+            await page.locator('#ray-amount').press('End')
+            assert.equal(await page.getAttribute('#ray-amount', 'aria-valuetext'), '实测点云')
+            for (let k = 0; k < 6; k++) {
+              await page.click('[data-eye="' + k + '"]')
+              assert.ok(page.url().includes('#ray-' + (1 + k) + '-'))
+              assert.equal(await page.isVisible('#ray-pin'), true)
+            }
+            await page.keyboard.press('Escape')
+            await page.waitForSelector('#depth canvas', { state: 'detached' })
+            assert.equal(page.url(), origin + route(ep))
+          } else {
+            await page.waitForFunction(() => document.querySelector('#zoom img').naturalWidth === 1600)
+            assert.ok((await page.textContent('#zoom p')).includes('投影'))
+            await page.keyboard.press('Escape')
+          }
         }
         // Change the actual control. Then check that both the state and the reset
         // survive a round trip without hauling any non-defaults to the next test.
@@ -269,6 +293,14 @@ await browserTest(async (browser, origin) => {
   await fallback.waitForSelector('#studio .host img', { state: 'detached' })
   assert.equal(fallback.url(), origin + '/vis/')
   await fallback.setViewportSize({ width: 375, height: 812 })
+  await fallback.goto(origin + '/vis/bevfusion/#ray-2-6616')
+  await fallback.waitForSelector('#depth .depth-plane')
+  assert.equal(await fallback.textContent('#ray-range'), '11.28')
+  assert.equal(await fallback.textContent('#ray-measure'), '10.06')
+  await fallback.locator('#ray-amount').press('End')
+  assert.equal(await fallback.isVisible('#ray-pin'), true)
+  await fallback.keyboard.press('Escape')
+  await fallback.waitForSelector('#depth canvas', { state: 'detached' })
   for (const ep of series) {
     await fallback.goto(origin + route(ep))
     await fallback.waitForSelector('#player[data-mode="still"] .experiment')

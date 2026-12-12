@@ -179,6 +179,7 @@
         <dl id="metrics"></dl>
         <div id="formula" class="calculation"></div>
         <section id="trace" hidden></section>
+        <a class="return-link" href="/vis/bevfusion/#ray-2-6616">在前视照片里找到回波 #6616 <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></a>
         <a class="bridge" href="/vis/lss/">
       <strong>下一章 · Lift, Splat, Shoot <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></strong>
       <span>雷达回波带有三维坐标。换成一张照片，怎样找回缺失的深度？</span>
@@ -207,7 +208,7 @@
     <section>
       <h2>01 · 这辆卡车在哪里？</h2>
       <img src="/vis/frames/pointpillars-0.webp" alt="点云的三维示意图" loading="lazy" width="1040" height="671">
-      <p>每个点都是一次激光回波。把观察半径从 8 米慢慢拉大，左前方的卡车会由近及远地浮现。橙色标出了落入人工标注框的点。</p><h3>实测点云 · 人工标注</h3><p>同一帧 nuScenes 原始数据有 34,688 条记录，每条含 x、y、z、反射强度和线束编号。以雷达为原点，x 向右、y 向前、z 向上。半径筛选使用水平距离。白色自车和转动的扫描线仅作示意。人工标注写有 495 点，对这里的简化框几何重算得到 479 点。下表保留了两个数。</p>
+      <p>每个点都是一次激光回波。把观察半径从 8 米慢慢拉大，左前方的卡车会由近及远地浮现。橙色标出了落入人工标注框的点。</p><h3>实测点云 · 人工标注</h3><p>同一帧 nuScenes 原始数据有 34,688 条记录，每条含 x、y、z、反射强度和线束编号。以雷达为原点，x 向右、y 向前、z 向上。半径筛选使用水平距离。扫描线连接到 32 路线束在当前方位附近的实测端点。扫描按方位角演示，未还原采集时序。白色自车为示意。人工标注写有 495 点，对这里的简化框几何重算得到 479 点。下表保留了两个数。</p>
     </section>
     <section>
       <h2>02 · 格子中心会跟着点移动吗？</h2>

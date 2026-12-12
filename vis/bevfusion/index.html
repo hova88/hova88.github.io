@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="/assets/fonts.css">
   <link rel="stylesheet" href="/vis/common.css">
   <link rel="stylesheet" href="/vis/player.css">
+  <link rel="stylesheet" href="/vis/depth.css">
   <link rel="modulepreload" href="/vis/engine/stage.js">
   <script type="module" src="/vis/player.js"></script>
 </head>
@@ -199,6 +200,32 @@
       </header>
       <figure><img alt="" width="1600" height="900"><canvas width="1600" height="900" aria-hidden="true"></canvas></figure><p></p>
     </dialog>
+    <dialog id="depth" aria-labelledby="depth-title" autofocus>
+      <header>
+        <div><h2 id="depth-title" tabindex="-1">从像素到回波</h2><span id="ray-total"></span></div>
+        <div class="ray-lenses" role="group" aria-label="选择相机"><button type="button" data-eye="0">前左</button><button type="button" data-eye="1">前视</button><button type="button" data-eye="2">前右</button><button type="button" data-eye="3">后左</button><button type="button" data-eye="4">后视</button><button type="button" data-eye="5">后右</button></div>
+        <button class="tool dismiss" type="button" aria-label="关闭深度演示"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="M5 5l14 14M5 19 19 5"/></svg></button>
+      </header>
+      <figure tabindex="0" aria-label="选择回波。方向键选择相邻点，回车键回到初始点。">
+        <div id="ray-pin" hidden></div>
+      </figure>
+      <div class="ray-foot">
+        <p class="ray-detail" aria-live="polite" aria-atomic="true"><span id="ray-id"></span><span id="ray-pixel"></span></p>
+        <div class="ray-scale">
+          <div>
+            <button id="ray-play" type="button" class="tool" aria-label="演示投影" title="演示投影"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path fill="currentColor" stroke="none" d="M6 4q0-2 2-.9l13 7.8q1.7 1.1 0 2.2L8 20.9Q6 22 6 20Z"/></svg></button>
+            <span>照片</span>
+            <input type="range" id="ray-amount" min="0" max="1000" step="1" aria-label="照片平面到实测深度">
+            <span>点云</span>
+          </div>
+          <p>点选回波，<span>金色</span>标出深度相差 30 厘米以内的点。</p>
+        </div>
+        <div class="ray-pair" aria-live="polite" aria-atomic="true">
+          <p class="ray-distance"><span>雷达水平距离</span><strong id="ray-range"></strong> m</p>
+          <p class="ray-distance"><span>相机光轴深度</span><strong id="ray-measure"></strong> m</p>
+        </div>
+      </div>
+    </dialog>
     <div id="toast" role="status" hidden></div>
   </div>
   <article id="transcript">
@@ -207,7 +234,7 @@
     <section>
       <h2>01 · 同一回波在图像的哪里？</h2>
       <img src="/vis/frames/bevfusion-0.webp" alt="标定的三维示意图" loading="lazy" width="1040" height="671">
-      <p>回到第 6616 号回波。用相机外参、内参和深度除法，把三维位置投到照片上。切换镜头，检查它是否落在视野内。</p><h3>实测点云 · 标定</h3><p>用含采样时刻位姿补偿的 lidar2cam 矩阵，先求相机坐标，再投到 1600×900 原图。正深度、落入图像只是几何可见条件。前视曝光比雷达早约 35.49 ms，静态补偿不能消除其他物体的运动。</p>
+      <p>回到第 6616 号回波。用相机外参、内参和深度除法，把三维位置投到照片上。切换镜头，检查它是否入画。点开照片，沿原来的射线找回深度。</p><h3>实测点云 · 标定</h3><p>用含采样时刻位姿补偿的 lidar2cam 矩阵，先求相机坐标，再投到 1600×900 原图。正深度、落入图像只是几何可见条件。前视曝光比雷达早约 35.49 ms，静态补偿不能消除其他物体的运动。放大演示把照片暂放在光轴前方 4.15 m，沿每个像素的视线把点移回实测深度。中途位置只用于展示几何关系。点的颜色参考照片，点击可检查对应像素和雷达回波编号。</p>
     </section>
     <section>
       <h2>02 · 偏两度，还是同一格吗？</h2>

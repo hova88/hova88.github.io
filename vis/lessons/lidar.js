@@ -5,13 +5,11 @@ import {
   ink,
   samples,
   grid,
-  lines,
   cloud,
   stroke,
   ring,
   marker,
   C,
-  tau,
   ease,
   pipe,
   clamp
@@ -19,14 +17,16 @@ import {
 import { animatePath, report, f, tint, reflectedFrame, locator } from '../engine/illustrate.js'
 import { direct, exhibit } from '../engine/stage.js'
 import { sweep as shade, plate, typeOnPlane } from '../engine/diagram.js'
+import { descend, echo } from '../engine/echo.js'
 import { vehicle, sensorRack } from '../engine/vehicle.js'
 import {
+  boxMembership,
   pillars,
   pointFeatures,
   poolPFN,
   filters,
   duplicates,
-  boxMembership,
+  PROBE,
   egoWorld,
   lidarWorld,
   transform
@@ -66,81 +66,98 @@ export function annotation(m, b, c = C.amber, opacity = 0.94, solid = 0.058, del
   pos[2] -= Math.sin(b.yaw) * delta
   return reflectedFrame(m, pos, [l, h, w], c, b.yaw, opacity, solid)
 }
+const polarFloor = (g) => shade(g, [-1, -0.372, -7], 26)
+const pillarStart = (x, y) => [
+  [x + 2.831, 14.46, -y + 3.214],
+  [x, 2.02, -y]
+]
 function overview(packet, radius) {
   const m = exhibit([11.8, 14.2, 13.8], [-1.25, 1, -6.5]),
     g = m.root
+  // End on the same cell, from the very same camera, that opens the next shot.
+  const box = truck(packet)
+  const [x, y] = bucket(packet, 0.4).chosen.center
   direct(
     m,
     [0, [4.429, 2.636, 5.991], [0.048, 0.936, -0.415]],
-    [0.182, [7.41, 6.8, 9.852], [-0.35, 1.319, -1.259]],
-    [0.5],
-    [1, [8.171, 17.126, 6.781], [-2.229, 1.234, -9.61]]
+    [0.204, [7.41, 6.8, 9.852], [-0.35, 1.319, -1.259]],
+    [0.467],
+    [0.723, [8.171, 16.026, 5.781], [-2.229, 1.234, -9.61]],
+    [1, ...pillarStart(x, y)]
   )
-  shade(g, [-1, -0.372, -7], 26)
-  const selected = truck(packet),
-    contains = boxMembership(selected)
-  const inRange = ([x, y]) => Math.hypot(x, y) <= radius
-  const nearby = packet.points.filter(contains)
-  const illuminated = nearby.filter(inRange)
-  const scan = rawCloud(g, packet, { size: 0.127, filter: inRange })
-  const glints = cloud(g, illuminated.map(lidarWorld), C.amber, 0.214, 0.96)
-  glints.renderOrder = 6
+  polarFloor(g)
+  const { measure, total } = echo(m, packet, box)
+  const rings = group(g)
   for (let r = 5; r <= 35; r += 5) {
-    ring(g, [0, -0.16, 0], r, 0.016, C.white, r % 10 ? 0.113 : 0.249)
+    ring(rings, [0, -0.16, 0], r, 0.016, C.white, r % 10 ? 0.113 : 0.249)
     if (r <= 20 && r % 10 === 0)
-      typeOnPlane(g, r + ' m', [r * 0.7, -0.156, -r * 0.715], 2.665, C.white, 0.626, 0.72)
+      typeOnPlane(rings, r + ' m', [r * 0.7, -0.156, -r * 0.715], 2.665, C.white, 0.626, 0.72)
+  }
+  for (const circle of rings.children) {
+    const { opacity } = circle.material
+    m.animate((t) => {
+      circle.material.opacity = opacity * (1 - ease((t - 0.778) / 0.202))
+    })
   }
   const car = vehicle(g, [0, 0, 0.05])
   sensorRack(car)
-  ring(g, [0, 0.025, 0], radius, 0.064, C.ice, 0.67)
-  const sweep = group(g)
-  const rays = []
-  for (let i = 0; i <= 28; i++) {
-    const a = i * 0.021
-    rays.push([
-      [0, 1.93, 0],
-      [Math.sin(a) * radius, 0.08, -Math.cos(a) * radius]
-    ])
-  }
-  lines(sweep, rays, C.ice, 0.067)
-  stroke(sweep, rays[0], C.ice, 0.69)
-  const b = selected
-  annotation(m, b, C.amber, 0.93, 0.025)
-  m.label([-4.24, 4.2, -14.2], '卡车 · 框内 ' + illuminated.length + ' 点', C.amber, [14, 5])
+  const wire = annotation(m, box, C.amber, 0.824, 0.023)
+  m.label([-4.24, 4.2, -14.2], '', C.amber, [14, 5])
+  const label = m.labels.at(-1)
   m.label([0.25, 2.12, 0], 'LIDAR_TOP', C.ice, [-35, 0])
-  m.animate((t) => (sweep.rotation.y = t * tau + 2.909))
+  const probe = packet.points[PROBE]
   m.trace = {
     title: '用导出的几何框重新计数',
     head: ['统计口径', '点数'],
     rows: [
       ['全帧', packet.points.length],
-      ['当前半径', scan.geometry.attributes.position.count],
-      ['半径内 · 卡车框', illuminated.length],
-      ['整帧 · 卡车框', nearby.length],
-      ['原标注字段 numLidarPoints', b.numLidarPoints]
+      ['当前半径', 0],
+      ['半径内 · 卡车框', 0],
+      ['整帧 · 卡车框', total],
+      ['原标注字段 numLidarPoints', box.numLidarPoints]
     ],
     note:
       '原始标注记录了 ' +
-      b.numLidarPoints +
+      box.numLidarPoints +
       ' 点。本站将各点移至框心，绕竖轴反向旋转 ' +
-      b.yaw +
+      box.yaw +
       ' 弧度后，检查它是否同时落在长、宽、高的半尺寸内。对这份仅保留偏航角和有限小数位的框，重算得到 ' +
-      nearby.length +
-      ' 点。两种计数有差异，现有导出信息不足以确定全部原因。'
+      total +
+      ' 点。两种计数有差异，现有导出信息不足以确定全部原因。第 ' +
+      probe[4] +
+      ' 号线束的回波 #' +
+      PROBE +
+      ' 距雷达的水平距离为 ' +
+      Math.hypot(probe[0], probe[1]).toFixed(2) +
+      ' m。'
   }
-  return report(
-    m,
-    [
-      ['全帧', '34,688'],
-      ['范围内', scan.geometry.attributes.position.count.toLocaleString('en-US')],
-      ['当前框内', illuminated.length + ' 点']
-    ],
-    'r = √(x² + y²)',
-    [
-      ['回波', C.ice],
-      ['标注', C.amber]
-    ]
-  )
+  m.adjust = (value) => {
+    const [all, inside] = measure(value)
+    label.caption = '卡车 · 框内 ' + inside + ' 点'
+    m.trace.rows[1][1] = all
+    m.trace.rows[2][1] = inside
+    return report(
+      m,
+      [
+        ['全帧', packet.points.length.toLocaleString('en-US')],
+        ['范围内', all.toLocaleString('en-US')],
+        ['当前框内', inside + ' 点']
+      ],
+      'r = √(x² + y²)',
+      [
+        ['回波', C.ice],
+        ['标注', C.amber]
+      ]
+    )
+  }
+  m.animate((t) => {
+    const fade = 1 - ease((t - 0.824) / 0.176)
+    wire.children.forEach((e) => {
+      e.material.opacity = fade * (e.isMesh ? 0.023 : 0.824)
+    })
+    label.hidden = t > 0.896
+  })
+  return m.adjust(radius)
 }
 
 function bucket(packet, width) {
@@ -163,8 +180,7 @@ function pillarView(packet, width) {
     const h = Math.max(0.04, ...ids.map((i) => packet.points[i][2] + 1.84))
     specs.push([[dx, h / 2, -dy], [width * 0.87, h, width * 0.87], tint(0x253234, 0x8cb3b9, h / 5.4)])
   }
-  direct(m, [0, [x + 7.1, 8.26, -y + 6.8]], [0.485], [1, [x + 3.294, 3.52, -y + 6.811]])
-  shade(g, [x, -0.078, -y], 7)
+  direct(m, [0, ...pillarStart(x, y)], [0.348], [1, [x + 3.294, 3.52, -y + 6.811]])
   const columns = samples(g, specs, 0.134, { edge: 0.09 })
   const tops = specs.map(([p, d, c]) => [[p[0], d[1] + 0.005, p[2]], [d[0], 0.009, d[2]], c])
   const caps = samples(g, tops, 0.55, { edge: 0.16 })
@@ -188,10 +204,16 @@ function pillarView(packet, width) {
   marker(g, [x, mean[1], -y], 0.047, C.amber)
   m.label([x, 4.17, -y], '格心轴', C.amber)
   m.label(mean, '点均值', C.mint)
+  const columnLabels = m.labels.slice()
+  const matter = g.children.slice()
+  polarFloor(g)
   m.animate((t) => {
-    selected.scale.y = 0.05 + 0.95 * ease(t * 2.5 + 0.24)
-    caps.scale.y = columns.scale.y = 0.06 + 0.94 * ease(t * 3.4 + 0.11)
+    for (const obj of matter) obj.visible = t > 0.044
+    columnLabels.forEach((l) => (l.hidden = t < 0.156))
+    selected.scale.y = 0.055 + 0.945 * ease((t - 0.045) * 4.89)
+    caps.scale.y = columns.scale.y = 0.012 + 0.988 * ease((t - 0.075) * 4.463)
   })
+  descend(m, packet, truck(packet), 34)
   return report(
     m,
     [

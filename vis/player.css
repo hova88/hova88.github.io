@@ -300,6 +300,11 @@ main,
     0 0 0 1px #eee6d745,
     0 10px 48px #0607047d;
 }
+/* Keep the inset off the scanner, car roof and ray origin. */
+[data-lesson='bevfusion'] #player:not(.expanded) #camera {
+  top: calc(var(--top) + 1.5%);
+  bottom: auto;
+}
 .scope img,
 .scope canvas,
 #zoom img,
@@ -1607,4 +1612,13 @@ thead {
   .quiet :is(.show-nav, .tools) {
     opacity: 0.12;
   }
+}
+.return-link {
+  display: inline-flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 14px;
+  color: var(--accent);
+  margin-top: 14px;
+  padding-block: 8px;
 }

@@ -38,6 +38,15 @@ test('catalogue and social previews use a dedicated shot for every chapter', () 
   photo('dawn', 2880, 1620)
 })
 
+test('all 3D chapter stills use the same projection frame', () => {
+  for (const { id } of series) {
+    const steps = JSON.parse(readFileSync('vis/frames/' + id + '.json'))
+    for (const states of steps)
+      for (const { file } of Object.values(states))
+        photo(file.replace(/\.webp$/, ''), 1040, 671, 'vis/frames/')
+  }
+})
+
 test('the four lenses and six section views have both tall and wide exposures', () => {
   const files = [
     'hero',
