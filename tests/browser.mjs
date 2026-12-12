@@ -176,6 +176,37 @@ await browserTest(async (browser, origin) => {
           (text) => document.querySelector('#metrics').textContent === text,
           expectedText(expected)
         )
+        if (ep.id === 'diffusiondrive') {
+          assert.equal(await page.locator('#waypoint').isVisible(), i === 1 || i === 2)
+          assert.equal(await page.locator('#barrier').isVisible(), i === 3)
+          const waitValue = (v) =>
+            page.waitForFunction((s) => document.querySelector('#outcome strong').textContent === s, v)
+          if (i === 1) {
+            await waitValue('1.86%')
+            await page.selectOption('#waypoint', '5')
+            await waitValue('100.00%')
+            await page.click('#default')
+            await waitValue('1.86%')
+            assert.equal(await page.inputValue('#waypoint'), '11')
+          }
+          if (i === 2) {
+            await page.selectOption('#waypoint', '12')
+            await waitValue('0.314 m')
+            await page.click('#learn')
+            assert.match(await page.textContent('#trace tr.highlight'), /^12/)
+            await page.keyboard.press('Escape')
+            await page.click('#default')
+            await waitValue('0.827 m')
+          }
+          if (i === 3) {
+            await waitValue('右转')
+            await page.click('#barrier')
+            await waitValue('直行')
+            assert.equal(await page.textContent('#barrier'), '放回路障')
+            await page.click('#default')
+            await waitValue('右转')
+          }
+        }
         if (ep.id === 'bevfusion' && i === 2) {
           const check = async (n, expected) => {
             await page.selectOption('#omit', String(n))

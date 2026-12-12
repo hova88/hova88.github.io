@@ -6,38 +6,20 @@ import {
   pipe,
   ring,
   stroke,
-  lerp,
   ease,
   cloud,
   box,
   samples,
-  paint,
   frame,
   ribbon,
-  arrow,
-  random
+  arrow
 } from '../engine/geometry.js'
-import { f, report, tint, animatePath, track, locator, reflectedFrame, pulse } from '../engine/illustrate.js'
+import { f, report, tint, track, locator, reflectedFrame, pulse } from '../engine/illustrate.js'
 import { direct, exhibit } from '../engine/stage.js'
 import { causeway } from '../engine/causeway.js'
 import { vehicle, radiograph } from '../engine/vehicle.js'
 import { junction, cyclist } from '../engine/street.js'
-import {
-  gap,
-  rad,
-  bicycle,
-  egoAt,
-  plan,
-  path2,
-  path3,
-  radius,
-  roadPoint,
-  angle,
-  sagitta,
-  proposals,
-  rank,
-  barrier
-} from './motion.js'
+import { gap, rad, bicycle, egoAt, plan, path2, radius, roadPoint, angle, sagitta } from './motion.js'
 
 function rideView(eye = [12.35, 17.51, 10.03], focus = [-1.94, 0.5, -9.4], details = true) {
   const m = exhibit(eye, focus)
@@ -447,163 +429,4 @@ function neighbor(d) {
 }
 export function vad(step, v) {
   return [vectorize, boundary, direction, neighbor][step](v[step])
-}
-
-const branches = ['左转', '直行', '右转'],
-  colors = [C.ice, C.amber, C.purple]
-function diffusionView() {
-  const m = rideView([2.47, 34.7, 13.882], [-0.741, 0.64, -10.89], true)
-  m.angle = 38.6
-  vehicle(m.root, [0, 0, 0.83])
-  return m
-}
-function prior(data, n) {
-  const m = diffusionView()
-  direct(m, [0, [-3.017, 6.87, 11.51], [0.053, 0.72, -6.24]], [0.491], [1, [2.25, 37.9, 11.72]])
-  for (const t of data) {
-    const path = t.anchor.map(([x, z], k) => {
-      const amount = (t.i - (n - 1) / 2) * 0.34 * ease(k / 9)
-      return [x + amount * (t.side === 0), 0.12 + t.i * 0.066, z + amount * (t.side !== 0)]
-    })
-    const c = colors[t.side + 1]
-    ribbon(m.root, path, 0.084, c, 0.942)
-    ribbon(m.root, path, 0.287, c, 0.091)
-    cloud(m.root, path, c, 0.151)
-    animatePath(m, path, c, 0.115, 1, t.i / n)
-    if (t.i === 0) m.label(path.at(-1), branches[t.side + 1], c, [0, -8])
-  }
-  return report(
-    m,
-    [
-      ['先验', '3 种'],
-      ['候选数', data.length],
-      ['未来采样', data.length * 16 + ' 点']
-    ],
-    'N = 3 × ' + n,
-    [
-      ['左', C.ice],
-      ['直', C.amber],
-      ['右', C.purple]
-    ]
-  )
-}
-function diffuse(data, sigma, denoise = null) {
-  const m = diffusionView(),
-    g = m.root
-  direct(m, [0, [-0.57, 38.921, 10.301]], [1, [5.31, 36.64, 10.18]])
-  const stage = ['noisy', 'mid', 'final'][denoise ?? 0]
-  let err = 0
-  for (const t of data) {
-    const c = colors[t.side + 1]
-    const path = path3(t[stage], 0.129 + t.i * 0.06)
-    for (let i = 1; i < path.length; i++)
-      err += gap(t[stage][i], denoise == null ? t.anchor[i] : t.final[i]) ** 2
-    if (t.i === 0) {
-      const track = path3(t.anchor, 0.07)
-      ribbon(g, track, 0.419, c, 0.127)
-      stroke(g, track, C.white, 0.69, 0.34)
-      m.label(path.at(-1), branches[t.side + 1], c, [0, -8])
-    }
-    const cable = stroke(g, path, c, 0.96)
-    const handle = cloud(g, path, c, 0.151)
-    const diff = denoise == null ? t.anchor : denoise === 2 ? t.mid : t.noisy
-    m.animate((time) => {
-      const phase = denoise === 0 ? 1 : ease(time * 2.57 + 0.22)
-      for (const obj of [cable, handle]) {
-        const attr = obj.geometry.attributes.position
-        for (let j = 0; j < path.length; j++) {
-          const [x, z] = diff[j]
-          attr.setXYZ(j, lerp(x, path[j][0], phase), path[j][1], lerp(z, path[j][2], phase))
-        }
-        attr.needsUpdate = true
-      }
-    })
-  }
-  const error = Math.sqrt(err / (16 * data.length))
-  return report(
-    m,
-    [
-      ['候选', data.length + ' 条'],
-      [denoise == null ? '噪声系数' : '反向步', denoise == null ? f(sigma) : denoise + ' / 2'],
-      ['均方根偏差', f(error) + ' m']
-    ],
-    denoise == null ? 'xₜ = √ᾱₜ a + σₜ ε' : 'xₛ = √ᾱₛ x̂₀ + σₛ ε̂',
-    [
-      ['锚点', C.white],
-      ['候选', C.amber]
-    ]
-  )
-}
-function ranking(data, command) {
-  const m = diffusionView(),
-    g = m.root
-  const sorted = rank(data, command - 1)
-  const [winner] = sorted
-  for (const item of sorted.slice().reverse()) {
-    const path = path3(item.final, winner === item ? 0.19 : 0.071)
-    if (item === winner) track(m, path, C.mint, 0.207)
-    else stroke(g, path, C.gray, 0.81)
-  }
-  const obstacle = spot(barrier, 1.09)
-  reflectedFrame(m, obstacle, [2.7, 2.18, 2], C.amber, 0, 0.84, 0.091)
-  direct(
-    m,
-    [0],
-    [0.704, [2.161, 26.617, 13.474], [-0.15, 0.55, -11.19]],
-    [1, [4.078, 21.549, 14.344], [-0.15, 0.55, -11.19]]
-  )
-  const concrete = paint(0x8f8271, 0.04, 0.793)
-  for (const sign of [-1, 1]) {
-    const p = box(g, [obstacle[0] + sign * 0.687, 0.624, obstacle[2]], [1.309, 1.21, 0.821], concrete, 0.076)
-    p.castShadow = true
-    box(g, [obstacle[0] + sign * 0.687, 0.946, obstacle[2] + 0.417], [1.22, 0.219, 0.018], ink(C.amber))
-    for (let j = -2; j <= 2; j++) {
-      const slant = box(
-        g,
-        [obstacle[0] + sign * 0.687 + j * 0.224, 0.946, obstacle[2] + 0.426],
-        [0.114, 0.25, 0.017],
-        ink(0x29241f)
-      )
-      slant.rotation.z = 0.419 * sign
-    }
-  }
-  m.label(obstacle, '障碍物', C.amber)
-  m.label(spot(winner.final.at(-1), 0.82), branches[winner.side + 1] + ' · ' + f(winner.score), C.mint)
-  m.trace = {
-    title: '排名最高的候选',
-    head: ['分支 / 序号', '最近距离 m', '弯折项', '得分'],
-    rows: sorted
-      .slice(0, 6)
-      .map((r) => [
-        branches[r.side + 1] + ' / ' + (r.i + 1),
-        f(r.clearance),
-        f(0.08 * r.bend, 3),
-        f(r.score, 3)
-      ]),
-    selected: 0,
-    note: '从 10 分起，意图不符扣 3 分，邻近项扣 4 exp(−d²/3) 分。d 为采样点到障碍中心的最小距离。弯折项为坐标二阶差分模长之和乘 0.08。示例排序函数与原模型分开。'
-  }
-  return report(
-    m,
-    [
-      ['意图', branches[command]],
-      ['最高分', f(winner.score, 3)],
-      ['入选', branches[winner.side + 1]]
-    ],
-    'S = 10 − 偏航惩罚 − 邻近惩罚 − 弯折项',
-    [
-      ['入选', C.mint],
-      ['备选', C.gray],
-      ['障碍', C.amber]
-    ]
-  )
-}
-export function diffusiondrive(step, v) {
-  const data = proposals(v[0], v[1], random(111))
-  return [
-    () => prior(data, v[0]),
-    () => diffuse(data, v[1]),
-    () => diffuse(data, v[1], v[2]),
-    () => ranking(data, v[3])
-  ][step]()
 }

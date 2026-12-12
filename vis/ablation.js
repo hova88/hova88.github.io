@@ -8,6 +8,22 @@ export function cellPicker(canvas, listener) {
   experiment.append(select)
   select.hidden = true
   select.addEventListener('change', () => listener(Number(select.value)))
+  tap(canvas, select, (x, y) => listener(null, x, y))
+  return function show(data, index, showText = true) {
+    select.hidden = !data
+    if (!data) return
+    if (!showText && select.length && select.value === String(index)) return
+    if (!select.length) {
+      select.add(new Option('移去一格', '-1'))
+      data.cells.forEach((name, i) => select.add(new Option('移去' + name, String(i))))
+    }
+    select.options[0].text = index === -1 ? '移去一格' : '全部保留'
+    select.value = String(index)
+    if (showText) document.querySelector('#intro').textContent = data.description
+  }
+}
+
+function tap(canvas, select, listener) {
   let down = null
   canvas.addEventListener(
     'pointerdown',
@@ -39,20 +55,55 @@ export function cellPicker(canvas, listener) {
       const hit = down
       down = null
       if (!select.hidden && hit?.id === e.pointerId && Math.hypot(e.clientX - hit.x, e.clientY - hit.y) <= 6)
-        listener(null, e.clientX, e.clientY)
+        listener(e.clientX, e.clientY)
     },
     true
   )
-  return function show(data, index, showText = true) {
-    select.hidden = !data
-    if (!data) return
-    if (!showText && select.length && select.value === String(index)) return
-    if (!select.length) {
-      select.add(new Option('移去一格', '-1'))
-      data.cells.forEach((name, i) => select.add(new Option('移去' + name, String(i))))
+}
+// The same future point stays selected across the noise and reversal shots.
+// In the latter, the reader may also pick a bead on any of the three tiers.
+export function diffusionControls(stage, listener, toggle) {
+  const obstacle = document.createElement('button')
+  obstacle.id = 'barrier'
+  obstacle.type = 'button'
+  obstacle.hidden = true
+  obstacle.addEventListener('click', toggle)
+  document.querySelector('.experiment').append(obstacle)
+  const select = document.createElement('select')
+  select.id = 'waypoint'
+  select.setAttribute('aria-label', '追踪哪一个未来路点')
+  for (let i = 1; i <= 16; i++) select.add(new Option('第 ' + i + ' 点', String(i)))
+  document.querySelector('.experiment').append(select)
+  select.hidden = true
+  select.addEventListener('change', () => listener(+select.value))
+  tap(stage.canvas, select, (x, y) => {
+    const nodes = stage.model?.probe?.nodes
+    if (!nodes) return
+    const rect = stage.canvas.getBoundingClientRect()
+    let best = 18,
+      chosen
+    for (const { object, index } of nodes) {
+      const q = object.getWorldPosition(object.position.clone()).project(stage.camera)
+      if (q.z > 1 || q.z < -1) continue
+      const distance = Math.hypot(
+        x - rect.left - ((q.x + 1) * rect.width) / 2,
+        y - rect.top - ((1 - q.y) * rect.height) / 2
+      )
+      if (distance < best) {
+        best = distance
+        chosen = index
+      }
     }
-    select.options[0].text = index === -1 ? '移去一格' : '全部保留'
-    select.value = String(index)
-    if (showText) document.querySelector('#intro').textContent = data.description
+    if (chosen) listener(chosen)
+  })
+  return (model) => {
+    obstacle.hidden = !model?.barrier
+    if (!obstacle.hidden) {
+      const label = model.barrier.blocked ? '撤走路障' : '放回路障'
+      if (obstacle.textContent !== label) obstacle.textContent = label
+    }
+    select.hidden = !model?.probe
+    if (!select.hidden && select.value !== String(model.probe.target))
+      select.value = String(model.probe.target)
   }
 }

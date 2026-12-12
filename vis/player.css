@@ -511,7 +511,7 @@ main,
   flex-wrap: wrap;
   line-height: 1.3;
 }
-#omit {
+:is(#omit, #waypoint, #barrier) {
   position: absolute;
   right: 0;
   bottom: -7px;
@@ -524,7 +524,11 @@ main,
   color-scheme: dark;
   cursor: pointer;
 }
-#omit option {
+#barrier:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.29em;
+}
+:is(#omit, #waypoint) option {
   background: #191918;
   color: var(--bright);
 }
@@ -1616,6 +1620,8 @@ thead {
   .viewport-header,
   .adjust,
   #omit,
+  #waypoint,
+  #barrier,
   .steps,
   .resources,
   .deck,
@@ -1626,7 +1632,7 @@ thead {
       opacity 0.55s,
       transform 0.65s cubic-bezier(0.24, 0.65, 0.19, 1);
   }
-  .quiet :is(.show-nav, .viewport-header, .resources, .adjust, .steps, #omit) {
+  .quiet :is(.show-nav, .viewport-header, .resources, .adjust, .steps, #omit, #waypoint, #barrier) {
     opacity: 0;
   }
   .quiet .deck {

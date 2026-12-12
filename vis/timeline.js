@@ -22,6 +22,7 @@ export function sceneAt(track, time) {
 // If the action itself changes between takes, start each new take at the same pose.
 const retakes = new Set([
   'uniad:3',
+  'diffusiondrive:2',
   'waymo-world-model:0',
   'tesla-fsd-v15:2',
   'tesla-fsd-v15:3',

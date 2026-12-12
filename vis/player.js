@@ -41,10 +41,14 @@ let stage,
   setControl,
   model,
   renderKey,
+  earlierInputs,
   renderFrame = 0,
   instant = null,
   sceneChanged = true
 let showCell,
+  showDiffusion,
+  chosenWaypoint,
+  blocked = true,
   sampler,
   omitted = -1,
   vertical = 0.35
@@ -117,7 +121,12 @@ function manual(val) {
   values[index] = val
   setControl(val, vertical)
   $('#default').hidden =
-    instant === null && omitted < 0 && vertical === 0.35 && values.every((v, i) => v === defaults[i])
+    instant === null &&
+    blocked &&
+    chosenWaypoint === undefined &&
+    omitted < 0 &&
+    vertical === 0.35 &&
+    values.every((v, i) => v === defaults[i])
   cancelAnimationFrame(renderFrame)
   renderFrame = requestAnimationFrame(() => {
     renderFrame = 0
@@ -133,13 +142,22 @@ function mountControl() {
     : undefined
   setControl = sampler && index === 2 ? sampler.coordinates(sampleAt) : parameter(ctl, manual, available)
   setControl(values[index], vertical)
-  $('#default').hidden = values.every((v, i) => v === defaults[i])
+  $('#default').hidden = blocked && chosenWaypoint === undefined && values.every((v, i) => v === defaults[i])
 }
 function normalText() {
   $('.ending').hidden = true
   activeScript = false
   take = -1
-  $('#intro').textContent = ep.steps[index].text
+  const stillText =
+    stills &&
+    ep.id === 'diffusiondrive' &&
+    [
+      '白点给出三种走法。每条彩线上有 16 个未来位置。改变每支的样本数，看看总数怎样变化。',
+      '观察第 11 个路点。提高噪声，左转和直行的两座峰越来越宽，它们的重叠率会怎样变化？',
+      '沿金线从上往下看。左转轨迹的第 11 个点经过两次去噪，离目标还有多远？',
+      '前方有路障，同一批候选会随导航方向重新打分。比较左转、右转与直行三次选择。'
+    ][index]
+  $('#intro').textContent = stillText || ep.steps[index].text
   $('#caption').textContent = ep.steps[index].title
   $('#caption').hidden = false
 }
@@ -177,7 +195,8 @@ function selectStep(n) {
 }
 function display(inputs, p, progress = null) {
   if (!make && !stills) return
-  const key = index + '#' + inputs.join(',') + '/' + omitted + '/' + vertical
+  const key =
+    index + '#' + inputs.join(',') + '/' + omitted + '/' + vertical + '/' + chosenWaypoint + '/' + blocked
   if (renderKey !== key) {
     const value = inputs[index]
     const isVirtual = ep.id === 'tesla-fsd-v15' && index === 4
@@ -186,8 +205,15 @@ function display(inputs, p, progress = null) {
       posterImage.src = '/vis/frames/' + model.file
       showCamera(model.inset)
     } else {
-      if (!sceneChanged && model?.adjust) model.adjust(value, vertical)
-      else model = make(index, inputs, { omit: omitted, vertical })
+      // A model can update its own slider in place. Earlier steps may have
+      // supplied different samples or noise when a narration starts or ends.
+      const upstream = inputs.slice(0, index).join(',')
+      if (!sceneChanged && model?.adjust && upstream === earlierInputs)
+        model.adjust(value, model.probe ? chosenWaypoint : vertical)
+      else {
+        model = make(index, inputs, { omit: omitted, vertical, target: chosenWaypoint, blocked })
+        earlierInputs = upstream
+      }
       const floatView = isVirtual && !sceneChanged && activeScript
       if (isVirtual && manualAngle) {
         topDown = manualAngle = false
@@ -205,6 +231,9 @@ function display(inputs, p, progress = null) {
     $('.calculation').hidden = false
   }
   showCell?.(model.ablation, omitted, !activeScript)
+  showDiffusion?.(model)
+  if (!activeScript && model.barrier)
+    $('#intro').textContent = model.barrier.description || ep.steps[index].text
   if (!activeScript && model.sheet)
     $('#intro').textContent =
       '拖动曲面上的交点，四个橙色圆盘会跟着变大或缩小。面积表示权重，支柱高度表示特征值。把点拖到角上试试。'
@@ -228,6 +257,8 @@ function sync(t) {
   if (!activeScript) {
     instant = null
     activeScript = true
+    blocked = true
+    chosenWaypoint = undefined
     omitted = -1
     vertical = 0.35
     $('#default').hidden = true
@@ -437,6 +468,8 @@ function bind() {
     manual($('#slider').valueAsNumber)
   })
   $('#default').onclick = () => {
+    blocked = true
+    chosenWaypoint = undefined
     instant = null
     omitted = -1
     vertical = 0.35
@@ -530,6 +563,16 @@ function sampleAt(u, v) {
   vertical = v
   manual(u)
 }
+function choosePoint(point) {
+  if (!model?.probe || !stage) return
+  chosenWaypoint = point === model.probe.home ? undefined : point
+  manual(model.probe.value)
+}
+function toggleBarrier() {
+  if (!model?.barrier || !stage) return
+  blocked = !model.barrier.blocked
+  manual(model.barrier.command)
+}
 function removeCell(choice, x, y) {
   if (!model?.ablation || !stage) return
   if (choice === null) {
@@ -545,6 +588,10 @@ async function staticMode(lost = false) {
   omitted = -1
   showCell?.()
   showCell = null
+  showDiffusion?.()
+  showDiffusion = null
+  blocked = true
+  chosenWaypoint = undefined
   sampler = null
   vertical = 0.35
   if (lost) {
@@ -565,6 +612,7 @@ async function staticMode(lost = false) {
     const res = await fetch('/vis/frames/' + ep.id + '.json')
     if (!res.ok) throw Error('frames')
     stills = await res.json()
+    if (!activeScript) normalText()
     // A lost graphics context can leave an arbitrary slider value with no
     // recorded counterpart. Start with the real default still for each scene.
     defaults.forEach((value, i) => (values[i] = value))
@@ -626,7 +674,7 @@ async function start() {
       }
     })
     const build = await prepare(ep)
-    const picker = ep.id === 'bevfusion' ? await import('./ablation.js') : null
+    const picker = ['bevfusion', 'diffusiondrive'].includes(ep.id) ? await import('./ablation.js') : null
     const plane = ['lss', 'bevfusion', 'bevformer'].includes(ep.id) ? await import('./sampling.js') : null
     if (!stage) return
     if (plane && ep.id !== 'bevformer') plane.slide(stage, manual)
@@ -635,7 +683,9 @@ async function start() {
       sampler.probe(stage, sampleAt)
       if (index === 2) mountControl()
     }
-    if (picker) showCell = picker.cellPicker(stage.canvas, removeCell)
+    if (picker && ep.id === 'bevfusion') showCell = picker.cellPicker(stage.canvas, removeCell)
+    if (picker && ep.id === 'diffusiondrive')
+      showDiffusion = picker.diffusionControls(stage, choosePoint, toggleBarrier)
     make = build
     if (activeScript) sync(time)
     else display(values)

@@ -8,7 +8,10 @@ export function travel(t, speed, decel = 0) {
   const moving = decel > 0 ? Math.min(t, speed / decel) : t
   return speed * moving - 0.5 * decel * moving ** 2
 }
-export const bicycle = (t, speed, brake = false) => [-8 + travel(t, speed, brake ? (speed * speed) / 8.6 : 0), -15]
+export const bicycle = (t, speed, brake = false) => [
+  -8 + travel(t, speed, brake ? (speed * speed) / 8.6 : 0),
+  -15
+]
 export const egoAt = (t, a = 0) => [0, -travel(t, 7.5, a)]
 export function plan(speed, probability, weight) {
   const options = Array.from({ length: 21 }, (_, i) => {
@@ -41,7 +44,8 @@ export function branch(side, length) {
   return [side * (6 * (1 - Math.cos(theta)) + Math.max(0, length - 9 - arcLength)), -9 - 6 * Math.sin(theta)]
 }
 export const branchPath = (side, n = 16) => path2(n, (u) => branch(side, u * 25.6))
-export const gaussian = (rand) => Math.sqrt(-2 * Math.log(Math.max(rand(), 1e-7))) * Math.cos(2 * Math.PI * rand())
+export const gaussian = (rand) =>
+  Math.sqrt(-2 * Math.log(Math.max(rand(), 1e-7))) * Math.cos(2 * Math.PI * rand())
 
 // Deterministic DDIM transition, eta=0. sigma means sqrt(1 - alpha_bar).
 export function ddim(noisy, target, sigma, nextSigma) {
@@ -51,8 +55,10 @@ export function ddim(noisy, target, sigma, nextSigma) {
 }
 export function proposals(n, sigma, random) {
   const tracks = []
-  for (const side of [-1, 0, 1])
-    for (let i = 0; i < n; i++) {
+  // Generate one complete set of branches before drawing the next.
+  // Increasing n thus appends samples without re-rolling existing ones.
+  for (let i = 0; i < n; i++)
+    for (const side of [-1, 0, 1]) {
       const bias = gaussian(random) * 0.44
       const anchor = branchPath(side)
       const denoised = anchor.map(([x, z], j) => {
@@ -67,19 +73,31 @@ export function proposals(n, sigma, random) {
       const mid = next(noisy, sigma, sigma * 0.38)
       tracks.push({ side, i, anchor, noisy, mid, final: next(mid, sigma * 0.38, 0) })
     }
-  return tracks
+  return tracks.sort((a, b) => a.side - b.side)
 }
 export const barrier = [0.41, -21]
-export function rank(tracks, command) {
+export const barrierSize = [2.94, 0.884]
+export function rank(tracks, command, blocked = true) {
   return tracks
     .map((track) => {
       const p = track.final
       const clearance = Math.min(...p.map((pt) => gap(pt, barrier)))
       const bend = p
         .slice(2)
-        .reduce((s, [x, z], i) => s + Math.hypot(x - 2 * p[i + 1][0] + p[i][0], z - 2 * p[i + 1][1] + p[i][1]), 0)
-      const score = 10 - 3 * (command !== track.side) - 4 * Math.exp(-(clearance ** 2) / 3) - 0.08 * bend
-      return { ...track, clearance, score, bend }
+        .reduce(
+          (s, [x, z], i) => s + Math.hypot(x - 2 * p[i + 1][0] + p[i][0], z - 2 * p[i + 1][1] + p[i][1]),
+          0
+        )
+      const clearScore = 10 - 3 * (command !== track.side) - 0.08 * bend
+      const workScore = clearScore - 4 * Math.exp(-(clearance ** 2) / 3)
+      const score = blocked ? workScore : clearScore
+      // Test the line continuously against the illustrated footprint.
+      // Deliberately kept independent of the soft sampled scoring term.
+      let contact = null
+      if (blocked)
+        for (let j = 1; j < p.length && !contact; j++)
+          contact = sightLine(p[j - 1], p[j], barrier, barrierSize)
+      return { ...track, clearance, score, clearScore, workScore, contact, bend }
     })
     .sort((a, b) => b.score - a.score)
 }

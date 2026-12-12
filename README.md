@@ -35,6 +35,8 @@ GitHub Pages 从本仓库的 `master` 根目录发布静态文件。读者无需
 - [LSS 第五幕](https://hova88.github.io/vis/lss/#step-5)可水平拖动峰顶的白点。每条路线沿纵向每半米采样一次，展开推导可核对 41 行代价。山峰居中时两条绕行路线并列最低。
 - [BEVFusion 第四幕](https://hova88.github.io/vis/bevfusion/#step-4)的白色游标将偏移放大五倍。峰值格 84 的中心为 84.5，先加残差，再乘以 0.6 米并加横向起点 −54 米。偏移 0.45 格，预测框移动 27 厘米，卡车静止。
 - [BEVFormer 第一幕](https://hova88.github.io/vis/bevformer/)把列号从 91 调到 87，随后手动切到[第四幕](https://hova88.github.io/vis/bevformer/#step-4)。命中相机从一路变成两路，八个采样点对应的读取总数从 256 增至 512。右侧示意物体查询读取地图，不计入左侧这一次空间交叉注意力。
+- [DiffusionDrive 第二幕](https://hova88.github.io/vis/diffusiondrive/#step-2)可在 16 个路点间切换。第 11 点的噪声系数从 0.24 增至 0.70 时，左转和直行的分布重叠率从 1.86% 升至 55.27%。到第三幕，点任一颗球，金线会连接同一个路点的三次位置。
+- 在 [DiffusionDrive 第一幕](https://hova88.github.io/vis/diffusiondrive/)把每支样本数调到 5，直接切到第四幕，比较撤走和放回路障时的分数。演示的软惩罚仍可能选中穿过路障的轨迹。图中的线段与矩形求交独立于评分。
 - [NAVSIM 第四幕](https://hova88.github.io/vis/navsim/#step-4)用光圈表示评分中的两个乘数。每块玻璃对应一分。切换到越界后，DAC 归零，第二道光圈关闭。
 - [Occ3D 第一幕](https://hova88.github.io/vis/occ3d/)把同一辆卡车分别按 20、40 和 80 厘米划格。展开推导可以核对与网格表面相交的格数、紧挨外部空气的格数，以及每格体积。
 - [FSD 第八幕](https://hova88.github.io/vis/tesla-fsd-v15/#step-8)中，上方滑杆改变来车到达时间。拖动下方两条时间带上的白线，就能停在 4.5 秒模拟中的任一时刻。这个操作不会改变旁白进度。用键盘时，Tab 移到白线上，左右键可逐次移动 0.01 秒。
