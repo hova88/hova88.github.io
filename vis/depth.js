@@ -122,7 +122,9 @@ export function openProjection(source, target, fallback) {
     release()
     fallback()
   })
-  watch(dialog, 'close', release)
+  watch(dialog, 'close', () => {
+    if (!dialog.open) release()
+  })
   watch(dialog, 'stop-depth', release)
   const arrows = { ArrowLeft: [-1, 0], ArrowUp: [0, -1], ArrowRight: [1, 0], ArrowDown: [0, 1] }
   watch(view, 'keydown', (event) => {

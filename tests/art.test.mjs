@@ -38,6 +38,10 @@ test('catalogue and social previews use a dedicated shot for every chapter', () 
   photo('dawn', 2880, 1620)
 })
 
+test('two square projections cover the turn from the windscreen to the side window', () => {
+  assert.notEqual(photo('driver/panel-0', 2323, 2323), photo('driver/panel-64', 2323, 2323))
+})
+
 test('all 3D chapter stills use the same projection frame', () => {
   for (const { id } of series) {
     const steps = JSON.parse(readFileSync('vis/frames/' + id + '.json'))

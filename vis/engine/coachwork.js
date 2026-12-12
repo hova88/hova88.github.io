@@ -263,7 +263,7 @@ const sport = [
   [1.45, 0.024],
   [dPillar, 0]
 ]
-function canopy(body, m, s, variant) {
+export function canopyProfile(variant) {
   const profile = variant === 'estate' ? tourer : variant === 'sport' ? sport : glassRise
   const lift = (z) => Math.max(0, hermite(profile, z))
   const swept = (z) => lift(z) / (variant === 'estate' ? 0.82 : 0.53)
@@ -291,6 +291,10 @@ function canopy(body, m, s, variant) {
       lerp(a, b, u) * sq(1 - u) + lerp(b, c, u) * 2 * u * (1 - u) + lerp(c, d, u) * u * u
     return [s * curve(lx, lx - 0.018 * k, x + 0.031 * k, x), curve(ly, ly + 0.047 * k, y - 0.004 * k, y), z]
   }
+  return { roof, sideLight }
+}
+function canopy(body, m, s, variant) {
+  const { roof, sideLight } = canopyProfile(variant)
   if (variant === 'estate') {
     pipe(
       body,

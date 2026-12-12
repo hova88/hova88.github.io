@@ -1,4 +1,6 @@
 import * as T from '../../assets/vendor/three.js'
+import { crossing } from './crossing.js'
+import { duration as crossingDuration, approachSpeed } from './approach.js'
 import { parkingScores, clipClock } from './experiments.js'
 import { truckSize } from '../engine/kinematics.js'
 import {
@@ -1325,9 +1327,7 @@ function supervision(arrival) {
     [0.811, [5.11, 19.837, 6.752], [-3.341, 0.259, -11.01]],
     [1]
   )
-  junction(g, { z: -16.85, details: false, signals: true })
-  const cross = vehicle(g, [0, 0, -15], 0x8d4f32, -Math.PI / 2, 'estate')
-  const car = vehicle(g)
+  const traffic = crossing(g)
   const origin = [0, 0.055, -15]
   // Keep the two abstract intervals out of the road surface. Only the sample
   // centres follow the counterfactual constant-velocity tracks.
@@ -1356,23 +1356,14 @@ function supervision(arrival) {
     }
   ring(zone, origin, 0.56, 0.027, C.hot)
   m.label([0, 0.23, -15], '', C.hot, [22, -28])
-  m.clock = { duration: 4.5, rest: 2 }
+  m.clock = { duration: crossingDuration, rest: 2 }
   // The zebra crossings and the two stop bars are visible. The solid cars
   // approach the bars and ease to rest without blocking either crossing.
   m.animate((t) => {
     const seconds = m.clock.duration * t
-    const halt = (initial, stop) => {
-      const u = Math.min(1, (seconds * 7.5) / (2 * (stop - initial)))
-      return lerp(initial, stop, u * (2 - u))
-    }
-    const a = halt(0, 6.615),
-      b = halt(-19.552, -11.981)
-    car.position.z = -a
-    car.travel(a)
-    cross.position.x = b
-    cross.travel(b + 19.552)
-    main([0, -7.5 * seconds])
-    side([7.5 * (seconds - arrival), -15])
+    traffic.move(seconds)
+    main([0, -approachSpeed * seconds])
+    side([approachSpeed * (seconds - arrival), -15])
   })
   m.adjust = (value) => {
     arrival = value

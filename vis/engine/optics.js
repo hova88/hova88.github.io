@@ -37,9 +37,29 @@ const optics = `
   uniform vec2 pitch;
   uniform vec2 range;
   uniform float aperture;
+  uniform float focusDistance;
+  uniform bool pane;
   float distanceAt(vec2 v){
     float z=texture2D(depth,v).x;
     return range.x*range.y/(range.x+(1.-z)*(range.y-range.x));
+  }
+  // A small entrance pupil. A point in the foreground subtends a
+  // radius f_px * pupilRadius * |1/d - 1/d_focus| in the image.
+  vec3 foreground(vec3 centre,float d) {
+    float radius=clamp(.00384*aperture*(1./d-1./focusDistance),0.,8.1);
+    if(radius<.7) return centre;
+    vec3 sum=centre;
+    float total=1.;
+    float a=6.2831853*fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+    vec2 stepUv=vec2(cos(a),sin(a));
+    for(int i=0;i<18;i++){
+      vec2 sampleAt=p+stepUv*pitch*sqrt((float(i)+.5)/18.)*radius;
+      float w=1.-.84*smoothstep(.18,.78,distanceAt(sampleAt)-d);
+      sum+=w*texture2D(picture,sampleAt).rgb;
+      total+=w;
+      stepUv=mat2(-.737369,.67549,-.67549,-.737369)*stepUv;
+    }
+    return mix(centre,sum/total,smoothstep(.7,1.442,radius));
   }
   // Estimate ambient occlusion in opposing directions, cancelling the
   // first-order depth slope of the road. Limit the radius in metres.
@@ -54,6 +74,7 @@ const optics = `
   void main(){
     float d=distanceAt(p);
     vec3 c=texture2D(picture,p).rgb;
+    if(focusDistance>0. && d<5.) c=foreground(c,d);
     vec2 delta=pitch*clamp(.247*aperture/d,1.15,24.);
     vec2 axis=vec2(.614,.788);
     float obscurity=ambient(delta*axis,d)+ambient(delta*vec2(-axis.y,axis.x),d);
@@ -65,7 +86,7 @@ const optics = `
     vec3 h=texture2D(veil,p).rgb;
     c+=h*vec3(.093,.082,.068);
     float radial=dot((p-.5)*vec2(1.28,1.),(p-.5)*vec2(1.28,1.));
-    c*=1.-.417*smoothstep(.053,.69,radial);
+    if(!pane)c*=1.-.417*smoothstep(.053,.69,radial);
     float Y=dot(c,vec3(.2126,.7152,.0722));
     vec3 tint=mix(vec3(.862,.953,1.039),vec3(1.079,1.005,.927),smoothstep(.019,.315,Y));
     c=mix(vec3(Y),c,.903)*tint;
@@ -107,7 +128,9 @@ export class Lens {
       veil: { value: this.b.texture },
       pitch: { value: new T.Vector2() },
       range: { value: new T.Vector2() },
-      aperture: { value: 0 }
+      aperture: { value: 0 },
+      focusDistance: { value: 0 },
+      pane: { value: false }
     })
     this.ortho = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1)
     this.panel = new T.Mesh(new T.PlaneGeometry(2, 2), this.blur)
@@ -137,6 +160,8 @@ export class Lens {
     pass(this.blur, this.b)
     const cfg = this.finish.uniforms
     cfg.range.value.set(camera.near, camera.far)
+    cfg.focusDistance.value = camera.userData.focusDistance || 0
+    cfg.pane.value = !!camera.userData.pane
     cfg.pitch.value.set(1 / w, 1 / h)
     cfg.aperture.value = h * camera.projectionMatrix.elements[5] * 0.5
     pass(this.finish, null)

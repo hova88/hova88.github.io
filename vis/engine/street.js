@@ -56,7 +56,7 @@ function concrete(street, x, z, s, d, crossing) {
   walk.receiveShadow = true
   walk.castShadow = true
 }
-function signal(fixture, x, z, side) {
+function signal(fixture, x, z, side, paired = false, repeated = false) {
   const frame = group(fixture, [x, 0.135, z])
   frame.rotation.y = side > 0 ? 0 : Math.PI
   const anode = paint(0x54544f, 0.712, 0.37),
@@ -70,7 +70,7 @@ function signal(fixture, x, z, side) {
     [3.31, 0.077, 0.053],
     [4.4, 0.074, 0.062]
   ]
-  for (const [y, r, h] of steps) cyl(frame, [0, y, 0], r, h, anode, 14)
+  if (!repeated) for (const [y, r, h] of steps) cyl(frame, [0, y, 0], r, h, anode, 14)
   for (const at of [3.26, 4.39]) bar(frame, [0, at, 0], [0, at, 0.236], 0.041, anode)
   box(frame, [0, 3.826, 0.229], [0.524, 1.329, 0.148], anode, 0.067)
   box(frame, [0, 3.826, 0.292], [0.48, 1.291, 0.163], black, 0.071)
@@ -84,6 +84,7 @@ function signal(fixture, x, z, side) {
     if (i === 2) {
       const dot = marker(frame, [0, y, 0.427], 0.114, 0x66ed9e)
       dot.scale.z = 0.26
+      if (paired) dot.material.color.setRGB(0.42, 4.64, 1.374)
     }
   }
 }
@@ -290,7 +291,13 @@ function build(z, center, crossing, details, signals, weather, planting) {
           [1.932, 0.015, 0.398],
           crossingColor
         ])
-      if (signals) signal(posts, x + sign * 0.61, z - sign * 5.097, -sign)
+      const paired = signals === 'paired'
+      // Two facing heads per support. Place the near pole on the
+      // approach side of the stripes, clear of the transverse stop bar.
+      const signalAt = z - sign * (paired && sign < 0 ? 8.55 : 5.097)
+      const signalX = x + sign * (paired && sign < 0 ? 0.64 : 0.61)
+      if (signals) signal(posts, signalX, signalAt, -sign, paired)
+      if (paired) signal(posts, signalX, signalAt, sign, true, true)
       paintwork.push([[center + sign * 7.416, 0.005, z - sign * 1.976], [0.176, 0.015, 3.54], 0xbcb5a6])
       for (let k = -2; k <= 2; k++)
         metal.push([[x + sign * 0.976 + k * 0.216, 0.164, z - sign * 5.786], [0.071, 0.026, 0.806], 0x89745c])

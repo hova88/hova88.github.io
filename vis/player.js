@@ -146,6 +146,7 @@ function selectStep(n) {
   $('#overhead').setAttribute('aria-pressed', 'false')
   renderKey = null
   const step = ep.steps[n]
+  if ($('#inside')) $('#inside').hidden = n !== 7
   $('#step-no').textContent = number(n + 1) + '   ' + step.tab
   $('#source').textContent = step.evidence
   titleLines($('#question'), ep, n)
@@ -332,6 +333,32 @@ async function fullscreen() {
   }
 }
 
+function driverAddress() {
+  if (ep.id !== 'tesla-fsd-v15') return null
+  const match = /^#driver(?:-(\d{1,3})-(\d{1,3}))?$/.exec(location.hash)
+  if (!match) return null
+  return {
+    second: match[1] ? clamp(+match[1] / 100, 0, 4.5) : 2,
+    angle: match[2] ? clamp(+match[2] / 10, 0, 64) : null
+  }
+}
+async function inside(target = null) {
+  pause()
+  if (index !== 7) return
+  const second = target?.second ?? $('#instant')?.valueAsNumber ?? 2
+  if (target && !stills && second !== 2) {
+    instant = second
+    $('#default').hidden = false
+    if (stage && model?.clock) display(values)
+  }
+  try {
+    const { openDriver } = await import('./driver.js')
+    if (index === 7) openDriver({ second, angle: target?.angle ?? null, live: !stills })
+  } catch (error) {
+    console.warn('驾驶席暂不可用', error)
+    toast('暂时无法打开驾驶席，请稍后再试。')
+  }
+}
 const rayAddress = () => {
   const turn = /^#ray(?:-([1-6])-(\d{1,5}))?$/.exec(location.hash)
   return ep.id === 'bevfusion' && turn ? [turn[1] ? +turn[1] - 1 : 1, turn[2] ? +turn[2] : undefined] : null
@@ -421,6 +448,7 @@ function bind() {
         dialog.close()
     })
   })
+  if ($('#inside')) $('#inside').onclick = () => inside()
   $('#camera').onclick = () => enlarge()
   $('#share').onclick = async () => {
     const link = location.origin + href(route(ep), index)
@@ -471,15 +499,19 @@ function bind() {
     if (playing) pause()
   })
   window.addEventListener('hashchange', () => {
-    const target = rayAddress()
+    const target = rayAddress(),
+      seat = driverAddress()
     $('#depth[open]')?.dispatchEvent(new Event('stop-depth'))
-    jump(address(location.hash, track.length))
-    if (target) enlarge(target)
+    $('#driver[open]')?.dispatchEvent(new Event('stop-driver'))
+    jump(seat ? 7 : address(location.hash, track.length))
+    if (seat) inside(seat)
+    else if (target) enlarge(target)
   })
 }
 
 async function staticMode(lost = false) {
   if (lost) pause()
+  instant = null
   make = null
   renderKey = null
   stage?.dispose()
@@ -522,8 +554,22 @@ async function start() {
   bind()
   $('#transcript').hidden = true
   player.hidden = false
-  const target = rayAddress()
-  jump(address(location.hash, track.length))
+  const target = rayAddress(),
+    seat = driverAddress()
+  jump(seat ? 7 : address(location.hash, track.length))
+  // Keep a direct link to the seat light. The resting view only needs
+  // two projections. Other instants get their own camera, without first
+  // initialising the overhead view and a second graphics context.
+  if (seat) {
+    player.dataset.mode = 'preview'
+    await inside(seat)
+    const dialog = $('#driver[open]')
+    if (dialog) {
+      await new Promise((resolve) => dialog.addEventListener('close', resolve, { once: true }))
+      if (index === 7 && !document.querySelector('dialog[open]')) $('#inside').focus({ preventScroll: true })
+    }
+    delete player.dataset.mode
+  }
   try {
     const [{ Stage }, { prepare }] = await Promise.all([import('./engine/stage.js'), import('./model.js')])
     stage = new Stage($('.host'), {

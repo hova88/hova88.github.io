@@ -50,7 +50,7 @@ function head({ title, description, path, script, cover }) {
   <link rel="preload" href="/assets/fonts/noto-sans-sc.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/fonts.css">
   <link rel="stylesheet" href="/vis/common.css">
-  <link rel="stylesheet" href="/vis/${script}.css">${path === '/vis/bevfusion/' ? '\n  <link rel="stylesheet" href="/vis/depth.css">' : ''}
+  <link rel="stylesheet" href="/vis/${script}.css">${path === '/vis/bevfusion/' ? '\n  <link rel="stylesheet" href="/vis/depth.css">' : path === '/vis/tesla-fsd-v15/' ? '\n  <link rel="stylesheet" href="/vis/driver.css">' : ''}
   ${script === 'player' ? '<link rel="modulepreload" href="/vis/engine/stage.js">' : '<link rel="preload" href="/assets/fonts/noto-serif-sc.woff2" as="font" type="font/woff2" crossorigin>'}
   <script type="module" src="/vis/${script}.js"></script>
 </head>`
@@ -187,6 +187,34 @@ function dialogue(id, heading, content) {
       ${content}
     </dialog>`
 }
+function driverPlate(e) {
+  if (e.id !== 'tesla-fsd-v15') return ''
+  return `
+    <dialog id="driver" aria-labelledby="driver-title">
+      <figure id="windscreen" aria-label="驾驶席的路口视野。左右拖动或按方向键转头。" tabindex="0">
+        <span id="driver-wait" role="status">正在载入驾驶席…</span>
+      </figure>
+      <header>
+        <div><h2 id="driver-title" tabindex="-1">驾驶席</h2><p id="still-time"></p></div>
+        <button class="tool dismiss" type="button" aria-label="回到俯视路口">${icon('close')}</button>
+      </header>
+      <div class="sightline">
+        <div class="bearing"><span>镜头朝向</span><strong id="look-angle"></strong></div>
+        <div class="turn-head">
+          <div id="look-controls">
+            ${action('look-play', '演示转头', 'play')}
+            <button class="port" type="button" data-gaze="left">左窗</button>
+            <label id="reticle">
+              <input id="gaze" dir="rtl" type="range" min="0" max="64" step="0.1" value="0" aria-label="镜头向左转动的角度">
+            </label>
+            <button type="button" data-gaze="front">前方</button>
+          </div>
+          <p id="field-note" aria-live="polite"></p>
+        </div>
+        <div class="bearing side-bearing"><span>铜色车中心</span><strong id="car-bearing"></strong></div>
+      </div>
+    </dialog>`
+}
 function depthPlate(e) {
   if (e.id !== 'bevfusion') return ''
   const buttons = e.steps[0].control.options
@@ -319,7 +347,12 @@ function lesson(e, i) {
             <div id="passage" hidden></div>
             <output id="outcome" aria-live="off"></output>
           </section>
-          <div class="resources">
+          <div class="resources">${
+            e.id === 'tesla-fsd-v15'
+              ? `
+            <button type="button" id="inside" aria-haspopup="dialog" hidden>坐进驾驶席 ${icon('arrow', 16)}</button>`
+              : ''
+          }
             <button type="button" id="learn" aria-haspopup="dialog"><span>原理与资料</span> ${icon('upRight', 15)}</button>
           </div>
         </div>
@@ -367,7 +400,7 @@ function lesson(e, i) {
         <p class="updated">${credits}</p>
       </div>`
     )}
-    ${dialogue('zoom', '相机原图', `<figure><img alt="" width="1600" height="900"><canvas width="1600" height="900" aria-hidden="true"></canvas></figure><p></p>`)}${depthPlate(e)}
+    ${dialogue('zoom', '相机原图', `<figure><img alt="" width="1600" height="900"><canvas width="1600" height="900" aria-hidden="true"></canvas></figure><p></p>`)}${depthPlate(e)}${driverPlate(e)}
     <div id="toast" role="status" hidden></div>
   </div>
   ${reader(e)}

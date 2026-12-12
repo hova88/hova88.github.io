@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="/assets/fonts.css">
   <link rel="stylesheet" href="/vis/common.css">
   <link rel="stylesheet" href="/vis/player.css">
+  <link rel="stylesheet" href="/vis/driver.css">
   <link rel="modulepreload" href="/vis/engine/stage.js">
   <script type="module" src="/vis/player.js"></script>
 </head>
@@ -76,6 +77,7 @@
             <output id="outcome" aria-live="off"></output>
           </section>
           <div class="resources">
+            <button type="button" id="inside" aria-haspopup="dialog" hidden>坐进驾驶席 <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></button>
             <button type="button" id="learn" aria-haspopup="dialog"><span>原理与资料</span> <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="M5 19 19 5M6 5h13v13"/></svg></button>
           </div>
         </div>
@@ -205,6 +207,30 @@
       </header>
       <figure><img alt="" width="1600" height="900"><canvas width="1600" height="900" aria-hidden="true"></canvas></figure><p></p>
     </dialog>
+    <dialog id="driver" aria-labelledby="driver-title">
+      <figure id="windscreen" aria-label="驾驶席的路口视野。左右拖动或按方向键转头。" tabindex="0">
+        <span id="driver-wait" role="status">正在载入驾驶席…</span>
+      </figure>
+      <header>
+        <div><h2 id="driver-title" tabindex="-1">驾驶席</h2><p id="still-time"></p></div>
+        <button class="tool dismiss" type="button" aria-label="回到俯视路口"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="M5 5l14 14M5 19 19 5"/></svg></button>
+      </header>
+      <div class="sightline">
+        <div class="bearing"><span>镜头朝向</span><strong id="look-angle"></strong></div>
+        <div class="turn-head">
+          <div id="look-controls">
+            <button id="look-play" type="button" class="tool" aria-label="演示转头" title="演示转头"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path fill="currentColor" stroke="none" d="M6 4q0-2 2-.9l13 7.8q1.7 1.1 0 2.2L8 20.9Q6 22 6 20Z"/></svg></button>
+            <button class="port" type="button" data-gaze="left">左窗</button>
+            <label id="reticle">
+              <input id="gaze" dir="rtl" type="range" min="0" max="64" step="0.1" value="0" aria-label="镜头向左转动的角度">
+            </label>
+            <button type="button" data-gaze="front">前方</button>
+          </div>
+          <p id="field-note" aria-live="polite"></p>
+        </div>
+        <div class="bearing side-bearing"><span>铜色车中心</span><strong id="car-bearing"></strong></div>
+      </div>
+    </dialog>
     <div id="toast" role="status" hidden></div>
   </div>
   <article id="transcript">
@@ -248,7 +274,7 @@
     <section>
       <h2>08 · 绿灯亮了，能走吗？</h2>
       <img src="/vis/frames/tesla-fsd-v15-7.webp" alt="监督的三维示意图" loading="lazy" width="1040" height="671">
-      <p>实车停在白线前。假如两车继续匀速前进，两个光点会在方框里共处多久？试着把来车推迟半秒。使用 FSD 时，驾驶人仍须观察道路，随时接管。</p><h3>路口模拟</h3><p>两车假设速度都是 7.5 m/s。每辆车的中心穿过边长 6 m 的方框需要 0.8 s，即到达中心前后各 0.4 s。窗口重叠只是教学冲突条件，并非事故预测或 FSD 反应重现。Tesla 明确要求 FSD (Supervised) 驾驶人保持注意并随时接管。消费者功能和无人 Robotaxi 运营的责任边界不同。</p>
+      <p>实车停在白线前。假如两车继续匀速前进，两个光点会在方框里共处多久？试着把来车推迟半秒。使用 FSD 时，驾驶人仍须观察道路，随时接管。</p><h3>路口模拟</h3><p>坐进驾驶席，时间停在你选的那一刻。金色刻线标出从本车向左转多少度才能对准铜色车的中心。画面宽度随屏幕而变。座舱和路口都是教学模型。俯视图里两辆车在刹车，只有光点以 7.5 m/s 匀速穿过 6 m 的方框，各停留 0.8 s。时间窗重叠不能预测事故或 FSD 的反应。Tesla 要求 FSD (Supervised) 驾驶人保持注意并随时接管。消费者功能和无人 Robotaxi 运营的责任边界不同。</p>
     </section>
     <a class="bridge" href="/vis/#compare">
       <strong>前沿方案对照 <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></strong>

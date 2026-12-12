@@ -1,0 +1,343 @@
+#inside {
+  color: var(--accent);
+  white-space: nowrap;
+}
+#driver {
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background: #0c0d0d;
+  color: var(--bright);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  --edge: max(4.6vw, env(safe-area-inset-left), env(safe-area-inset-right));
+}
+#driver[open] {
+  display: grid;
+  grid-template-columns: 100%;
+  grid-template-rows: minmax(0, 1fr);
+}
+#driver:focus-visible,
+#driver-title:focus {
+  outline: 0;
+}
+#driver header,
+.sightline {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  position: absolute;
+  padding-inline: var(--edge);
+  z-index: 2;
+  border: none;
+  pointer-events: none;
+  backdrop-filter: none;
+}
+#driver :is(button, input, label) {
+  pointer-events: auto;
+}
+#driver header {
+  inset: 0 0 auto;
+  align-items: flex-start;
+  padding-block: max(env(safe-area-inset-top), 4.5dvh) 14dvh;
+  background: linear-gradient(#0b0c0beb, #0b0c0b61 57%, transparent);
+}
+#driver h2 {
+  font-size: clamp(20px, 1.63vw, 33px);
+  line-height: 1.45;
+  font-weight: 470;
+  letter-spacing: 0.086em;
+}
+#still-time {
+  line-height: 1.65;
+  font-size: clamp(12px, 1vw, 17px);
+  color: #e2ded6;
+  margin-top: 4px;
+}
+#driver .dismiss {
+  margin-top: -5px;
+  width: 44px;
+  height: 44px;
+}
+#windscreen {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  margin: 0;
+  touch-action: pan-y pinch-zoom;
+  cursor: grab;
+  background: radial-gradient(ellipse at 53% 39%, #463d34, transparent 83%);
+}
+#windscreen:active {
+  cursor: grabbing;
+}
+#windscreen:focus-visible {
+  outline-offset: -4px;
+}
+#windscreen canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+#windscreen .plate-face {
+  display: block;
+  position: absolute;
+  width: calc(var(--plane) * 2);
+  height: calc(var(--plane) * 2);
+  max-width: none;
+  left: calc(50% - var(--plane));
+  top: calc(50% - var(--plane));
+  will-change: transform;
+  user-select: none;
+  pointer-events: none;
+  backface-visibility: hidden;
+}
+#driver[data-mode='nodal'] #windscreen:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, transparent 44%, #04030234 100%);
+  pointer-events: none;
+}
+#driver-wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 8vw;
+  color: var(--bright);
+  z-index: 1;
+  text-align: center;
+  background: #0d0e0d;
+}
+#driver:is(:not([data-mode]), [data-mode='unavailable']) .sightline {
+  visibility: hidden;
+}
+.sightline {
+  align-items: center;
+  inset: auto 0 0;
+  padding-block: 18dvh max(5dvh, env(safe-area-inset-bottom));
+  background: linear-gradient(transparent, #0b0c0bb3 50%, #0b0c0bf5);
+}
+.bearing {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.42em;
+  font-size: clamp(13px, 1.02vw, 18px);
+  color: #cfcec9;
+  min-width: 16%;
+  letter-spacing: 0.035em;
+}
+.side-bearing {
+  text-align: right;
+}
+.bearing strong {
+  font-weight: 400;
+  font-size: clamp(28px, 2.3vw, 55px);
+  color: var(--bright);
+  letter-spacing: -0.034em;
+}
+.side-bearing strong {
+  color: var(--accent);
+}
+.turn-head {
+  width: clamp(292px, 38vw, 789px);
+  text-align: center;
+  font-size: clamp(13px, 1.04vw, 18px);
+}
+#look-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.2em;
+}
+#look-controls {
+  margin-left: -59px;
+}
+#look-controls button {
+  height: 44px;
+  flex: none;
+  font-size: inherit;
+}
+#look-play {
+  flex: none;
+  width: 44px;
+  color: var(--bright);
+  display: grid;
+  place-items: center;
+}
+#field-note {
+  margin-top: 0.68em;
+  min-height: 1.6em;
+  letter-spacing: 0.045em;
+  line-height: 1.6;
+  color: #d9d6cf;
+}
+#reticle {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1;
+}
+#reticle::before,
+#reticle::after {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+}
+#reticle::before {
+  inset: calc(50% - 4px) 6px;
+  background: repeating-linear-gradient(to right, #fff7 0 1px, transparent 1px 3.125%);
+}
+#reticle::after {
+  left: calc(6px + var(--vehicle) * (100% - 12px));
+  height: 23px;
+  width: 2px;
+  background: var(--accent);
+}
+#gaze {
+  --track: linear-gradient(to left, #eceae1 var(--p), #ffffff40 var(--p));
+  appearance: none;
+  position: relative;
+  z-index: 2;
+  background: transparent;
+  margin: 0;
+  height: 46px;
+  width: 100%;
+  padding: 0;
+  min-width: 48px;
+}
+#gaze::-webkit-slider-runnable-track {
+  height: 1px;
+  background: var(--track);
+}
+#gaze::-moz-range-track {
+  height: 1px;
+  background: var(--track);
+}
+#gaze::-webkit-slider-thumb {
+  appearance: none;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  margin-top: -6px;
+  background: #fff;
+}
+#gaze::-moz-range-thumb {
+  border: none;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #fff;
+}
+@media (max-width: 820px) and (orientation: portrait) {
+  #driver[open] {
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  #driver header,
+  .sightline {
+    position: relative;
+    background: none;
+  }
+  #driver header {
+    grid-row: 1;
+    padding-block: max(env(safe-area-inset-top), 3dvh) 1.5dvh;
+  }
+  #driver h2 {
+    font-size: 18px;
+  }
+  #still-time {
+    font-size: 12px;
+    margin: 2px 0 0;
+  }
+  #windscreen {
+    grid-row: 2;
+    max-height: 152vw;
+    align-self: center;
+  }
+  #windscreen:not(:focus-visible) {
+    mask-image: linear-gradient(transparent, #000 10%, #000 90%, transparent);
+  }
+  .sightline {
+    display: grid;
+    align-items: center;
+    padding-block: 1dvh max(env(safe-area-inset-bottom), 3.6dvh);
+    grid-template-columns: 1fr 1fr;
+    row-gap: 1.7dvh;
+  }
+  .turn-head {
+    grid-column: 1/-1;
+    grid-row: 2;
+    width: 100%;
+    font-size: 13px;
+  }
+  .bearing {
+    font-size: 12px;
+    gap: 2px;
+  }
+  .bearing strong {
+    font-size: clamp(23px, 6.7vw, 31px);
+  }
+  #look-controls {
+    gap: 10px;
+    margin-left: -10px;
+  }
+  #field-note {
+    margin-top: 0.19em;
+  }
+}
+@media (orientation: landscape) and (max-height: 610px) {
+  #driver header {
+    padding-block: max(env(safe-area-inset-top), 4dvh) 10dvh;
+  }
+  #driver h2 {
+    font-size: 14px;
+  }
+  #still-time {
+    font-size: 11px;
+    margin: 0;
+  }
+  .sightline {
+    padding-block: 12dvh max(env(safe-area-inset-bottom), 3.8dvh);
+  }
+  .bearing {
+    font-size: 11px;
+    gap: 2px;
+  }
+  .bearing strong {
+    font-size: 19px;
+  }
+  .turn-head {
+    font-size: 12px;
+    width: 41vw;
+  }
+  #look-controls {
+    margin-left: -28px;
+    gap: 10px;
+  }
+  #look-play {
+    width: 34px;
+  }
+  #field-note {
+    margin-top: -4px;
+    font-size: 11px;
+  }
+}
+
+@media (max-width: 960px) {
+  [data-lesson='tesla-fsd-v15'] .lesson-content {
+    position: relative;
+  }
+  #inside {
+    position: absolute;
+    top: -12px;
+    right: 0;
+    min-height: 42px;
+  }
+}

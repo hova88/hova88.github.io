@@ -185,6 +185,26 @@ await browserTest(async (browser, origin) => {
           await page.waitForFunction(() => document.querySelector('#outcome').textContent.includes('0.0 s'))
           assert.equal(await instant.inputValue(), '0')
           assert.equal(await page.inputValue('#seek'), priorPosition)
+          await instant.evaluate((el) => {
+            el.value = '0.86'
+            el.dispatchEvent(new Event('input', { bubbles: true }))
+          })
+          await page.waitForFunction(
+            () => document.querySelector('#instant').getAttribute('aria-valuetext') === '0.86 秒'
+          )
+          await page.click('#inside')
+          await page.waitForSelector('#driver[open][data-mode="webgl"] #windscreen canvas', {
+            timeout: 145000
+          })
+          assert.equal(await page.textContent('#car-bearing'), '左 54.6°')
+          await page.locator('#windscreen').press('Shift+ArrowLeft')
+          assert.equal(await page.inputValue('#gaze'), '10')
+          assert.equal(page.url(), origin + route(ep) + '#driver-86-100')
+          await page.keyboard.press('Escape')
+          await page.waitForSelector('#driver canvas', { state: 'detached' })
+          assert.equal(await page.inputValue('#seek'), priorPosition)
+          assert.equal(await instant.inputValue(), '0.86')
+          assert.equal(await page.inputValue('#slider'), '4')
           await instant.press('End')
           await page.waitForFunction(
             () => document.querySelector('#instant').getAttribute('aria-valuetext') === '4.50 秒'
@@ -192,6 +212,17 @@ await browserTest(async (browser, origin) => {
           await page.click('#default')
           await page.waitForFunction(() => document.querySelector('#instant').value === '2')
           assert.equal(await metrics.textContent(), expectedText(expected))
+          await page.click('#inside')
+          await page.waitForSelector('#driver[open][data-mode="nodal"]')
+          assert.equal(await page.textContent('#look-angle'), '正前方')
+          await page.click('[data-gaze=left]')
+          assert.equal(await page.textContent('#look-angle'), '左 54.5°')
+          assert.equal(page.url(), origin + route(ep) + '#driver-200-545')
+          await page.click('#driver .dismiss')
+          await page.waitForSelector('#driver .plate-face', { state: 'detached' })
+          assert.equal(page.url(), origin + route(ep) + '#step-8')
+          assert.equal(await page.inputValue('#seek'), priorPosition)
+          assert.equal(await instant.inputValue(), '2')
         }
         assert.deepEqual(errors, [])
         scenes++
@@ -301,6 +332,27 @@ await browserTest(async (browser, origin) => {
   assert.equal(await fallback.isVisible('#ray-pin'), true)
   await fallback.keyboard.press('Escape')
   await fallback.waitForSelector('#depth canvas', { state: 'detached' })
+  const seat = origin + '/vis/tesla-fsd-v15/'
+  await fallback.goto(seat + '#driver-200-240')
+  await fallback.waitForSelector('#driver[open][data-mode="nodal"]')
+  assert.equal(await fallback.textContent('#look-angle'), '左 24.0°')
+  assert.deepEqual(
+    await fallback.locator('#driver .plate-face').evaluateAll((images) => images.map((i) => i.naturalWidth)),
+    [2323, 2323]
+  )
+  await fallback.keyboard.press('End')
+  assert.equal(await fallback.inputValue('#gaze'), '54.5')
+  await fallback.reload()
+  await fallback.waitForSelector('#driver[open][data-mode="nodal"]')
+  assert.equal(await fallback.textContent('#look-angle'), '左 54.5°')
+  await fallback.goto(seat + '#driver-200-0')
+  await fallback.waitForFunction(
+    () => document.querySelector('#driver[open][data-mode="nodal"] #look-angle')?.textContent === '正前方'
+  )
+  await fallback.keyboard.press('Escape')
+  await fallback.waitForSelector('#player[data-mode=still] .experiment')
+  assert.equal(fallback.url(), seat + '#step-8')
+  await checkWidth(fallback)
   for (const ep of series) {
     await fallback.goto(origin + route(ep))
     await fallback.waitForSelector('#player[data-mode="still"] .experiment')
