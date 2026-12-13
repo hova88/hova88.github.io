@@ -18,6 +18,7 @@ export async function prepare(episode) {
   if (id === 'occ3d') return (await import('./lessons/occupancy.js')).occ3d
   if (id === 'emma' || id === 'navsim' || id === 'xpeng-vla')
     return (await import('./lessons/roadlab.js'))[id.replaceAll('-', '')]
+  if (id === 'vad') return (await import('./lessons/vector.js')).vad
   if (id === 'diffusiondrive') return (await import('./lessons/diffusion.js')).diffusiondrive
   if (episode.group === 1) return (await import('./lessons/planning.js'))[id]
   return (await import('./lessons/frontier.js'))[id.replaceAll('-', '')]

@@ -51,10 +51,11 @@ export function probe(stage, onChange) {
 // start at the exact centre of the handle. Preserve its initial offset.
 export function slide(stage, onChange) {
   drag(stage, (e) => {
-    const handle = stage.model?.handle
+    const dial = stage.model?.dial
+    const handle = stage.model?.handle || dial
     if (!handle) return null
     const { axis, at, value } = handle
-    const origin = at.getWorldPosition(axis.clone())
+    const origin = at.getWorldPosition(at.position.clone())
     const projected = origin.clone().project(stage.camera)
     const rect = stage.canvas.getBoundingClientRect()
     const dx = e.clientX - rect.left - ((projected.x + 1) * rect.width) / 2
@@ -64,6 +65,22 @@ export function slide(stage, onChange) {
     const low = Number(slider.min),
       high = Number(slider.max),
       step = Number(slider.step)
+    if (dial) {
+      // The thumb sweeps a horizontal circle, centred above the car.
+      const point = origin.clone()
+      return (event) => {
+        if (!stage.model?.dial) return
+        const ray = stage.ray(event.clientX - dx, event.clientY - dy).ray
+        if (Math.abs(ray.direction.y) < 0.02) return
+        const t = (origin.y - ray.origin.y) / ray.direction.y
+        if (t <= 0) return
+        ray.at(t, point)
+        if (Math.hypot(point.x, point.z) < 0.33) return
+        const bearing = (180 * Math.atan2(point.x, -point.z)) / Math.PI
+        const next = low + step * Math.round((bearing - low) / step)
+        onChange(Math.min(high, Math.max(low, next)))
+      }
+    }
     const from = origin.clone().addScaledVector(axis, low - value)
     const to = origin.clone().addScaledVector(axis, high - value)
     // End-on rails have no usable displacement in screen space.

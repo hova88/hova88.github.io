@@ -171,6 +171,12 @@ await browserTest(async (browser, origin) => {
           ep.id === 'bevformer' && i === 2 ? '(1.00, 0.35)' : controlText(control, value)
         )
         assert.doesNotMatch(await metrics.textContent(), /NaN|undefined|Infinity/)
+        if (ep.id === 'vad') {
+          // Match the rebuilt loupe, hinge, rotating hand and moving gauge
+          // against the actual limits of the four controls.
+          assert.equal(await page.textContent('#outcome strong'), ['0.57 cm', '0.950', '2.83 m', '0.000'][i])
+          if (i === 0) assert.match(await page.textContent('.markers'), /24 段折线/)
+        }
         await page.click('#default')
         await page.waitForFunction(
           (text) => document.querySelector('#metrics').textContent === text,

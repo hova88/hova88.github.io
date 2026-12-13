@@ -5,7 +5,7 @@ import { icon } from './icons.js'
 import { titleLines, outcome, positionRuler } from './composition.js'
 import { tracks } from './audio/timing.js'
 import { progressBar, parameter, readings, calculation, showCamera, zoomCamera } from './instrument.js'
-import { address, clock, sceneAt, phase, href } from './timeline.js'
+import { address, clock, sceneAt, atControl, phase, href } from './timeline.js'
 
 const $ = (selector) => document.querySelector(selector)
 const ep = series.find((e) => e.id === document.body.dataset.lesson)
@@ -276,7 +276,8 @@ function sync(t) {
     $('#caption').textContent = cue.caption
   }
   const inputs = defaults.slice()
-  inputs[index] = cue.value
+  inputs[index] =
+    stage && !stage.reduced ? atControl(ep.steps[index].control, cue, track[index], time) : cue.value
   display(inputs, phase(ep.id, cue), cue.progress)
 }
 function jump(n) {
@@ -675,7 +676,9 @@ async function start() {
     })
     const build = await prepare(ep)
     const picker = ['bevfusion', 'diffusiondrive'].includes(ep.id) ? await import('./ablation.js') : null
-    const plane = ['lss', 'bevfusion', 'bevformer'].includes(ep.id) ? await import('./sampling.js') : null
+    const plane = ['lss', 'bevfusion', 'bevformer', 'vad'].includes(ep.id)
+      ? await import('./sampling.js')
+      : null
     if (!stage) return
     if (plane && ep.id !== 'bevformer') plane.slide(stage, manual)
     if (plane && ep.id === 'bevformer') {

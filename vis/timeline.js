@@ -41,3 +41,19 @@ export function address(hash, length) {
   return m ? Math.max(0, Math.min(Number(m[1]) - 1, length - 1)) : 0
 }
 export const href = (path, step) => path + (step ? '#step-' + (step + 1) : '')
+// Continuous mechanisms can move between two recorded readings. This is
+// evaluated from audio time, so a seek and a normal playback agree. Static
+// frames and readers asking for reduced motion use only recorded values.
+export function atControl(control, cue, scene, time) {
+  if (!control.glide || cue.i === 0) return cue.value
+  const [start] = scene.lines[cue.i]
+  const end = scene.lines[cue.i + 1]?.[0] ?? scene.stop
+  const span = Math.min(control.glide, (end - start) * 0.65)
+  const u = Math.max(0, Math.min(1, (time - start) / span))
+  if (u >= 1) return cue.value
+  const previous = scene.lines[cue.i - 1][1]
+  const s = u * u * u * (10 + u * (6 * u - 15))
+  const { min, step } = control
+  const i = Math.round((previous + (cue.value - previous) * s - min) / step)
+  return +(min + i * step).toFixed(6)
+}

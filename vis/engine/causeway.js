@@ -25,10 +25,11 @@ function roadFrame(path) {
   return { frame, length }
 }
 
-function tide(scene, g, desert) {
+function tide(scene, g, desert, haze) {
   const water = desert ? null : reflection(scene, -6.8, 0.31)
   const mat = paint(desert ? 0x645449 : 0x1e3438, 0.11, 0.47, { side: T.DoubleSide })
-  mat.customProgramCacheKey = () => (desert ? 'salt' : 'tide')
+  mat.customProgramCacheKey = () => (haze ? 'basin' : desert ? 'salt' : 'tide')
+  mat.transparent = haze
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uRipple = { value: grain() }
     if (water) Object.assign(shader.uniforms, water.uniforms)
@@ -84,12 +85,14 @@ function tide(scene, g, desert) {
       `
       }
       diffuseColor.rgb*=.74+.26*smoothstep(0.,48.,dist);
+      ${haze ? 'diffuseColor.a*=1.-smoothstep(52.,178.,dist);' : ''}
     `
       )
   }
   const field = add(g, new T.Mesh(new T.PlaneGeometry(430, 430), mat), [0, desert ? -3.26 : -6.8, 0])
   field.rotation.x = -Math.PI / 2
   field.receiveShadow = true
+  if (haze) field.renderOrder = -8
   if (water) water.hidden.push(field)
 }
 
@@ -154,7 +157,11 @@ function ridges(g, desert) {
   add(g, dome)
 }
 
-export function causeway(m, path, { half = 1.85, desert = false, rail = true, beacons = true, focus } = {}) {
+export function causeway(
+  m,
+  path,
+  { half = 1.85, desert = false, rail = true, beacons = true, focus, haze = false } = {}
+) {
   const { frame, length } = roadFrame(path)
   const g = group(m.root)
   const mid = frame(length * 0.5).at()
@@ -168,7 +175,7 @@ export function causeway(m, path, { half = 1.85, desert = false, rail = true, be
     weather: desert ? 0.14 : 0.26
   }
   m.fog = desert ? 0.0136 : 0.0122
-  tide(m, g, desert)
+  tide(m, g, desert, haze)
   ridges(g, desert)
   const edge = half + (rail ? 1.275 : 1.825)
   const n = Math.ceil(length / 0.313)
