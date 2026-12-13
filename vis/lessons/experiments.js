@@ -59,10 +59,25 @@ export function approach(distance, speed = 6) {
   const brake = speed ** 2 / (2 * target)
   return { target, brake, seconds: speed / brake }
 }
-export function rerun(delay) {
-  const { brake } = approach(13)
-  const at = (t) => travel(Math.min(t, delay), 6) + travel(Math.max(0, t - delay), 6, brake)
-  return { at, error: at(5) - 11, remaining: 13 - at(5) }
+// All ranges refer to the leading edge of the vehicle. Between request
+// and actuation its speed is unchanged. The two tests differ only in
+// whether the same request is re-evaluated at the instant of actuation.
+export function rerun(delay, recalculate = false, distance = 13) {
+  const speed = 6
+  const coast = speed * delay
+  const { brake, seconds } = approach(distance - (recalculate ? coast : 0), speed)
+  const duration = delay + seconds
+  const at = (t) =>
+    travel(Math.max(0, Math.min(t, delay)), speed) + travel(Math.max(0, t - delay), speed, brake)
+  const stop = at(duration)
+  const remaining = distance - stop
+  const error = Math.abs(remaining - 2) < 1e-9 ? 0 : 2 - remaining
+  const sample = (seconds) => {
+    const velocity = Math.max(0, speed - brake * Math.max(0, seconds - delay))
+    const covered = at(seconds)
+    return { seconds, velocity, covered, range: distance - covered }
+  }
+  return { at, brake, coast, duration, error, remaining, sample }
 }
 export function parkingScores(history) {
   // Comparable, fabricated costs. A and B are available. C is already occupied.

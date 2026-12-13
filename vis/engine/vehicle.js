@@ -90,7 +90,9 @@ export function vehicle(g, xyz = [0, 0, 0], color = silver, heading = 0, variant
       const { x, z } = wheel.position
       const { yaw, ratio } = wheelPose(curvature, x, z < 0)
       const speed = curvature === rollCurvature ? ratio : wheelPose(rollCurvature, x, z < 0).ratio
-      wheel.rotation.set((-distance * speed) / tireRadius, yaw, 0, 'YXZ')
+      // A changing steering angle needs the path integral for this hub.
+      const rolled = typeof distance === 'function' ? distance(x, z < 0) : distance * speed
+      wheel.rotation.set(-rolled / tireRadius, yaw, 0, 'YXZ')
     }
   }
   shadow(car, [0, 0.014, 0], 3.52, 6.59, 0.72)

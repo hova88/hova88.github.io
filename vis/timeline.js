@@ -28,6 +28,7 @@ const retakes = new Set([
   'tesla-fsd-v15:2',
   'tesla-fsd-v15:3',
   'tesla-fsd-v15:7',
+  'xpeng-vla:0',
   'xpeng-vla:1',
   'xpeng-vla:3',
   'navsim:0',

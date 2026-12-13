@@ -61,6 +61,18 @@ export function slide(stage, onChange) {
     const dx = e.clientX - rect.left - ((projected.x + 1) * rect.width) / 2
     const dy = e.clientY - rect.top - ((1 - projected.y) * rect.height) / 2
     if (projected.z > 1 || Math.hypot(dx, dy) > (e.pointerType === 'touch' ? 32 : 23)) return null
+    // A pin can fall inside the touch radius of a slide on a small
+    // screen. Give the closest visible point the gesture.
+    if (handle.besidePins) {
+      const limit = Math.min(18, Math.hypot(dx, dy))
+      for (const { object } of stage.model.probe.nodes) {
+        const pin = object.getWorldPosition(origin.clone()).project(stage.camera)
+        if (Math.abs(pin.z) > 1) continue
+        const u = ((pin.x - projected.x) * rect.width) / 2
+        const v = ((projected.y - pin.y) * rect.height) / 2
+        if (Math.hypot(dx - u, dy - v) < limit) return null
+      }
+    }
     const slider = document.querySelector('#slider')
     const low = Number(slider.min),
       high = Number(slider.max),

@@ -43,6 +43,8 @@ GitHub Pages 从本仓库的 `master` 根目录发布静态文件。读者无需
 - 在 [DiffusionDrive 第一幕](https://hova88.github.io/vis/diffusiondrive/)把每支样本数调到 5，直接切到第四幕，比较撤走和放回路障时的分数。演示的软惩罚仍可能选中穿过路障的轨迹。图中的线段与矩形求交独立于评分。
 - [NAVSIM 第四幕](https://hova88.github.io/vis/navsim/#step-4)用光圈表示评分中的两个乘数。每块玻璃对应一分。切换到越界后，DAC 归零，第二道光圈关闭。
 - [Occ3D 第一幕](https://hova88.github.io/vis/occ3d/)把同一辆卡车分别按 20、40 和 80 厘米划格。展开推导可以核对与网格表面相交的格数、紧挨外部空气的格数，以及每格体积。
+- 在[小鹏 VLA 第二幕](https://hova88.github.io/vis/xpeng-vla/#step-2)，把起点放在离线 13 米的位置。点中间的立柱，用时刚过一半，车头已走完 11 米减速路程中的 8.25 米。相同时间内走过的路程之比为 7 ∶ 5 ∶ 3 ∶ 1。
+- 在[小鹏 VLA 第四幕](https://hova88.github.io/vis/xpeng-vla/#step-4)，拖动标尺上的滑钮，改变执行延迟。延迟 500 毫秒时，沿用原减速度会让车头越线 1 米。切到「重算减速度」，示例在 8 米内从每秒 6 米降至零，所需减速度变为 2.25 m/s²。两幕共用同一条停车线，距离从实际车模前唇算起。
 - 打开 [Waymo Driver 第二幕](https://hova88.github.io/vis/waymo-driver/#step-2)，把蓝车的初始夹角转到 90°。瞬时径向速度是 0。选择 +0.500 s，蓝车已走 4 米，斜距从 12 米增至 12.65 米，径向速度变为 2.53 m/s。推导表列出沿途五个时刻的实际视线角度。
 - 在 [Waymo Driver 第四幕](https://hova88.github.io/vis/waymo-driver/#step-4)切换人类驾驶对照组和第三方责任理赔类别。两排刻度共用标尺，近处只放大前 10 格。表中使用 Swiss Re 研究摘要公布的相对降幅，分别把每组对照人群的理赔率记作 100。
 - [FSD 第八幕](https://hova88.github.io/vis/tesla-fsd-v15/#step-8)中，上方滑杆改变来车到达时间。拖动下方两条时间带上的白线，就能停在 4.5 秒模拟中的任一时刻。这个操作不会改变旁白进度。用键盘时，Tab 移到白线上，左右键可逐次移动 0.01 秒。

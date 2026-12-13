@@ -225,6 +225,41 @@ await browserTest(async (browser, origin) => {
             await waitValue('25.50 m')
           }
         }
+        if (ep.id === 'xpeng-vla') {
+          assert.equal(await page.locator('#waypoint').isVisible(), i === 1 || i === 3)
+          const match = (v) =>
+            page.waitForFunction((s) => document.querySelector('#outcome strong').textContent === s, v)
+          if (i === 1) {
+            await match('1.636 m/s²')
+            assert.equal(await page.inputValue('#waypoint'), '4')
+            await page.selectOption('#waypoint', '2')
+            await page.waitForFunction(() =>
+              document.querySelector('.markers').textContent.includes('已走 8.25 m')
+            )
+            await page.click('#learn')
+            assert.match(await page.textContent('#trace tr.highlight'), /^1\.8333\.008\.2504\.750$/)
+            await page.keyboard.press('Escape')
+            await page.locator('#slider').press('End')
+            await match('0.947 m/s²')
+            assert.equal(await page.inputValue('#waypoint'), '2')
+            await page.click('#default')
+            await match('1.636 m/s²')
+            assert.equal(await page.inputValue('#waypoint'), '4')
+          }
+          if (i === 3) {
+            await match('1.20 m')
+            await page.locator('#slider').press('End')
+            await match('3.00 m')
+            await page.selectOption('#waypoint', '1')
+            await match('2.250 m/s²')
+            await page.click('#learn')
+            assert.match(await page.textContent('#trace tr.highlight'), /^重算2\.250/)
+            await page.keyboard.press('Escape')
+            await page.click('#default')
+            await match('1.20 m')
+            assert.equal(await page.inputValue('#waypoint'), '0')
+          }
+        }
         if (ep.id === 'waymo-driver') {
           assert.equal(await page.locator('#waypoint').isVisible(), i === 1 || i === 3)
           const waitValue = (v) =>

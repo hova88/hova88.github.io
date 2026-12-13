@@ -3,18 +3,15 @@ import {
   C,
   group,
   ink,
-  paint,
   marker,
   arrow,
-  cyl,
   box,
   frame,
   shadow,
   grid,
   ribbon,
   stroke,
-  ring,
-  ease
+  ring
 } from '../engine/geometry.js'
 import { f, report, reflectedFrame, animatePath, pulse, locator } from '../engine/illustrate.js'
 import { direct, exhibit } from '../engine/stage.js'
@@ -22,22 +19,11 @@ import { causeway } from '../engine/causeway.js'
 import { crystal, bed, fibre } from '../engine/crystal.js'
 import { aperture } from '../engine/aperture.js'
 import { sweep, typeOnPlane } from '../engine/diagram.js'
-import { pedestrian } from '../engine/pedestrian.js'
+import { pickup, toLine } from './station.js'
 import { vehicle } from '../engine/vehicle.js'
 import { junction } from '../engine/street.js'
-import { path2, path3, gap, travel } from './motion.js'
-import {
-  replay,
-  delayedTurn,
-  footprint,
-  pdms,
-  tests,
-  steering,
-  wheelbase,
-  axle,
-  approach,
-  rerun
-} from './experiments.js'
+import { path2, path3, gap } from './motion.js'
+import { replay, delayedTurn, footprint, pdms, tests, steering, wheelbase, axle } from './experiments.js'
 
 const point = ([x, z], y = 0.11) => [x, y, z]
 function playLogs(a) {
@@ -357,171 +343,6 @@ export function navsim(i, v) {
   return [playLogs, trackError, corridor, composite][i](v[i])
 }
 
-function pickup(state) {
-  const m = exhibit([-12.24, 16.64, 5.602], [1.103, 0.844, -8.682]),
-    g = m.root
-  junction(g, { z: -23, details: true, planting: false })
-  const stop = -9.5
-  const sign = group(g, [3.91, 0.116, stop])
-  const steel = paint(0x55544f, 0.79, 0.273)
-  direct(
-    m,
-    [0, [-6.973, 8.027, 6.849], [1.14, 0.84, -6.359]],
-    [0.459, [-6.137, 4.676, -2.186], [1.793, 1.132, -9.452]],
-    [0.947]
-  )
-  for (const side of [-1, 1]) cyl(sign, [0.8, 1.26, side * 2.11], 0.067, 2.52, steel)
-  box(sign, [0.82, 1.49, 0], [0.073, 1.96, 4.24], ink(C.ice, 0.18))
-  box(sign, [0, 2.46, 0], [2.16, 0.129, 4.64], steel, 0.048)
-  const timber = paint(0x90654a, 0.097, 0.559)
-  for (let i = 0; i < 5; i++) box(sign, [0.16 + 0.112 * i, 0.476, 0], [0.098, 0.07, 3.742], timber, 0.013)
-  for (const z of [-1.5, 1.5]) box(sign, [0.36, 0.222, z], [0.444, 0.46, 0.081], steel)
-  for (let i = 0; i < 23; i++) box(sign, [0.706, 1.5, 1.96 - 0.177 * i], [0.032, 1.93, 0.029], steel)
-  box(sign, [0.729, 1.493, 1.623], [0.046, 1.112, 0.641], paint(0x282626))
-  box(sign, [0.694, 1.873, 1.625], [0.037, 0.069, 0.546], ink(C.amber))
-  sign.traverse((o) => {
-    if (o.isMesh && !o.material.transparent) o.castShadow = true
-  })
-  if (state !== 2) pedestrian(g, [2.994, 0.148, -8.865], 1.94)
-  box(sign, [-1.1, 2.46, 0], [0.035, 0.08, 4.58], ink(C.ice))
-  box(g, [1.05, 0.037, stop], [2.44, 0.032, 6.1], ink(C.amber, 0.2))
-  const car = vehicle(g)
-  const at = (z) => [1.03 * Math.exp(-(((z - stop) / 4.69) ** 2)), 0.106, z]
-  const route = path2(60, (u) => at(1 - u * 21))
-  ribbon(g, route, 0.142, C.mint)
-  for (const [k, z] of [1, stop, -20].entries()) {
-    const p = at(z)
-    ring(g, p, 1.22, 0.082, k === state ? C.amber : C.gray)
-    m.label([p[0] - 0.86, 2.36, z], ['驶入', '等候', '驶离'][k], k === state ? C.amber : C.gray, [-26, -12])
-  }
-  pulse(m, [1.05, 0.131, stop], C.amber, 3)
-  const [begin, end] = [
-    [1, stop],
-    [stop, stop],
-    [stop, -20]
-  ][state]
-  m.animate((p) => {
-    const z = begin + (end - begin) * ease(p)
-    const [x] = at(z)
-    car.position.set(x, 0, z)
-    car.rotation.y = Math.atan((at(z + 0.01)[0] - at(z - 0.01)[0]) / 0.02)
-    car.travel(begin - z)
-  })
-  return report(
-    m,
-    [
-      ['System 2', '任务规划'],
-      ['目标', '接乘客'],
-      ['状态', state + 1 + ' / 3']
-    ],
-    ['接近上客点 → 到达后等待', '等待乘客 → 上车后放行', '沿前方车道离站'][state],
-    [
-      ['上客区', C.amber],
-      ['任务路线', C.mint]
-    ]
-  )
-}
-function toLine(distance, delay = null) {
-  const repeat = delay !== null
-  const { target, brake, seconds } = approach(distance),
-    test = rerun((delay ?? 0) / 1000)
-  const m = repeat
-      ? exhibit([13.82, 11.557, -5.16], [0, 0.572, -10.164])
-      : exhibit([19.86, 17.21, 1.86], [0, 0.84, -6.64]),
-    g = m.root
-  if (repeat)
-    direct(
-      m,
-      [0, [16.251, 13.346, -1.986], [0, 0.643, -6.522]],
-      [1, [12.176, 10.597, -7.34], [0, 1.1, -10.046]]
-    )
-  else
-    direct(
-      m,
-      [0, [22.692, 19.364, 3.66], [0, 0.814, -4.058]],
-      [0.521],
-      [1, [13.421, 15.7, -1.246], [0, 0.667, -10.794]]
-    )
-  const begin = distance - 13,
-    nominal = -11
-  junction(g, { z: -22.8, details: true, planting: false })
-  box(g, [0, 0.025, -15.35], [3.48, 0.028, 0.216], ink(C.amber))
-  const car = vehicle(g, [0, 0, begin])
-  const end = nominal + (repeat ? -test.error : 0)
-  const over = repeat && test.remaining < 0
-  const c = over ? C.hot : C.mint
-  reflectedFrame(m, [0, 0.816, nominal], [1.93, 1.632, 4.7], C.ice, 0, 0.98, 0.09)
-  const path = [
-    [0, 0.05, begin],
-    [0, 0.05, end]
-  ]
-  ribbon(g, path, 0.22, c)
-  stroke(
-    g,
-    [
-      [-1.71, 0.117, begin - 2.35],
-      [-1.71, 0.117, -15.35]
-    ],
-    C.white,
-    0.75,
-    0.234
-  )
-  for (const z of [begin - 2.35, -15.35]) marker(g, [-1.71, 0.117, z], 0.117, C.white)
-  for (let i = 0; i < 11; i++) {
-    const t = (i * seconds) / 10,
-      z = begin - travel(t, 6, brake)
-    marker(g, [1.54, 0.082, z], 0.108, C.ice)
-  }
-  m.label([-0.06, 1.15, -15.35], '停车线', C.amber, [0, -8])
-  m.label([-1.7, 0.75, -15.35 + distance * 0.5], f(distance, 1) + ' m', C.white, [-43, 0])
-  m.label(group(car, [0, 1.94, 0]), repeat ? '实际执行' : '减速', c)
-  if (repeat) {
-    const lineX = 1.77
-    stroke(
-      g,
-      [
-        [lineX, 1, nominal],
-        [lineX, 1, end]
-      ],
-      c
-    )
-    m.label([lineX, 1.72, end], 'Δ ' + f(test.error) + ' m', c)
-  }
-  m.animate((p) => {
-    const t = Math.min(1, p * 1.21) * (seconds + (delay ?? 0) / 1000)
-    const d = repeat ? test.at(t) : travel(t, 6, brake)
-    car.position.z = begin - d
-    car.travel(d)
-  })
-  return repeat
-    ? report(
-        m,
-        [
-          ['初速', '6 m/s'],
-          ['终点误差', f(test.error) + ' m'],
-          ['距线余量', f(test.remaining) + ' m']
-        ],
-        'Δs = 6 × ' + f(delay / 1000, 3) + ' m',
-        [
-          ['参考终点', C.ice],
-          ['实际位置', c],
-          ['停车线', C.amber]
-        ]
-      )
-    : report(
-        m,
-        [
-          ['减速路程', f(target, 1) + ' m'],
-          ['减速度', f(brake) + ' m/s²'],
-          ['到停时长', f(seconds) + ' s']
-        ],
-        'a = v² / (2s) = 36 / ' + f(2 * target, 1),
-        [
-          ['计划终点', C.ice],
-          ['减速路程', C.mint]
-        ]
-      )
-}
 function chassis(R) {
   const { inner, outer, equivalent } = steering(R)
   const cx = R * 0.48 - 0.5
@@ -597,6 +418,11 @@ function chassis(R) {
     ]
   )
 }
-export function xpengvla(i, v) {
-  return [() => pickup(v[0]), () => toLine(v[1]), () => chassis(v[2]), () => toLine(13, v[3])][i]()
+export function xpengvla(i, v, { target } = {}) {
+  return [
+    () => pickup(v[0]),
+    () => toLine(v[1], null, target),
+    () => chassis(v[2]),
+    () => toLine(13, v[3], target)
+  ][i]()
 }
