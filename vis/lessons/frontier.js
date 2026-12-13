@@ -2,7 +2,6 @@ import * as T from '../../assets/vendor/three.js'
 import { crossing } from './crossing.js'
 import { duration as crossingDuration, approachSpeed } from './approach.js'
 import { parkingScores, clipClock } from './experiments.js'
-import { truckSize } from '../engine/kinematics.js'
 import {
   V,
   C,
@@ -20,7 +19,6 @@ import {
   lines,
   box,
   samples,
-  frame,
   ribbon,
   grid,
   paint,
@@ -36,201 +34,7 @@ import { captures, cameras, times, textureAt } from './multicam.js'
 import { featureField, exposure } from './sequence.js'
 import { vehicle, ghost } from '../engine/vehicle.js'
 import { junction, lorry, cyclist } from '../engine/street.js'
-import {
-  gap,
-  rad,
-  travel,
-  path2,
-  path3,
-  branchPath,
-  integrate,
-  ade,
-  sightLine,
-  preference,
-  viewHits,
-  conflict
-} from './motion.js'
-
-function branchTest(a) {
-  const m = exhibit([25, 16, 5.2], [0, 0.71, -10.6]),
-    g = m.root
-  direct(m, [0, [20.717, 11.867, 7.416]], [0.451], [1, [23.17, 19.91, 0.362]])
-  junction(g, { details: false, crossing: false, z: -30 })
-  const car = vehicle(g),
-    twin = ghost(g, C.ice)
-  const d = travel(3, 8, a)
-  const path = [
-    [0, 0.07, 0],
-    [0, 0.07, -24]
-  ]
-  ribbon(g, path, 0.25, C.ice, 0.55)
-  ribbon(
-    g,
-    [
-      [0, 0.11, 0],
-      [0, 0.11, -d]
-    ],
-    0.26,
-    C.amber
-  )
-  const label = group(car, [0, 2.16, 0])
-  m.label(label, '改变动作', C.amber)
-  m.label(group(twin, [0, 2.02, 0]), '原速', C.ice)
-  m.animate((p) => {
-    const t = Math.min(1, p * 1.31) * 3
-    twin.position.z = -t * 8
-    car.position.z = -travel(t, 8, a)
-    car.travel(-car.position.z)
-  })
-  return report(
-    m,
-    [
-      ['原速 3 s', '24.00 m'],
-      ['新动作 3 s', f(d) + ' m'],
-      ['末端间距', f(24 - d) + ' m']
-    ],
-    's = v₀t − ½at²   (v ≥ 0)',
-    [
-      ['原轨迹', C.ice],
-      ['改变动作', C.amber]
-    ]
-  )
-}
-function occluded(x) {
-  const m = exhibit([10.8, 17.5, 9.67], [-3.08, 0.42, -7.33]),
-    g = m.root
-  direct(m, [0, [2.529, 4.47, 9.129], [-1.385, 1.673, -6.471]], [0.451], [1, [4.927, 20.686, 8.702]])
-  junction(g, { details: false })
-  vehicle(g)
-  lorry(g, [x, 0, -7.1])
-  cyclist(g, [-6, 0, -15])
-  const start = [0, -0.81],
-    end = [-6, -15],
-    hit = sightLine(start, end, [x, -7.1], [truckSize[0], truckSize[2]])
-  const spot = ([u, v]) => [u, 1.5, v]
-  const path = [spot(start), spot(hit || end)]
-  const color = hit ? C.hot : C.mint
-  pipe(g, path, 0.039, ink(color))
-  if (hit) stroke(g, [spot(hit), spot(end)], C.white, 0.72, 0.18)
-  marker(g, path[1], 0.133, color)
-  animatePath(m, path, color, 0.105, 2)
-  m.label(spot(end), hit ? '骑行者 · 被挡住' : '骑行者 · 可见', color, [0, -16])
-  return report(
-    m,
-    [
-      ['目标距离', f(gap(start, end)) + ' m'],
-      ['视线长度', f(gap(start, hit || end)) + ' m'],
-      ['状态', hit ? '遮挡' : '可见']
-    ],
-    'P(t) = O + t (P − O),  0 ≤ t ≤ 1',
-    [
-      ['视线', color],
-      ['被遮挡部分', C.gray]
-    ]
-  )
-}
-function weather(option) {
-  const m = exhibit([2.47, 3.55, 9.46], [-0.57, 1.29, -7.06]),
-    g = m.root
-  const rho = [0.006, 0.032, 0.062][option]
-  const road = junction(g, { signals: true, weather: option === 1 ? 1 : 0 })
-  vehicle(g)
-  lorry(g, [-3.56, 0, -24], Math.PI)
-  cyclist(g, [-3.5, 0, -15])
-  ribbon(
-    g,
-    [
-      [0, 0.1, -2.47],
-      [0, 0.1, -13.1]
-    ],
-    0.134,
-    C.mint,
-    0.72
-  )
-  const rings = [5, 15, 25]
-  for (const d of rings)
-    stroke(
-      g,
-      [
-        [-1.55, 0.045, -d],
-        [1.5, 0.045, -d]
-      ],
-      C.ice,
-      0.91,
-      0.12
-    )
-  m.fog = rho
-  m.label([-3.45, 3.24, -24], '25 m', C.ice)
-  m.animate((t) => {
-    if (road.rain) road.rain.position.y = -((t * 27) % 3)
-  })
-  m.trace = {
-    title: '雾对远处物体的影响',
-    head: ['距离 / m', 'ρd', '透射率', '雾色占比'],
-    rows: rings.map((d) => {
-      const t = Math.exp(-((rho * d) ** 2))
-      return [d, f(rho * d, 3), pct(t), pct(1 - t)]
-    }),
-    note: '比较沿视轴等深度的位置。渲染器用透射率在物体颜色和雾色之间插值，画面中的路标只作距离参照。'
-  }
-  return report(
-    m,
-    [
-      ['场景系数 ρ', f(rho, 3)],
-      ['15 m 透射率', pct(Math.exp(-((rho * 15) ** 2)))],
-      ['25 m 透射率', pct(Math.exp(-((rho * 25) ** 2)))]
-    ],
-    'T(d) = exp[−(ρd)²]',
-    [
-      ['路面标记', C.ice],
-      ['路线', C.mint]
-    ]
-  )
-}
-function dual(delta) {
-  const m = exhibit([7.84, 5.29, 10.74], [0, 1.44, 1.47]),
-    g = m.root
-  sweep(g, [0, -0.295, 0], 11, 0.61)
-  grid(g, [0, 0, 0], 42, 0.5, C.gray, 0.371)
-  direct(m, [0], [1, [3.552, 3.16, 9.921], [0, 1.776, 2.264]])
-  lorry(g, [0, 0, 0])
-  const coords = []
-  for (let i = 0; i < 22; i++)
-    for (let j = 0; j < 19; j++) coords.push([(i - 10.5) * 0.114, 0.77 + 0.128 * j, 3.56 + delta])
-  // A separated sheet shows negative offsets even when the corresponding points are hidden.
-  const surf = cloud(g, coords, C.mint, 0.069)
-  frame(g, [0, 1.922, 3.56], [2.54, 2.45, 0.021], C.amber)
-  stroke(
-    g,
-    [
-      [1.56, 1.07, 3.56],
-      [1.56, 1.07, 3.56 + delta]
-    ],
-    C.white
-  )
-  frame(g, [0, 1.922, 3.56 + delta], [2.54, 2.45, 0.018], C.mint)
-  m.label([0, 3.23, 3.56], '可见表面', C.amber, [-93, -10])
-  m.label([0, 3.24, 3.56 + delta], '模拟回波', C.mint, [16, 10])
-  m.animate((t) => {
-    surf.geometry.setDrawRange(0, Math.round(coords.length * clamp(t * 2.68 + 0.15)))
-  })
-  return report(
-    m,
-    [
-      ['表面样点', coords.length],
-      ['纵向偏移', f(delta) + ' m'],
-      ['深度 RMSE', f(Math.abs(delta)) + ' m']
-    ],
-    'RMSE = √mean((z′ − z)²)',
-    [
-      ['表面', C.amber],
-      ['模拟回波', C.mint]
-    ]
-  )
-}
-export function waymoworldmodel(step, v) {
-  return [branchTest, occluded, weather, dual][step](v[step])
-}
+import { rad, path2, path3, branchPath, integrate, ade, preference, viewHits, conflict } from './motion.js'
 
 function timeline(index) {
   const m = exhibit([7.33, 8.89, 15.44], [0.09, 2.45, -1.78])

@@ -107,7 +107,7 @@ export function waypointControls(stage, listener, toggle) {
     select.hidden = !model?.probe
     if (select.hidden) return
     const { target, count = 16, description = '追踪哪一个未来路点', choices } = model.probe
-    if (select.length !== count) {
+    if (select.length !== count || select.getAttribute('aria-label') !== description) {
       select.setAttribute('aria-label', description)
       select.replaceChildren(
         ...Array.from({ length: count }, (_, i) =>

@@ -216,6 +216,8 @@ export class Stage {
     }
     const lensChanged = this.model?.angle !== model.angle
     this.model = model
+    // Some instruments are calibrated for a level first exposure.
+    this.controls.maxPolarAngle = model.levelView ? Math.PI / 2 : Math.PI * 0.49
     if (lensChanged) this.fit()
     this.scene.add(model.root)
     if (model.secondary) {

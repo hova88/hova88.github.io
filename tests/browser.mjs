@@ -225,6 +225,43 @@ await browserTest(async (browser, origin) => {
             await waitValue('25.50 m')
           }
         }
+        if (ep.id === 'waymo-world-model') {
+          const select = page.locator('#waypoint')
+          assert.ok(await select.isVisible())
+          const check = (v) =>
+            page.waitForFunction((s) => document.querySelector('#outcome strong').textContent === s, v)
+          const home = ['3', '0', '2', '2'][i]
+          const alt = ['1', '1', '1', '0'][i]
+          const rest = ['9.00 m', '未挡', '52.7%', '21.60 px'][i]
+          await check(rest)
+          assert.equal(await select.inputValue(), home)
+          if (i === 0) {
+            await page.waitForFunction(() =>
+              ['193.7 px', '97.9 px'].every((s) => document.querySelector('.markers').textContent.includes(s))
+            )
+          }
+          await select.selectOption(alt)
+          await check(['1.00 m', '遮挡', '79.4%', '0.00 px'][i])
+          if (i === 2) {
+            await page.locator('.choices button').nth(2).click()
+            await check('42.1%')
+            await page.waitForFunction(() =>
+              document.querySelector('.markers').textContent.includes('15.0 m · 42.1%')
+            )
+          }
+          if (i === 3) {
+            await select.selectOption('1')
+            await check('15.41 px')
+            await page.locator('#slider').press('Home')
+            await check('34.70 px')
+            await page.click('#learn')
+            assert.match(await page.textContent('#trace tr.highlight'), /^右缘/)
+            await page.keyboard.press('Escape')
+          }
+          await page.click('#default')
+          await check(rest)
+          assert.equal(await select.inputValue(), home)
+        }
         if (ep.id === 'xpeng-vla') {
           assert.equal(await page.locator('#waypoint').isVisible(), i === 1 || i === 3)
           const match = (v) =>

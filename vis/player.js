@@ -153,6 +153,12 @@ const stillPrompts = {
     '改变方向偏差。白针沿车道切线，青针指向规划方向。走出同样的四米，橙线量出横向差距。',
     '改变两辆车的车心间隔。小于八米时，橙红色的一段表示还差多少。'
   ],
+  'waymo-world-model': [
+    '同一辆卡车，三秒后的两台相机。改变右侧相机的减速度，比较尾门的高度。地台上的刻度表示原速行驶的时间。',
+    '看取景框中心的头盔。移动卡车，对照左边的视线、右边的前视画面和下方两把标尺。',
+    '记住远处的卡车轮廓。切换三种天气，对照白车、骑行者和卡车，哪一层先失去细节？',
+    '看卡车尾门右上角的回波。试着改变回波到相机的距离，比较橙色圆环和青点在放大镜里的位置。'
+  ],
   'xpeng-vla': [
     null,
     '每隔相同的时间记录一次车头位置。调节到线的初始距离，比较减速度和到停时间。五个立柱的高度表示每次测得的车速。',
@@ -188,7 +194,8 @@ function normalText() {
   $('#caption').hidden = false
 }
 function selectStep(n) {
-  if (['emma', 'waymo-driver', 'xpeng-vla'].includes(ep.id) && index !== n) chosenWaypoint = undefined
+  if (['emma', 'waymo-driver', 'xpeng-vla', 'waymo-world-model'].includes(ep.id) && index !== n)
+    chosenWaypoint = undefined
   instant = null
   omitted = -1
   vertical = 0.35
@@ -705,12 +712,26 @@ async function start() {
       }
     })
     const build = await prepare(ep)
-    const picker = ['bevfusion', 'diffusiondrive', 'emma', 'waymo-driver', 'xpeng-vla'].includes(ep.id)
+    const picker = [
+      'bevfusion',
+      'diffusiondrive',
+      'emma',
+      'waymo-driver',
+      'xpeng-vla',
+      'waymo-world-model'
+    ].includes(ep.id)
       ? await import('./ablation.js')
       : null
-    const plane = ['lss', 'bevfusion', 'bevformer', 'vad', 'emma', 'waymo-driver', 'xpeng-vla'].includes(
-      ep.id
-    )
+    const plane = [
+      'lss',
+      'bevfusion',
+      'bevformer',
+      'vad',
+      'emma',
+      'waymo-driver',
+      'xpeng-vla',
+      'waymo-world-model'
+    ].includes(ep.id)
       ? await import('./sampling.js')
       : null
     if (!stage) return
