@@ -1666,3 +1666,16 @@ thead {
   margin-top: 14px;
   padding-block: 8px;
 }
+.pin.tethered::after {
+  content: '';
+  position: absolute;
+  left: calc(50% - 0.5px);
+  top: 100%;
+  width: 1px;
+  height: var(--stem, 0);
+  transform: rotate(var(--bearing, 0rad));
+  transform-origin: 50% 0;
+  background: var(--pin);
+  opacity: 0.69;
+  box-shadow: 0 0 1px #0005;
+}

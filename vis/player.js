@@ -46,7 +46,7 @@ let stage,
   instant = null,
   sceneChanged = true
 let showCell,
-  showDiffusion,
+  showWaypoints,
   chosenWaypoint,
   blocked = true,
   sampler,
@@ -144,24 +144,39 @@ function mountControl() {
   setControl(values[index], vertical)
   $('#default').hidden = blocked && chosenWaypoint === undefined && values.every((v, i) => v === defaults[i])
 }
+// Keep directions valid when WebGL or the context is unavailable. Only
+// the rendered states listed in the frame manifest can then be selected.
+const stillPrompts = {
+  vad: [
+    '透过放大镜看一米宽的路面。比较不同的分段方法。每段弦的中点与圆弧之间还有多远？',
+    '改变向外偏移量。横杆上的橙线量出剩余距离。距离小于一米时，青色规划点沿斜面升起。',
+    '改变方向偏差。白针沿车道切线，青针指向规划方向。走出同样的四米，橙线量出横向差距。',
+    '改变两辆车的车心间隔。小于八米时，橙红色的一段表示还差多少。'
+  ],
+  emma: [
+    '每半秒记一次历史位置。改变历史速度，看看相机视场后的三个坐标如何变化。白车在现在，蓝色轮廓在 1.5 秒前。',
+    '看第 11 个路点。改变小数位数，比较读回位置与原始位置的距离。右下方的方格也会改变边长。',
+    '改变施工口的宽度。路面上的两条横线分别代表小客车和自行车。哪一条还落在虚线之间？',
+    '从起点依次读出八个坐标，每一步都升高一层。改变导航命令，比较左转、直行和右转时第五个坐标的写法。'
+  ],
+  diffusiondrive: [
+    '白点给出三种走法。每条彩线上有 16 个未来位置。改变每支的样本数，看看总数怎样变化。',
+    '观察第 11 个路点。提高噪声，左转和直行的两座峰越来越宽，它们的重叠率会怎样变化？',
+    '沿金线从上往下看。左转轨迹的第 11 个点经过两次去噪，离目标还有多远？',
+    '前方有路障，同一批候选会随导航方向重新打分。比较左转、右转与直行三次选择。'
+  ]
+}
 function normalText() {
   $('.ending').hidden = true
   activeScript = false
   take = -1
-  const stillText =
-    stills &&
-    ep.id === 'diffusiondrive' &&
-    [
-      '白点给出三种走法。每条彩线上有 16 个未来位置。改变每支的样本数，看看总数怎样变化。',
-      '观察第 11 个路点。提高噪声，左转和直行的两座峰越来越宽，它们的重叠率会怎样变化？',
-      '沿金线从上往下看。左转轨迹的第 11 个点经过两次去噪，离目标还有多远？',
-      '前方有路障，同一批候选会随导航方向重新打分。比较左转、右转与直行三次选择。'
-    ][index]
+  const stillText = stills && stillPrompts[ep.id]?.[index]
   $('#intro').textContent = stillText || ep.steps[index].text
   $('#caption').textContent = ep.steps[index].title
   $('#caption').hidden = false
 }
 function selectStep(n) {
+  if (ep.id === 'emma' && index !== n) chosenWaypoint = undefined
   instant = null
   omitted = -1
   vertical = 0.35
@@ -231,7 +246,7 @@ function display(inputs, p, progress = null) {
     $('.calculation').hidden = false
   }
   showCell?.(model.ablation, omitted, !activeScript)
-  showDiffusion?.(model)
+  showWaypoints?.(model)
   if (!activeScript && model.barrier)
     $('#intro').textContent = model.barrier.description || ep.steps[index].text
   if (!activeScript && model.sheet)
@@ -239,6 +254,9 @@ function display(inputs, p, progress = null) {
       '拖动曲面上的交点，四个橙色圆盘会跟着变大或缩小。面积表示权重，支柱高度表示特征值。把点拖到角上试试。'
   if (stage) {
     stage.directed = progress
+    // The EMMA counter follows the spoken list and rests on a complete
+    // pair when dragging, or whenever reduced motion is requested.
+    model.print?.(progress === null || stage.reduced ? null : p)
     stage.drift = progress === null ? 0 : 0.067 * Math.sin(progress * Math.PI)
     if (model.clock) {
       p ??= (instant ?? model.clock.rest) / model.clock.duration
@@ -589,8 +607,8 @@ async function staticMode(lost = false) {
   omitted = -1
   showCell?.()
   showCell = null
-  showDiffusion?.()
-  showDiffusion = null
+  showWaypoints?.()
+  showWaypoints = null
   blocked = true
   chosenWaypoint = undefined
   sampler = null
@@ -675,8 +693,10 @@ async function start() {
       }
     })
     const build = await prepare(ep)
-    const picker = ['bevfusion', 'diffusiondrive'].includes(ep.id) ? await import('./ablation.js') : null
-    const plane = ['lss', 'bevfusion', 'bevformer', 'vad'].includes(ep.id)
+    const picker = ['bevfusion', 'diffusiondrive', 'emma'].includes(ep.id)
+      ? await import('./ablation.js')
+      : null
+    const plane = ['lss', 'bevfusion', 'bevformer', 'vad', 'emma'].includes(ep.id)
       ? await import('./sampling.js')
       : null
     if (!stage) return
@@ -687,8 +707,12 @@ async function start() {
       if (index === 2) mountControl()
     }
     if (picker && ep.id === 'bevfusion') showCell = picker.cellPicker(stage.canvas, removeCell)
-    if (picker && ep.id === 'diffusiondrive')
-      showDiffusion = picker.diffusionControls(stage, choosePoint, toggleBarrier)
+    if (picker && ep.id !== 'bevfusion')
+      showWaypoints = picker.waypointControls(
+        stage,
+        choosePoint,
+        ep.id === 'diffusiondrive' ? toggleBarrier : null
+      )
     make = build
     if (activeScript) sync(time)
     else display(values)

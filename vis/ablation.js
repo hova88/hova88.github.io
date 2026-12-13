@@ -60,19 +60,21 @@ function tap(canvas, select, listener) {
     true
   )
 }
-// The same future point stays selected across the noise and reversal shots.
-// In the latter, the reader may also pick a bead on any of the three tiers.
-export function diffusionControls(stage, listener, toggle) {
-  const obstacle = document.createElement('button')
-  obstacle.id = 'barrier'
-  obstacle.type = 'button'
-  obstacle.hidden = true
-  obstacle.addEventListener('click', toggle)
-  document.querySelector('.experiment').append(obstacle)
+// The same future point stays selected across the two diffusion views.
+// EMMA switches between the independent road graph and trajectory lists.
+export function waypointControls(stage, listener, toggle) {
+  let obstacle
+  if (toggle) {
+    obstacle = document.createElement('button')
+    obstacle.id = 'barrier'
+    obstacle.type = 'button'
+    obstacle.hidden = true
+    obstacle.addEventListener('click', toggle)
+    document.querySelector('.experiment').append(obstacle)
+  }
   const select = document.createElement('select')
   select.id = 'waypoint'
-  select.setAttribute('aria-label', '追踪哪一个未来路点')
-  for (let i = 1; i <= 16; i++) select.add(new Option('第 ' + i + ' 点', String(i)))
+
   document.querySelector('.experiment').append(select)
   select.hidden = true
   select.addEventListener('change', () => listener(+select.value))
@@ -94,16 +96,25 @@ export function diffusionControls(stage, listener, toggle) {
         chosen = index
       }
     }
-    if (chosen) listener(chosen)
+    if (chosen != null) listener(chosen)
   })
   return (model) => {
-    obstacle.hidden = !model?.barrier
-    if (!obstacle.hidden) {
+    if (obstacle) obstacle.hidden = !model?.barrier
+    if (obstacle && !obstacle.hidden) {
       const label = model.barrier.blocked ? '撤走路障' : '放回路障'
       if (obstacle.textContent !== label) obstacle.textContent = label
     }
     select.hidden = !model?.probe
-    if (!select.hidden && select.value !== String(model.probe.target))
-      select.value = String(model.probe.target)
+    if (select.hidden) return
+    const { target, count = 16, description = '追踪哪一个未来路点', choices } = model.probe
+    if (select.length !== count) {
+      select.setAttribute('aria-label', description)
+      select.replaceChildren(
+        ...Array.from({ length: count }, (_, i) =>
+          choices ? new Option(choices[i], String(i)) : new Option('第 ' + (i + 1) + ' 点', String(i + 1))
+        )
+      )
+    }
+    if (select.value !== String(target)) select.value = String(target)
   }
 }

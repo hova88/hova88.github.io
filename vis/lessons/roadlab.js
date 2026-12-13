@@ -16,24 +16,15 @@ import {
   ring,
   ease
 } from '../engine/geometry.js'
-import {
-  f,
-  report,
-  track,
-  reflectedFrame,
-  animatePath,
-  pulse,
-  locator,
-  viewCone
-} from '../engine/illustrate.js'
+import { f, report, reflectedFrame, animatePath, pulse, locator } from '../engine/illustrate.js'
 import { direct, exhibit } from '../engine/stage.js'
 import { causeway } from '../engine/causeway.js'
 import { crystal, bed, fibre } from '../engine/crystal.js'
 import { aperture } from '../engine/aperture.js'
 import { sweep, typeOnPlane } from '../engine/diagram.js'
 import { pedestrian } from '../engine/pedestrian.js'
-import { vehicle, ghost } from '../engine/vehicle.js'
-import { junction, cyclist } from '../engine/street.js'
+import { vehicle } from '../engine/vehicle.js'
+import { junction } from '../engine/street.js'
 import { path2, path3, gap, travel } from './motion.js'
 import {
   replay,
@@ -41,9 +32,6 @@ import {
   footprint,
   pdms,
   tests,
-  roundedMap,
-  waypointText,
-  laneBlockage,
   steering,
   wheelbase,
   axle,
@@ -367,184 +355,6 @@ function composite(option) {
 }
 export function navsim(i, v) {
   return [playLogs, trackError, corridor, composite][i](v[i])
-}
-
-function memory(speed) {
-  const m = exhibit([14.4, 14.3, 17.35], [0, 1.19, 4]),
-    g = m.root
-  junction(g, { z: -9, details: false })
-  direct(m, [0, [7.93, 7.648, 10.31], [0, 0.905, 2.48]], [0.571], [1, [17.44, 13.143, 12.18]])
-  vehicle(g)
-  for (const sign of [-1, 1]) viewCone(g, [0, 1.38, 0], 0.59 * sign, 6.7, 1.08, C.ice, 0.042)
-  viewCone(g, [0, 1.38, 0], 0, 7.8, 0.76, C.mint, 0.075)
-  const points = []
-  for (let i = 3; i >= 1; i--) {
-    const z = i * 0.5 * speed
-    const p = [0, 0.13, z]
-    points.push(p)
-    marker(g, p, 0.127, C.amber)
-    if (i === 3) ghost(g, C.amber).position.z = z
-    reflectedFrame(m, [0, 0.8, z], [1.94, 1.6, 4.69], C.amber, 0, 0.75 - i * 0.12, 0.026)
-    const at = [0, 1.94, z]
-    stroke(g, [p, at], C.amber, 0.74, 0.19)
-    m.label(at, '(' + f(-z, 1) + ', 0)', C.amber, [-23, -8])
-  }
-  points.push([0, 0.13, 0])
-  track(m, points, C.amber, 0.088, false)
-  animatePath(m, points, C.white, 0.18, 2)
-  m.label([0.4, 2.04, 0], '现在', C.white, [6, -6])
-  return report(
-    m,
-    [
-      ['取样间隔', '0.5 s'],
-      ['相邻距离', f(0.5 * speed, 1) + ' m'],
-      ['最早位置', f(-1.5 * speed, 1) + ' m']
-    ],
-    'T = [' +
-      points
-        .slice(0, -1)
-        .map((p) => '(' + f(-p[2], 1) + ',0)')
-        .join(', ') +
-      ']',
-    [
-      ['历史坐标', C.amber],
-      ['环视输入', C.ice]
-    ]
-  )
-}
-function graphText(places) {
-  const m = exhibit([20, 23.4, 2.54], [5, 0.1, -7]),
-    g = m.root
-  direct(m, [0, [17.99, 16.298, 7.885]], [0.486], [1, [7.179, 27.833, 9.846]])
-  const { raw, points, errors } = roundedMap(places)
-  const ref = path3(raw, 0.102),
-    path = path3(points, 0.167)
-  causeway(m, ref, { half: 3.68, desert: true, beacons: false })
-  ribbon(g, ref, 0.287, C.mint, 0.76)
-  stroke(g, ref, C.white, 1)
-  track(m, path, C.amber, 0.106, false)
-  const i = errors.indexOf(Math.max(...errors))
-  for (const [k, p] of path.entries()) {
-    if (k % 4 === 1) arrow(g, p, path[k + 1], C.amber, 0.051)
-    marker(g, p, k === i ? 0.25 : 0.115, C.amber)
-    stroke(g, [p, ref[k]], C.white, 0.88)
-  }
-  const label = ([x, z]) => '(' + f(x, places) + ', ' + f(z, places) + ')'
-  m.label(path[i], label(points[i]), C.amber, [-24, -16])
-  m.label(ref[3], '原路点', C.mint, [-86, 6])
-  animatePath(m, path, C.white, 0.148, 1)
-  m.trace = {
-    title: '坐标舍入误差最大的五个路点',
-    head: ['编号', '原始坐标 / m', '解码坐标 / m', '误差 cm'],
-    rows: errors
-      .map((e, j) => [j, e])
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 5)
-      .map(([j, e]) => [
-        j + 1,
-        raw[j].map((x) => f(x, 4)).join(', '),
-        points[j].map((x) => f(x, places)).join(', '),
-        f(100 * e, 3)
-      ]),
-    selected: 0,
-    note: '按原始顺序编号。这里用两个坐标误差的平方和开根号，单位由米换成厘米，计算时保留完整精度。'
-  }
-  return report(
-    m,
-    [
-      ['路点数量', points.length],
-      ['最大误差', f(errors[i] * 100, 2) + ' cm'],
-      ['单轴上界', f(0.5 * 10 ** -places * 100, 1) + ' cm']
-    ],
-    '… ' + points.slice(10, 13).map(label).join(' → ') + ' …',
-    [
-      ['原始路点', C.mint],
-      ['文本解码', C.amber]
-    ]
-  )
-}
-function cone(g, x, z) {
-  box(g, [x, 0.038, z], [0.4, 0.076, 0.4], ink(0x284051))
-  cyl(g, [x, 0.375, z], 0.048, 0.61, ink(C.hot), 18, 0.186)
-  for (const y of [0.284, 0.496]) {
-    const r = 0.186 - (y - 0.07) * 0.226
-    cyl(g, [x, y, z], r - 0.006, 0.073, ink(C.white), 18, r + 0.011)
-  }
-}
-function closed(free) {
-  const m = exhibit([8.52, 10.8, 5.15], [0, 0.5, -5.3]),
-    g = m.root
-  junction(g, { details: false, z: -15, center: -2.045 })
-  vehicle(g, [-0.71, 0, -1.17])
-  cyclist(g, [1.28, 0, -1.98]).rotation.y = Math.PI / 2
-  direct(m, [0, [2.823, 3.436, 5.467]], [0.594], [1, [5.69, 12.093, 5.026]])
-  const left = -free / 2,
-    right = free / 2
-  const lane = laneBlockage(free)
-  for (const s of [-1, 1]) {
-    const door = (s * free) / 2
-    for (let k = 0; k < 3; k++) cone(g, door + s * (0.2 + 0.57 * k), -7.64)
-    const c = lane[s === 1 ? 1 : 0].pass ? C.mint : C.hot,
-      w = lane[s === 1 ? 1 : 0].width
-    const x = s === 1 ? 1.28 : -0.71
-    box(g, [x, 0.057, -5.08], [w, 0.021, 2.06], ink(c, 0.18))
-    arrow(g, [x, 0.113, -3.92], [x, 0.113, -6.1], c, 0.044)
-    const who = s === 1 ? '自行车' : '小客车'
-    m.label([x, 0.16, -4.92], who + ' ' + (c === C.mint ? '容纳' : '不足'), c, s === 1 ? [12, 12] : [-82, -6])
-  }
-  const a = [left, 1.46, -7.64],
-    b = [right, 1.46, -7.64]
-  stroke(g, [[left, 0.018, -7.64], a, b, [right, 0.018, -7.64]], C.amber)
-  marker(g, a, 0.063, C.amber)
-  marker(g, b, 0.063, C.amber)
-  animatePath(m, [a, b], C.white, 0.079, 3)
-  m.label([0, 1.96, -7.64], f(free, 1) + ' m', C.amber, [-21, 0])
-  const gapText = (v) => f(Math.abs(v)) + ' m ' + (v < 0 ? '缺' : '余')
-  return report(
-    m,
-    [
-      ['汽车', gapText(lane[0].clearance)],
-      ['自行车', gapText(lane[1].clearance)],
-      ['宽度足够', lane.filter((x) => x.pass).length + ' 类']
-    ],
-    '余量 = 开口宽度 − 车宽',
-    [
-      ['宽度足够', C.mint],
-      ['宽度不足', C.hot]
-    ]
-  )
-}
-function readPoints(command) {
-  const m = exhibit([14.96, 29.3, 12.4], [0, 1.15, -10.97]),
-    g = m.root
-  junction(g, { details: true })
-  const { tokens, points } = waypointText(command - 1)
-  const p = path3([[0, 0], ...points], 0.088)
-  vehicle(g)
-  track(m, p, C.mint, 0.23, false)
-  p.slice(1).forEach((at, i) => {
-    const top = [at[0], 1.68, at[2]]
-    marker(g, at, 0.222, C.amber)
-    stroke(g, [at, top], C.amber, 0.5)
-    if (i % 3 === 0 || i === 7) m.label(top, tokens[i], C.amber, [-12, -2])
-  })
-  animatePath(m, p, C.white, 0.236, 1)
-  return report(
-    m,
-    [
-      ['命令', ['左转', '直行', '右转'][command]],
-      ['路点数', 8],
-      ['数值数', 16]
-    ],
-    '… (' + tokens.at(-2) + ') → (' + tokens.at(-1) + ')',
-    [
-      ['文本路点', C.amber],
-      ['连接路径', C.mint]
-    ]
-  )
-}
-export function emma(i, v) {
-  return [memory, graphText, closed, readPoints][i](v[i])
 }
 
 function pickup(state) {

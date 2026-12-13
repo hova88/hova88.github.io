@@ -202,6 +202,9 @@ export class Stage {
   }
   display(model, { preserve = false, transition = false } = {}) {
     if (model !== this.model) this.mount(model)
+    // Paused controls can move a shadow caster without advancing the clock.
+    // Only invalidate on a changed input, never on a pure camera orbit.
+    else if (model.adjust) this.shadowTime = null
     if (!preserve || (!this.manual && !this.overhead)) this.reset(transition)
     this.request()
   }
@@ -318,6 +321,7 @@ export class Stage {
       r.setClearColor(0x000000, 0)
       r.setViewport(0, 0, w, h)
     }
+    this.model.layoutTags?.(this, w, h)
     const occupied = []
     this.tags.forEach((el, i) => {
       const label = this.model.labels[i]

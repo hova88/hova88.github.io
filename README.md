@@ -37,6 +37,8 @@ GitHub Pages 从本仓库的 `master` 根目录发布静态文件。读者无需
 - [BEVFormer 第一幕](https://hova88.github.io/vis/bevformer/)把列号从 91 调到 87，随后手动切到[第四幕](https://hova88.github.io/vis/bevformer/#step-4)。命中相机从一路变成两路，八个采样点对应的读取总数从 256 增至 512。右侧示意物体查询读取地图，不计入左侧这一次空间交叉注意力。
 - [VAD 第一幕](https://hova88.github.io/vis/vad/)的放大镜沿弯道取一块直径 1 米的路面。折线从 6 段增加到 12 段，弦和圆弧间的最大距离从 9.13 厘米缩小到 2.28 厘米。两条线在镜面上使用相同比例。
 - 在 [VAD 第二幕](https://hova88.github.io/vis/vad/#step-2)拖动路边的滑块，到边界的距离不足 1 米时，琥珀色斜面的高度表示损失。[第三幕](https://hova88.github.io/vis/vad/#step-3)旋转青色指针，偏转 −30° 时，4 米长的向量有 2 米横向分量。[第四幕](https://hova88.github.io/vis/vad/#step-4)拖动蓝车上方的圆点，比较车心间距和 8 米的示例阈值。
+- 在 [EMMA 第二幕](https://hova88.github.io/vis/emma/#step-2)可以点选 23 个路点中的任何一个。第 11 点从整数到两位小数的平面误差依次为 45.98、5.22 和 0.48 厘米。第 6 点从一位增加到两位时只添了零。滚轮转动，真实误差没有变化。格宽每次缩小十倍。
+- 在 [EMMA 第四幕](https://hova88.github.io/vis/emma/#step-4)选择直行，点第五个圆点，或从菜单中选“互换 5、6”。坐标一个也没丢，总路程却由 25.60 米变为 32.00 米。橙色折返表示多走的路段。点亮的圆环表示当前读到的位置，立柱高度只表示顺序。
 - [DiffusionDrive 第二幕](https://hova88.github.io/vis/diffusiondrive/#step-2)可在 16 个路点间切换。第 11 点的噪声系数从 0.24 增至 0.70 时，左转和直行的分布重叠率从 1.86% 升至 55.27%。到第三幕，点任一颗球，金线会连接同一个路点的三次位置。
 - 在 [DiffusionDrive 第一幕](https://hova88.github.io/vis/diffusiondrive/)把每支样本数调到 5，直接切到第四幕，比较撤走和放回路障时的分数。演示的软惩罚仍可能选中穿过路障的轨迹。图中的线段与矩形求交独立于评分。
 - [NAVSIM 第四幕](https://hova88.github.io/vis/navsim/#step-4)用光圈表示评分中的两个乘数。每块玻璃对应一分。切换到越界后，DAC 归零，第二道光圈关闭。

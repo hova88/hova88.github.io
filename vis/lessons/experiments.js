@@ -1,5 +1,6 @@
 // All kinematic examples here are deterministic teaching cases, in SI units.
 import { path2, travel, gap, branchPath } from './motion.js'
+import { pair, parsePair } from './lettering.js'
 
 export function replay(t, a) {
   return { ego: [0, -travel(t, 6, a)], logged: [-3.7, -26 + 5 * t] }
@@ -24,20 +25,24 @@ export function pdms({ nc = 1, dac = 1, ep = 0.8, ttc = 1, comfort = 1 } = {}) {
 export const tests = [{}, { ttc: 0 }, { dac: 0 }, { nc: 0.5 }]
 export function roundedMap(places) {
   const raw = path2(22, (u) => [2.028 + 4.53 * Math.sin(u * 2.41 + 0.26), 2.123 - u * 22.102])
-  const points = raw.map((p) => p.map((x) => Number(x.toFixed(places))))
-  return { raw, points, errors: raw.map((a, i) => gap(a, points[i])) }
+  const tokens = raw.map((p) => pair(p, places))
+  const points = tokens.map(parsePair)
+  return { raw, tokens, places, points, errors: raw.map((a, i) => gap(a, points[i])) }
 }
-export function waypointText(side) {
+// Preserve every written coordinate when exchanging two adjacent pairs.
+// Length is measured on the ground, independent of the display height.
+export function waypointText(side, swap = 0) {
   const samples = branchPath(side, 8).slice(1)
-  // Use [forward, left] in the text, transformed to [right, -forward] on the floor.
-  const tokens = samples.map(([x, z]) => [(-z).toFixed(2), (-x).toFixed(2)].join(','))
-  const points = tokens.map((token) =>
-    token
-      .split(',')
-      .reverse()
-      .map((v) => -Number(v))
-  )
-  return { tokens, points }
+  if (!Number.isInteger(swap) || swap < 0 || swap >= samples.length)
+    throw RangeError('Choose two consecutive points')
+  const written = samples.map((p) => pair(p, 2))
+  const order = written.map((_, i) => i)
+  if (swap) order.splice(swap - 1, 2, swap, swap - 1)
+  const tokens = order.map((j) => written[j])
+  const points = tokens.map(parsePair)
+  const hops = points.map((p, i) => gap(p, i ? points[i - 1] : [0, 0]))
+  const length = hops.reduce((a, b) => a + b, 0)
+  return { tokens, points, hops, length, order }
 }
 export function laneBlockage(free) {
   return [1.92, 0.68].map((width) => ({ width, clearance: free - width, pass: free >= width }))

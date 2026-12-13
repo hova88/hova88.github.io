@@ -171,6 +171,12 @@ await browserTest(async (browser, origin) => {
           ep.id === 'bevformer' && i === 2 ? '(1.00, 0.35)' : controlText(control, value)
         )
         assert.doesNotMatch(await metrics.textContent(), /NaN|undefined|Infinity/)
+        if (ep.id === 'emma') {
+          assert.equal(
+            await page.textContent('#outcome strong'),
+            ['-15.00 m', '0.48 cm', '2 类', '25.60 m'][i]
+          )
+        }
         if (ep.id === 'vad') {
           // Match the rebuilt loupe, hinge, rotating hand and moving gauge
           // against the actual limits of the four controls.
@@ -182,6 +188,40 @@ await browserTest(async (browser, origin) => {
           (text) => document.querySelector('#metrics').textContent === text,
           expectedText(expected)
         )
+        if (ep.id === 'emma') {
+          assert.equal(await page.locator('#waypoint').isVisible(), i === 1 || i === 3)
+          const waitValue = (v) =>
+            page.waitForFunction((s) => document.querySelector('#outcome strong').textContent === s, v)
+          if (i === 1) {
+            assert.equal(await page.locator('#waypoint option').count(), 23)
+            await page.selectOption('#waypoint', '6')
+            await waitValue('0.19 cm')
+            assert.match(await page.textContent('#formula'), /2\.9,-5\.3\)/)
+            await page.locator('.choices button').nth(2).click()
+            await page.waitForFunction(() =>
+              document.querySelector('#formula').textContent.includes('2.90,-5.30')
+            )
+            await waitValue('0.19 cm')
+            await page.click('#default')
+            await waitValue('5.22 cm')
+            assert.equal(await page.inputValue('#waypoint'), '11')
+          }
+          if (i === 3) {
+            assert.equal(await page.locator('#waypoint option').count(), 8)
+            await waitValue('25.50 m')
+            await page.selectOption('#waypoint', '5')
+            await waitValue('31.62 m')
+            await page.locator('.choices button').nth(1).click()
+            await waitValue('32.00 m')
+            await page.click('#learn')
+            assert.match(await page.textContent('#trace tr.highlight'), /^5619\.20,0\.00/)
+            await page.keyboard.press('Escape')
+            await page.selectOption('#waypoint', '0')
+            await waitValue('25.60 m')
+            await page.click('#default')
+            await waitValue('25.50 m')
+          }
+        }
         if (ep.id === 'diffusiondrive') {
           assert.equal(await page.locator('#waypoint').isVisible(), i === 1 || i === 2)
           assert.equal(await page.locator('#barrier').isVisible(), i === 3)
@@ -436,6 +476,10 @@ await browserTest(async (browser, origin) => {
     for (const [i, s] of ep.steps.entries()) {
       if (i) await fallback.locator('.steps button').nth(i).click()
       assert.equal(await fallback.textContent('#question'), s.title)
+      if (ep.id === 'emma' || ep.id === 'vad') {
+        assert.doesNotMatch(await fallback.textContent('#intro'), /拖动|点选|交换相邻|翻倍|转动青色/)
+        assert.equal(await fallback.isVisible('#waypoint'), false)
+      }
       assert.ok((await fallback.locator('.choices button').count()) > 1)
       await fallback.locator('.choices [aria-pressed="false"]').first().click()
       await fallback.waitForSelector('#default')
