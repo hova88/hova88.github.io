@@ -99,7 +99,7 @@ function tide(scene, g, desert, haze) {
 // Project layered atmospheric ridges beyond the physical set. A silhouette
 // is evaluated in ray space at each distance, so a low panning shot never
 // exposes the tessellation of an enormous low-poly backdrop.
-function ridges(g, desert) {
+export function ridges(g, desert) {
   const dome = new T.Mesh(
     new T.SphereGeometry(1, 32, 20),
     new T.ShaderMaterial({

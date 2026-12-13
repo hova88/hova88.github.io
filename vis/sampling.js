@@ -53,7 +53,7 @@ export function slide(stage, onChange) {
   drag(stage, (e) => {
     const dial = stage.model?.dial
     const handle = stage.model?.handle || dial
-    if (!handle) return null
+    if (!handle || handle.hidden) return null
     const { axis, at, value } = handle
     const origin = at.getWorldPosition(at.position.clone())
     const projected = origin.clone().project(stage.camera)
@@ -77,7 +77,11 @@ export function slide(stage, onChange) {
         ray.at(t, point)
         if (Math.hypot(point.x, point.z) < 0.33) return
         const bearing = (180 * Math.atan2(point.x, -point.z)) / Math.PI
-        const next = low + step * Math.round((bearing - low) / step)
+        // A tiny overshoot past 180° can become -179° in atan2. Project
+        // to the nearer endpoint of the semicircle instead of wrapping.
+        const mid = (low + high) / 2
+        const unwrapped = bearing + 360 * Math.round((mid - bearing) / 360)
+        const next = low + step * Math.round((unwrapped - low) / step)
         onChange(Math.min(high, Math.max(low, next)))
       }
     }

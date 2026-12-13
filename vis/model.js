@@ -16,6 +16,7 @@ export async function prepare(episode) {
   if (id === 'alpamayo') await (await import('./lessons/multicam.js')).loadRing()
   if (id === 'tesla-fsd-v15') await (await import('./lessons/sequence.js')).loadSequence()
   if (id === 'occ3d') return (await import('./lessons/occupancy.js')).occ3d
+  if (id === 'waymo-driver') return (await import('./lessons/waymo.js')).waymodriver
   if (id === 'emma') return (await import('./lessons/language.js')).emma
   if (id === 'navsim' || id === 'xpeng-vla')
     return (await import('./lessons/roadlab.js'))[id.replaceAll('-', '')]

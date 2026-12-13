@@ -177,6 +177,9 @@ await browserTest(async (browser, origin) => {
             ['-15.00 m', '0.48 cm', '2 类', '25.60 m'][i]
           )
         }
+        if (ep.id === 'waymo-driver' && (i === 1 || i === 3)) {
+          assert.equal(await page.textContent('#outcome strong'), i === 1 ? '-8.00 m/s' : '94.6%')
+        }
         if (ep.id === 'vad') {
           // Match the rebuilt loupe, hinge, rotating hand and moving gauge
           // against the actual limits of the four controls.
@@ -220,6 +223,40 @@ await browserTest(async (browser, origin) => {
             await waitValue('25.60 m')
             await page.click('#default')
             await waitValue('25.50 m')
+          }
+        }
+        if (ep.id === 'waymo-driver') {
+          assert.equal(await page.locator('#waypoint').isVisible(), i === 1 || i === 3)
+          const waitValue = (v) =>
+            page.waitForFunction((s) => document.querySelector('#outcome strong').textContent === s, v)
+          if (i === 1) {
+            await waitValue('4.00 m/s')
+            await page.locator('#slider').evaluate((el) => {
+              el.value = 90
+              el.dispatchEvent(new Event('input', { bubbles: true }))
+            })
+            await waitValue('0.00 m/s')
+            await page.selectOption('#waypoint', '4')
+            await waitValue('2.53 m/s')
+            await page.click('#learn')
+            assert.match(await page.textContent('#trace tr.highlight'), /^0\.50012\.649/)
+            await page.keyboard.press('Escape')
+            await page.click('#default')
+            await waitValue('4.00 m/s')
+            assert.equal(await page.inputValue('#waypoint'), '0')
+          }
+          if (i === 3) {
+            await waitValue('95.2%')
+            await page.selectOption('#waypoint', '1')
+            await waitValue('93.7%')
+            await page.locator('.choices button').nth(2).click()
+            await waitValue('91.9%')
+            await page.click('#learn')
+            assert.match(await page.textContent('#trace tr.highlight'), /91\.9%8\.1/)
+            await page.keyboard.press('Escape')
+            await page.click('#default')
+            await waitValue('95.2%')
+            assert.equal(await page.inputValue('#waypoint'), '0')
           }
         }
         if (ep.id === 'diffusiondrive') {

@@ -153,6 +153,12 @@ const stillPrompts = {
     '改变方向偏差。白针沿车道切线，青针指向规划方向。走出同样的四米，橙线量出横向差距。',
     '改变两辆车的车心间隔。小于八米时，橙红色的一段表示还差多少。'
   ],
+  'waymo-driver': [
+    null,
+    '把观测时刻固定在两车相距 12 米的瞬间。切换蓝车的方向，看看它每秒 8 米的速度中，有多少沿着白车的视线。',
+    null,
+    '把各人类对照组的人伤责任理赔率分别定为 100。切换对照组，看同一组比较中 Waymo 的相对值。'
+  ],
   emma: [
     '每半秒记一次历史位置。改变历史速度，看看相机视场后的三个坐标如何变化。白车在现在，蓝色轮廓在 1.5 秒前。',
     '看第 11 个路点。改变小数位数，比较读回位置与原始位置的距离。右下方的方格也会改变边长。',
@@ -176,7 +182,7 @@ function normalText() {
   $('#caption').hidden = false
 }
 function selectStep(n) {
-  if (ep.id === 'emma' && index !== n) chosenWaypoint = undefined
+  if ((ep.id === 'emma' || ep.id === 'waymo-driver') && index !== n) chosenWaypoint = undefined
   instant = null
   omitted = -1
   vertical = 0.35
@@ -693,10 +699,10 @@ async function start() {
       }
     })
     const build = await prepare(ep)
-    const picker = ['bevfusion', 'diffusiondrive', 'emma'].includes(ep.id)
+    const picker = ['bevfusion', 'diffusiondrive', 'emma', 'waymo-driver'].includes(ep.id)
       ? await import('./ablation.js')
       : null
-    const plane = ['lss', 'bevfusion', 'bevformer', 'vad', 'emma'].includes(ep.id)
+    const plane = ['lss', 'bevfusion', 'bevformer', 'vad', 'emma', 'waymo-driver'].includes(ep.id)
       ? await import('./sampling.js')
       : null
     if (!stage) return
