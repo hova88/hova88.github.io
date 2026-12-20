@@ -145,10 +145,18 @@ npm run test:media
 3. 在安装器打开的网页允许连接本机，看到「引擎已连接」后拖入电影。首次换浏览器可使用「已安装，重新连接」。若浏览器拦截本机连接，打开安装器中的「本机工作台」即可离线使用。
 4. 通过「引擎已连接」打开管理页，管理登录启动或退出。卸载前先取消登录启动，退出后按提示删除安装目录。
 
-页面使用浏览器 File 接口，仅向本机提供当前文件的分块读取。关闭或切换文件会结束会话。原片、导出文件都不会发往外网。浏览器模式使用 WebCodecs 和 Mediabunny，本机引擎缺失或未连接时仍可用，单次导出按目标码率估计上限 350 MB。
+页面使用浏览器 File 接口，仅向本机提供当前文件的分块读取。关闭或切换文件会结束会话。原片、导出文件都不会发往外网。浏览器模式使用 WebCodecs 和 Mediabunny，本机引擎缺失或未连接时仍可处理浏览器支持的格式。
+
+### 多轨合成
+
+- 打开[网页版](https://hova88.github.io/clip/)，可沿用已安装的 2.0 引擎。2.0 安装器内置的离线页面保留原有选片功能。建议在桌面版 Chrome 或 Edge 上合成。
+- 在「选片」中拖入本机视频，按 I 和 O 标记入点和出点，再点「加入合成」。重复操作可拼接多个镜头。主画面按第一个镜头的尺寸和帧率建立。点「画中画」将选段叠在播放头位置，画面可直接拖动。
+- 主画面原声在 A1，可在检查器中分离。导入配乐或音效后，在 A2 和 A3 之间拖动片段，调整音量与淡入淡出。M 和 S 轨道按钮控制静音与独听，导出时同样生效。监听静音只影响预览。
+- 拖动片段两端可裁切。将播放头移到所选片段内部按 S 分割，按 D 复制，Ctrl 或 ⌘ 加 Z 撤销。用「工程」保存 .clip.json，保留原始文件以便重开时按名称和大小关联。
+- 「导出合成」在本机浏览器重新编码 MP4，音轨混合为立体声 AAC。预估超过 350 MB 时，请使用支持「直接写入本机文件」的浏览器，或缩短合成、降低分辨率。
 
 ### 开发和验证
 
 - 安装器使用 Go 1.23+、zip、sha256sum 构建。运行 `bash scripts/clip-desktop.sh` 打包 Windows x64、macOS Intel / Apple 芯片和 Linux x64 / ARM64。验证后将安装器及校验文件复制至 clip/install/ 下的版本目录。仅打包网页使用 `bash scripts/clip-desktop.sh bundle`，随后在 engine/desktop 中执行 `go test ./...`。
 - 媒体组件来自 [ffmpeg-static b6.1.1](https://github.com/eugeneware/ffmpeg-static/releases/tag/b6.1.1)，哈希固定在 engine/desktop/tools.go。安装器不内嵌 FFmpeg。网页依赖升级后用 `node scripts/clip-vendor.mjs` 刷新。
-- 保留 [旧版命令行模式](engine/README.txt) 供开发使用。更新后用 `bash scripts/clip-package.sh` 打包旧版并运行 `node tests/clip-browser.mjs`。
+- 保留 [旧版命令行模式](engine/README.txt) 供开发使用。更新后用 `bash scripts/clip-package.sh` 打包旧版并运行 `node tests/clip-browser.mjs`。使用 `node tests/compose-browser.mjs` 验证跨轨移动、工程关联、画中画、音频混合与写盘。

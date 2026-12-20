@@ -1,3 +1,4 @@
+import { editor } from './editor.js'
 import * as bridge from './bridge.js'
 import { icon } from './icons.js'
 import { clamp, timecode, parseTime } from './time.js'
@@ -26,6 +27,7 @@ let media,
   b = 384,
   offset = 0,
   span = 384
+let autoOut = false
 let looping = false,
   playing = false,
   base = 0,
@@ -69,9 +71,12 @@ modal.onclose = () => {
   $('message').replaceChildren()
 }
 function help() {
+  pause()
+  studio.stop()
   dialog('快捷键', $('help').innerHTML)
   $('example').onclick = () => {
     modal.close()
+    studio.source()
     sample()
   }
 }
@@ -117,9 +122,7 @@ function engineDialog() {
   if (/Mac/i.test(platform)) dl.value = 'mac-arm64.zip'
   if (/Linux/i.test(platform))
     dl.value = /arm64|aarch64/i.test(navigator.platform) ? 'linux-arm64.zip' : 'linux-x64.zip'
-  const choose = () =>
-    ($('download').href =
-      'https://hova88.github.io/clip/install/v2/ClipStudio-' + dl.value)
+  const choose = () => ($('download').href = 'https://hova88.github.io/clip/install/v2/ClipStudio-' + dl.value)
   dl.onchange = choose
   choose()
   $('download').onclick = () => {
@@ -160,7 +163,10 @@ async function importFile(blob) {
         engineStatus()
         notice('本机连接已断开，请重新导入视频。', 0)
       })
-      if (id === session && !controller.signal.aborted) setup(info, blob.name)
+      if (id === session && !controller.signal.aborted) {
+        file = blob
+        setup(info, blob.name)
+      }
       return
     } catch {
       if (id !== session) return
@@ -215,6 +221,12 @@ function setup(info, name, demo = false) {
   a = demo ? 72 : 0
   b = demo ? 288 : Math.min(total, Math.round(15 * fps))
   at = demo ? 120 : 0
+  const range = studio.loadSource(file, info, demo)
+  autoOut = !demo
+  if (range) {
+    ;[a, b, autoOut] = range
+    at = a
+  }
   $('filename').lastChild.textContent = name
   $('filename').title = name
   $('sample').hidden = !demo
@@ -254,6 +266,7 @@ async function openFile(blob, demo = false) {
       return
     }
     if (data.bitmap) {
+      studio.thumb(data.bitmap)
       if (!skimCache.length) skimCache = new Array(grid.length * data.stride)
       skimCache[data.i] = data.bitmap
       if (data.i % data.stride === Math.floor(data.stride / 2)) {
@@ -295,7 +308,7 @@ async function nativeOpen(choose) {
 }
 $('open').onclick = () => (token ? nativeOpen(true) : $('file').click())
 $('file').onchange = (e) => {
-  if (e.target.files.length) importFile(e.target.files[0])
+  if (e.target.files.length) studio.imports(e.target.files)
   e.target.value = ''
 }
 document.ondragover = (e) => {
@@ -309,7 +322,7 @@ document.ondrop = (e) => {
   e.preventDefault()
   $('drop').hidden = true
   if (!modal.open && e.dataTransfer.files.length) {
-    importFile(e.dataTransfer.files[0])
+    studio.imports(e.dataTransfer.files)
   }
 }
 
@@ -387,6 +400,7 @@ async function nativeStill() {
     if (req.signal.aborted) return
     if (previewURL) URL.revokeObjectURL(previewURL)
     $('skim').src = previewURL = URL.createObjectURL(blob)
+    $('skim').onload = () => studio.thumb($('skim'))
     $('skim').hidden = false
     $('quick').hidden = true
   } catch {
@@ -490,6 +504,7 @@ function update(cursorOnly = false) {
   $('head').style.left = fraction(at) * 100 + '%'
   $('overview').lastChild.style.left = (at / total) * 100 + '%'
   if (cursorOnly) return
+  studio.remember(a, b, autoOut)
   if (document.activeElement !== $('in')) $('in').value = tc(a)
   if (document.activeElement !== $('out')) $('out').value = tc(b)
   $('length').textContent = tc(b - a)
@@ -501,11 +516,22 @@ function update(cursorOnly = false) {
 function mark(side, n, move = false, fast = false) {
   if (!media) return
   if (side === 'in') {
+    // A new film starts with a provisional 15-second range. Respect explicit out points.
+    if (autoOut && n >= b && n < total) b = Math.min(total, n + Math.round(15 * fps))
+    if (n >= b) {
+      notice('入点必须早于出点，可先重置选区。')
+      update()
+      return
+    }
     a = clamp(n, 0, total - 1)
-    if (a >= b) b = Math.min(total, a + Math.round(15 * fps))
   } else {
+    if (n <= a) {
+      notice('出点必须晚于入点。')
+      update()
+      return
+    }
+    autoOut = false
     b = clamp(n, 1, total)
-    if (b <= a) a = Math.max(0, b - Math.round(15 * fps))
   }
   if (move) seek(side === 'in' ? a : b, fast)
   update()
@@ -513,6 +539,7 @@ function mark(side, n, move = false, fast = false) {
 $('setIn').onclick = () => mark('in', at)
 $('setOut').onclick = () => mark('out', at)
 $('reset').onclick = () => {
+  notice('')
   a = 0
   b = total
   update()
@@ -558,7 +585,17 @@ function ctx(id) {
 }
 function drawFilm() {
   const { g, w, h } = ctx('film')
+  if (!w || !h || !grid.length) return
   const width = w / grid.length
+  const fallback = grid.find(Boolean)
+  if (fallback)
+    for (let i = 0; i < grid.length; i++) {
+      if (!grid[i]) {
+        g.globalAlpha = 0.32
+        g.drawImage(fallback, i * width, 0, width - 1, h)
+        g.globalAlpha = 1
+      }
+    }
   grid.forEach((img, i) => {
     const sw = Math.min(img.width, (img.height * width) / h)
     g.drawImage(img, (img.width - sw) / 2, 0, sw, img.height, i * width, 0, Math.ceil(width) - 1, h)
@@ -709,8 +746,12 @@ for (const el of [track, $('overview')]) {
   }
 }
 document.onkeydown = (e) => {
-  if (modal.open || e.ctrlKey || e.metaKey || e.altKey || e.target.matches('input:not([type=range]),select'))
+  if (modal.open) return
+  if (studio.shortcuts(e)) {
+    e.preventDefault()
     return
+  }
+  if (studio.editing() || e.ctrlKey || e.metaKey || e.altKey || e.target.matches('input,select')) return
   const id = {
     ' ': 'play',
     ArrowLeft: 'back',
@@ -799,6 +840,84 @@ $('export').onclick = async () => {
   }
   encoder.postMessage({ action: 'encode', file, ...options })
 }
+function selection() {
+  if (!media || locked) return
+  const params = { file, src: a / fps, seconds: (b - a) / fps, info: media, sound: $('sound').checked }
+  if (media.id)
+    params.extract = async () => {
+      const abort = new AbortController()
+      locked = true
+      const name = $('filename').title
+      dialog(
+        '准备本地选段',
+        '<p>本地引擎正在从原片提取所选画面和原声，不会复制整部电影。</p><progress></progress><button id="stopCut">取消</button>'
+      )
+      $('stopCut').onclick = () => modal.close()
+      cleanup = () => {
+        abort.abort()
+        locked = false
+      }
+      try {
+        const r = await fetch(sourceURL('export'), {
+          method: 'POST',
+          signal: abort.signal,
+          body: JSON.stringify({ start: a / fps, end: b / fps, sound: true, size: 0 })
+        })
+        if (!r.ok) throw Error('本地选段提取失败')
+        const blob = await r.blob()
+        return new File([blob], name, { type: 'video/mp4' })
+      } finally {
+        if (modal.open) modal.close()
+      }
+    }
+  return params
+}
+function encode(params) {
+  locked = true
+  dialog(
+    '正在合成',
+    '<p>正在渲染画面并混合音轨</p><progress id="progress" max="1"></progress><output id="pct"></output><button id="cancel">取消</button>'
+  )
+  const w = new Worker('./render.js', { type: 'module' })
+  cleanup = () => {
+    w.terminate()
+    locked = false
+  }
+  $('cancel').onclick = () => modal.close()
+  function fail(text) {
+    w.terminate()
+    dialog('合成未完成', '<p></p>')
+    $('message').firstChild.textContent = text
+  }
+  w.onerror = () => fail('浏览器编码失败，请尝试最新版 Chrome 或 Edge。')
+  w.onmessage = ({ data }) => {
+    if (data.error) return fail(data.error)
+    if (data.saved) {
+      w.terminate()
+      dialog('合成已保存', '<p></p>')
+      $('message').firstChild.textContent = params.handle.name
+      return
+    }
+    if (data.result) {
+      w.terminate()
+      result(new Blob([data.result], { type: 'video/mp4' }), 'Clip-Studio-' + Date.now() + '.mp4')
+    } else {
+      $('progress').value = data.progress
+      $('pct').textContent = Math.round(100 * data.progress) + '%'
+    }
+  }
+  w.postMessage(params)
+}
+const studio = editor({
+  pause,
+  load: (file, demo) => (demo ? openFile(file, true) : importFile(file)),
+  selection,
+  encode,
+  dialog,
+  resume: () => {
+    if (media) seek(at)
+  }
+})
 $('export').disabled = true
 if (token) nativeOpen(false)
 else sample()

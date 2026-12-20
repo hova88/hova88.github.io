@@ -9,19 +9,29 @@
 <title>Clip Studio — hova</title>
 <link rel="stylesheet" href="/assets/fonts.css">
 <link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./edit.css">
 <link rel="icon" href="./mark.svg">
 </head>
 <body>
 <header>
   <a href="https://hova88.github.io/" title="返回 hova 主页"><img src="./mark.svg" width="32" height="32" alt="hova"></a>
   <h1>Clip <span>Studio</span></h1>
+  <nav id="modes"><button id="trimTab" aria-pressed="true" data-icon="film">选片</button><button id="editTab" aria-pressed="false" data-icon="timeline" title="切换到合成，空时间线将加入当前选段">合成 <span id="count"></span></button></nav>
   <div class="grow"></div>
+  <button id="project" data-icon="library" title="打开或保存本地工程 (Ctrl / ⌘ S)">工程</button>
   <button id="engine" data-icon="chip"><i></i><span>本地引擎</span></button>
   <button id="keys" data-icon="keys" title="快捷键 (?)"></button>
+  <button id="audioOpen" data-icon="music" title="导入独立音轨">导入音频</button>
   <button id="open" class="primary" data-icon="plus">导入视频</button>
-  <input id="file" type="file" accept="video/*,.mkv,.mov,.m4v,.ts" hidden>
+  <input id="audioFile" type="file" accept="audio/*,.flac,.m4a,.wav,.mp3,.ogg" multiple hidden>
+  <input id="file" type="file" multiple accept="video/*,.mkv,.mov,.m4v,.ts" hidden>
 </header>
-<main>
+<main id="trim">
+  <section id="pool">
+    <div class="bar"><b data-icon="library">素材库</b><span id="assetCount" class="mono">0</span><span class="grow"></span><button id="moreFiles" data-icon="plus" title="批量添加素材"></button><input id="files" type="file" accept="audio/*,video/*,.mkv,.mov,.flac,.m4a" multiple hidden></div>
+    <div id="assets"></div>
+    <button id="addFiles" data-icon="import">拖入视频或音频</button>
+  </section>
   <section id="source">
     <div class="bar">
       <b data-icon="film" id="filename">Afterglow.mp4</b><small id="sample">样片</small>
@@ -49,7 +59,7 @@
       </div>
     </div>
   </section>
-  <aside>
+  <aside id="trimPanel">
     <div class="bar"><b data-icon="cut">片段设置</b><span class="grow"></span><button data-icon="reset" id="reset" title="重置选区"></button></div>
     <div class="section">
       <div class="row"><label for="in">入点 <em>IN</em></label><button id="setIn" title="以当前帧为入点">设为入点 <kbd>I</kbd></button></div>
@@ -62,7 +72,8 @@
       <label class="row">输出规格<select id="size"><option value="0">原分辨率</option><option value="1080">最高 1080p</option><option value="720">最高 720p</option></select></label>
       <label class="row">保留音频<input id="sound" type="checkbox" checked></label>
       <div class="grow"></div>
-      <button class="primary" id="export" data-icon="export">导出片段</button>
+      <div id="append"><button class="primary" id="addCut" data-icon="plus" title="将选段追加到主轨 (Enter)">加入合成</button><button id="overlay" data-icon="pip" title="在合成播放头添加画中画">画中画</button></div>
+      <button id="export" data-icon="export">单独导出选段</button>
       <small id="format">MP4 &nbsp; / &nbsp; H.264 &nbsp; / &nbsp; AAC</small>
     </div>
   </aside>
@@ -88,18 +99,60 @@
     <div id="overview"><div></div><i></i></div>
   </section>
 </main>
+<main id="compose" hidden>
+  <section id="program">
+    <div class="bar"><b data-icon="screen">合成监看</b><span class="grow"></span><span id="projectSpec" class="mono"></span></div>
+    <div id="stage"><div id="screen"></div></div>
+    <div class="transport">
+      <output id="pc" class="mono"></output>
+      <div class="group">
+        <button id="prevCut" data-icon="start" title="上一个剪辑点"></button>
+        <button id="stepBack" data-icon="back" title="上一帧 (←)"></button>
+        <button id="run" data-icon="play" title="播放或暂停 (空格)"></button>
+        <button id="stepNext" data-icon="next" title="下一帧 (→)"></button>
+        <button id="nextCut" data-icon="end" title="下一个剪辑点"></button>
+      </div>
+      <div class="group right"><span id="meter" title="混音峰值"></span><button id="listen" data-icon="volume" title="监听静音 (M)"></button><button id="expand" data-icon="full" title="全屏 (F)"></button></div>
+    </div>
+  </section>
+  <aside id="inspector">
+    <div class="bar"><b data-icon="tune">检查器</b><span class="grow"></span><span id="laneName"></span></div>
+    <div id="properties"></div>
+    <div class="deliver"><button id="deliver" class="primary" data-icon="export">导出合成</button></div>
+  </aside>
+  <section id="sequence">
+    <div id="tools" class="bar">
+      <b data-icon="timeline">合成时间线</b><span id="seqDuration" class="mono"></span>
+      <i></i>
+      <button id="undo" data-icon="undo" title="撤销 (Ctrl / ⌘ Z)"></button>
+      <button id="redo" data-icon="redo" title="重做 (Ctrl / ⌘ Shift Z)"></button>
+      <i></i>
+      <button id="split" data-icon="cut" title="从播放头分割 (S)">分割</button>
+      <button id="copy" data-icon="copy" title="复制片段 (D)"></button>
+      <button id="remove" data-icon="trash" title="移除片段 (Delete)"></button>
+      <button id="snap" data-icon="snap" aria-pressed="true" title="吸附播放头和剪辑点"></button>
+      <div class="grow"></div>
+      <button id="less" data-icon="zoomOut" title="缩小"></button>
+      <input type="range" min="1" max="16" step="0.25" value="1" id="magnify" aria-label="合成时间线缩放">
+      <button id="more" data-icon="zoomIn" title="放大"></button>
+      <button id="fitAll" data-icon="fit" title="适配合成 (0)"></button>
+    </div>
+    <div id="lanes"><div id="labels"></div><div id="scroll"><div id="lines"><canvas id="ticks"></canvas><div id="clips"></div><div id="needle"></div></div></div></div>
+  </section>
+</main>
+<div id="toast" hidden role="status"></div>
 <footer>
   <span data-icon="shield">本地剪辑</span>
   <div class="grow"></div>
-  <kbd>Space</kbd> 播放 <kbd>←</kbd><kbd>→</kbd> 逐帧 <kbd>I</kbd><kbd>O</kbd> 入点 / 出点 <kbd>R</kbd> 预览选段
+  <span id="footKeys"><kbd>Space</kbd> 播放 <kbd>←</kbd><kbd>→</kbd> 逐帧 <kbd>I</kbd><kbd>O</kbd> 入点 / 出点 <kbd>R</kbd> 预览选段</span>
 </footer>
-<div id="drop" hidden>松手导入本地视频</div>
+<div id="drop" hidden>松手添加到素材库</div>
 <dialog id="modal">
   <div class="bar"><b id="title"></b><div class="grow"></div><button data-icon="close" id="close" title="关闭"></button></div>
   <div class="content" id="message"></div>
 </dialog>
 <template id="help">
-  <p>空格　播放 / 暂停　　　← →　逐帧移动</p><p>I / O　标记入点 / 出点　　Shift I / O　跳转</p>
+  <p>点击「工程」保存或打开本地剪辑，Ctrl / ⌘ S 可快速保存。</p><p>选片时按 Enter 追加选段。合成中按 S 分割、D 复制、Delete 删除，Ctrl / ⌘ Z 撤销。拖动片段调整位置，拖动边缘裁切。</p><p>空格　播放 / 暂停　　　← →　逐帧移动</p><p>I / O　标记入点 / 出点　　Shift I / O　跳转</p>
   <p>R　循环预览选段　　　F　全屏　　　M　静音</p>
   <p>+ / −　以播放头为中心缩放　　　0　显示全片　 Z　聚焦选段</p>
   <p>拖动黄色手柄调整边界，点击底部总览条快速定位。时间码为时 : 分 : 秒 : 帧，出点帧不包含在内。</p>

@@ -23,6 +23,19 @@ const paths = {
   zoomOut: 'M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0M16 16l5 5M7 10.5h7',
   shield: 'M12 2l8 3v6q0 7-8 11-8-4-8-11V5zM8 12l3 3 5-6'
 }
+Object.assign(paths, {
+  music: 'M9 17V5L21 3V15M9 17a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0M21 15a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0',
+  library: 'M3 6h7l2 2h9v12H3zM4 3h7l2 2h6',
+  import: 'M12 16V4m-5 5 5-5 5 5M4 14v6h16v-6',
+  screen: 'M2 4h20v13H2zM12 17v4m-5 0h10',
+  pip: 'M2 4h20v16H2zM12 11h7v6h-7z',
+  tune: 'M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4m-6 2v4',
+  undo: 'M8 4l-5 5 5 5M3 9h12a6 6 0 0 1 0 12h-4',
+  redo: 'M16 4l5 5-5 5M21 9H9a6 6 0 0 0 0 12h4',
+  copy: 'M8 8h13v13H8zM5 16H3V3h13v2',
+  trash: 'M4 6h16M6 6l1 15h10l1-15M9 6V3h6v3M10 10v7m4-7v7',
+  snap: 'M4 4h5v10a3 3 0 0 0 6 0V4h5v10a8 8 0 0 1-16 0zM4 9h5m6 0h5'
+})
 paths.zoomIn = paths.zoomOut + 'M10.5 7v7'
 export function icon(el, key) {
   el.querySelector('svg')?.remove()
