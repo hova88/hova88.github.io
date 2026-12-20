@@ -1,3 +1,4 @@
+import * as bridge from './bridge.js'
 import { icon } from './icons.js'
 import { clamp, timecode, parseTime } from './time.js'
 const $ = (id) => document.getElementById(id)
@@ -7,7 +8,13 @@ const movie = document.querySelector('video'),
 const worker = () => new Worker('./media-worker.js', { type: 'module' })
 const token =
   location.hostname === '127.0.0.1' && /^#[a-f0-9]{48}$/.test(location.hash) ? location.hash.slice(1) : null
-const api = token ? '/api/' + token + '/' : ''
+const api = token ? '/api/' + token + '/' : bridge.base
+let connected = false,
+  link,
+  checking,
+  wantEngine = !token && bridge.preferred()
+const offline = location.origin === bridge.loopback
+
 let media,
   file,
   url,
@@ -69,20 +76,106 @@ function help() {
   }
 }
 $('keys').onclick = help
-$('engine').onclick = () => {
-  if (token)
+function engineStatus() {
+  $('engine').classList.toggle('on', connected || !!token)
+  $('engine').querySelector('span').textContent =
+    connected || token ? '引擎已连接' : checking ? '连接中…' : '本地引擎'
+}
+async function connect() {
+  if (token || !wantEngine) return false
+  if (checking) return checking
+  checking = bridge.check()
+  engineStatus()
+  connected = (await checking) && wantEngine
+  checking = null
+  if (connected) bridge.remember(true)
+  engineStatus()
+  return connected
+}
+function engineDialog() {
+  if (token) return dialog('本地引擎已连接', '旧版终端引擎正在运行。请通过「导入视频」打开电影。')
+  if (connected) {
     dialog(
       '本地引擎已连接',
-      'FFmpeg 在本机读取原片，播放时生成轻量代理，导出时重新读取原始画面。退出终端可停止引擎。'
+      '<p>直接拖入视频或点击「导入视频」。引擎按需读取当前文件，不会将视频发送到外网。</p><a class="primary" target="_blank" rel="noopener" href="' +
+        bridge.loopback +
+        '/">管理启动与退出</a>' +
+        (offline ? '' : '<button id="disconnect">下次导入改用浏览器模式</button>')
     )
-  else dialog('本地引擎', $('install').innerHTML)
+    if ($('disconnect'))
+      $('disconnect').onclick = () => {
+        bridge.remember(false)
+        wantEngine = connected = false
+        engineStatus()
+        modal.close()
+      }
+    return
+  }
+  dialog('安装 Clip 本地引擎', $('install').innerHTML)
+  const platform = navigator.userAgentData?.platform || navigator.platform
+  const dl = $('platform')
+  if (/Mac/i.test(platform)) dl.value = 'mac-arm64.zip'
+  if (/Linux/i.test(platform))
+    dl.value = /arm64|aarch64/i.test(navigator.platform) ? 'linux-arm64.zip' : 'linux-x64.zip'
+  const choose = () =>
+    ($('download').href =
+      'https://github.com/hova88/hova88.github.io/releases/download/clip-v2.0.0/ClipStudio-' + dl.value)
+  dl.onchange = choose
+  choose()
+  $('download').onclick = () => {
+    bridge.remember(true)
+    wantEngine = true
+  }
+  $('retry').onclick = async () => {
+    wantEngine = true
+    $('retry').textContent = '正在连接…'
+    if (await connect()) {
+      modal.close()
+      notice('本地引擎已连接，可直接拖入电影。')
+    } else if ($('retry')) $('retry').textContent = '未连接，请检查引擎与浏览器权限后重试'
+  }
 }
-if (token) {
-  $('engine').classList.add('on')
-  $('engine').querySelector('span').textContent = '引擎已连接'
+$('engine').onclick = engineDialog
+engineStatus()
+if (!token && wantEngine) connect()
+if (location.hash === '#engine') history.replaceState(null, '', location.pathname + location.search)
+window.addEventListener('focus', () => {
+  if (wantEngine && !link) connect()
+})
+window.addEventListener('pagehide', () => link?.abort())
+async function importFile(blob) {
+  if (locked || !blob) return
+  if (!wantEngine) return openFile(blob)
+  const id = resetSource()
+  notice('正在连接本地引擎…', 0)
+  const ok = await connect()
+  if (id !== session) return
+  if (ok) {
+    const controller = (link = new AbortController())
+    try {
+      notice('正在读取本机媒体索引…', 0)
+      const info = await bridge.attach(blob, controller, () => {
+        if (id !== session) return
+        connected = false
+        engineStatus()
+        notice('本机连接已断开，请重新导入视频。', 0)
+      })
+      if (id === session && !controller.signal.aborted) setup(info, blob.name)
+      return
+    } catch {
+      if (id !== session) return
+      controller.abort()
+      connected = false
+      engineStatus()
+    }
+  }
+  await openFile(blob)
+  notice('本地引擎未能读取，已尝试浏览器模式。', 4800)
 }
 function resetSource() {
   session++
+  link?.abort()
+  link = null
   pause()
   media = null
   reader?.terminate()
@@ -202,7 +295,7 @@ async function nativeOpen(choose) {
 }
 $('open').onclick = () => (token ? nativeOpen(true) : $('file').click())
 $('file').onchange = (e) => {
-  if (e.target.files.length) openFile(e.target.files[0])
+  if (e.target.files.length) importFile(e.target.files[0])
   e.target.value = ''
 }
 document.ondragover = (e) => {
@@ -216,7 +309,7 @@ document.ondrop = (e) => {
   e.preventDefault()
   $('drop').hidden = true
   if (!modal.open && e.dataTransfer.files.length) {
-    openFile(e.dataTransfer.files[0])
+    importFile(e.dataTransfer.files[0])
   }
 }
 
@@ -337,6 +430,7 @@ async function start(loop = false) {
   if (loop || at === total - 1) at = loop ? a : 0
   if (media.id) {
     base = at / fps
+    movie.crossOrigin = 'anonymous'
     movie.src = sourceURL('play', base)
   } else movie.currentTime = at / fps
   playing = true

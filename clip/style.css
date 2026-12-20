@@ -727,3 +727,14 @@ pre {
     display: none;
   }
 }
+#platform {
+  width: 100%;
+  margin-bottom: 12px;
+  height: 40px;
+}
+.content small {
+  display: block;
+  white-space: normal;
+  line-height: 1.7;
+  padding: 10px 12px;
+}

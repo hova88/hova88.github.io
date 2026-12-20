@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="connect-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="connect-src 'self' http://127.0.0.1:39761; media-src 'self' blob: http://127.0.0.1:39761; object-src 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark">
 <meta name="referrer" content="no-referrer">
@@ -106,11 +106,18 @@
   <button id="example">重新打开样片</button>
 </template>
 <template id="install">
-  <p>网页直接读取本机视频。推荐使用最新版 Chrome 或 Edge。若 4K 拖动较慢，或 MKV / HEVC 无法播放，可用本地 FFmpeg 引擎。</p>
-  <p>安装 Node.js 22+ 和 FFmpeg 7+（含 ffprobe），解压工具包，打开对应系统的启动文件，或在目录内运行：</p>
-  <pre>node engine.mjs</pre>
-  <p>在终端显示的本机地址打开工作台，点击「导入视频」。也可直接运行 <code>node engine.mjs "电影路径"</code>。</p>
-  <a class="primary" href="./engine.zip" download>下载本地工作台</a>
+  <p>选择电脑版本，下载后打开安装器，点击「安装并启动」。首次安装会自动下载约 38–60 MB 媒体组件，无需手动安装依赖。</p>
+  <select id="platform" aria-label="操作系统">
+    <option value="windows-x64.exe">Windows · x64</option>
+    <option value="mac-arm64.zip">macOS · Apple 芯片</option>
+    <option value="mac-x64.zip">macOS · Intel</option>
+    <option value="linux-x64.zip">Linux · x64</option>
+    <option value="linux-arm64.zip">Linux · ARM64</option>
+  </select>
+  <a class="primary" id="download">下载安装器</a>
+  <button id="retry">已安装，重新连接</button>
+  <p>可勾选「登录电脑时启动」。浏览器首次询问时允许访问本地网络。若浏览器限制连接，可在安装器内打开本机工作台。</p>
+  <small>安装器未签名，macOS 及 Windows 可能提示验证。原片和导出文件始终留在本机。</small>
 </template>
 <script type="module" src="./app.js"></script>
 </body></html>

@@ -138,8 +138,17 @@ npm run test:media
 
 ## Clip Studio
 
-网页在本机读取 File，使用 WebCodecs 和 Mediabunny 在 Worker 中导出 H.264 MP4。需浏览器支持，单次按目标码率估计上限 350 MB。没有上传接口。
+[打开 Clip](https://hova88.github.io/clip/) · [下载安装器](https://github.com/hova88/hova88.github.io/releases/tag/clip-v2.0.0)
 
-- 本地 FFmpeg 模式详见 [使用说明](engine/README.txt)，从仓库运行 `node engine/engine.mjs "电影路径"`。
-- 更新播放器后运行 `bash scripts/clip-package.sh` 刷新下载包。更新依赖后先运行 `node scripts/clip-vendor.mjs`。
-- 桌面 Chrome 端到端测试运行 `node tests/clip-browser.mjs`，需要 FFmpeg、ffprobe 和 Chromium。
+1. 点击「本地引擎」，按系统和处理器选择安装器。Windows 运行 exe，macOS 和 Linux 解压后打开 Clip Studio。安装器未经 Windows 签名及 Apple 公证，如设备策略限制运行，仍可使用网页模式。
+2. 在本机安装页点击「安装并启动」。首次需要联网从 GitHub 下载并校验约 38–60 MB 的 FFmpeg 和 ffprobe。可以勾选登录时启动。程序只监听本机 127.0.0.1:39761。
+3. 在安装器打开的网页允许连接本机，看到「引擎已连接」后拖入电影。首次换浏览器可使用「已安装，重新连接」。若浏览器拦截本机连接，打开安装器中的「本机工作台」即可离线使用。
+4. 通过「引擎已连接」打开管理页，管理登录启动或退出。卸载前先取消登录启动，退出后按提示删除安装目录。
+
+页面使用浏览器 File 接口，仅向本机提供当前文件的分块读取。关闭或切换文件会结束会话。原片、导出文件都不会发往外网。浏览器模式使用 WebCodecs 和 Mediabunny，本机引擎缺失或未连接时仍可用，单次导出按目标码率估计上限 350 MB。
+
+### 开发和验证
+
+- 安装器使用 Go 1.23+、zip、sha256sum 构建。运行 `bash scripts/clip-desktop.sh` 打包 Windows x64、macOS Intel / Apple 芯片和 Linux x64 / ARM64。仅打包网页使用 `bash scripts/clip-desktop.sh bundle`，随后在 engine/desktop 中执行 `go test ./...`。
+- 媒体组件来自 [ffmpeg-static b6.1.1](https://github.com/eugeneware/ffmpeg-static/releases/tag/b6.1.1)，哈希固定在 engine/desktop/tools.go。安装器不内嵌 FFmpeg。网页依赖升级后用 `node scripts/clip-vendor.mjs` 刷新。
+- 保留 [旧版命令行模式](engine/README.txt) 供开发使用。更新后用 `bash scripts/clip-package.sh` 打包旧版并运行 `node tests/clip-browser.mjs`。
