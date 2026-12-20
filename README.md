@@ -138,7 +138,7 @@ npm run test:media
 
 ## Clip Studio
 
-[打开 Clip](https://hova88.github.io/clip/) · [下载安装器](https://github.com/hova88/hova88.github.io/releases/tag/clip-v2.0.0)
+[打开 Clip](https://hova88.github.io/clip/) · [下载安装器](https://github.com/hova88/hova88.github.io/releases/tag/clip-v2.0.0) · [SHA-256](https://hova88.github.io/clip/install/v2/SHA256SUMS.txt)
 
 1. 点击「本地引擎」，按系统和处理器选择安装器。Windows 运行 exe，macOS 和 Linux 解压后打开 Clip Studio。安装器未经 Windows 签名及 Apple 公证，如设备策略限制运行，仍可使用网页模式。
 2. 在本机安装页点击「安装并启动」。首次需要联网从 GitHub 下载并校验约 38–60 MB 的 FFmpeg 和 ffprobe。可以勾选登录时启动。程序只监听本机 127.0.0.1:39761。
@@ -149,6 +149,6 @@ npm run test:media
 
 ### 开发和验证
 
-- 安装器使用 Go 1.23+、zip、sha256sum 构建。运行 `bash scripts/clip-desktop.sh` 打包 Windows x64、macOS Intel / Apple 芯片和 Linux x64 / ARM64。仅打包网页使用 `bash scripts/clip-desktop.sh bundle`，随后在 engine/desktop 中执行 `go test ./...`。
+- 安装器使用 Go 1.23+、zip、sha256sum 构建。运行 `bash scripts/clip-desktop.sh` 打包 Windows x64、macOS Intel / Apple 芯片和 Linux x64 / ARM64。验证后将安装器及校验文件复制至 clip/install/ 下的版本目录。仅打包网页使用 `bash scripts/clip-desktop.sh bundle`，随后在 engine/desktop 中执行 `go test ./...`。
 - 媒体组件来自 [ffmpeg-static b6.1.1](https://github.com/eugeneware/ffmpeg-static/releases/tag/b6.1.1)，哈希固定在 engine/desktop/tools.go。安装器不内嵌 FFmpeg。网页依赖升级后用 `node scripts/clip-vendor.mjs` 刷新。
 - 保留 [旧版命令行模式](engine/README.txt) 供开发使用。更新后用 `bash scripts/clip-package.sh` 打包旧版并运行 `node tests/clip-browser.mjs`。

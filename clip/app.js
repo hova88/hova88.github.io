@@ -119,7 +119,7 @@ function engineDialog() {
     dl.value = /arm64|aarch64/i.test(navigator.platform) ? 'linux-arm64.zip' : 'linux-x64.zip'
   const choose = () =>
     ($('download').href =
-      'https://github.com/hova88/hova88.github.io/releases/download/clip-v2.0.0/ClipStudio-' + dl.value)
+      'https://hova88.github.io/clip/install/v2/ClipStudio-' + dl.value)
   dl.onchange = choose
   choose()
   $('download').onclick = () => {
