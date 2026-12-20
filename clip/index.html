@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="connect-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="referrer" content="no-referrer">
+<title>Clip Studio — hova</title>
+<link rel="stylesheet" href="/assets/fonts.css">
+<link rel="stylesheet" href="./style.css">
+<link rel="icon" href="./mark.svg">
+</head>
+<body>
+<header>
+  <a href="https://hova88.github.io/" title="返回 hova 主页"><img src="./mark.svg" width="32" height="32" alt="hova"></a>
+  <h1>Clip <span>Studio</span></h1>
+  <div class="grow"></div>
+  <button id="engine" data-icon="chip"><i></i><span>本地引擎</span></button>
+  <button id="keys" data-icon="keys" title="快捷键 (?)"></button>
+  <button id="open" class="primary" data-icon="plus">导入视频</button>
+  <input id="file" type="file" accept="video/*,.mkv,.mov,.m4v,.ts" hidden>
+</header>
+<main>
+  <section id="source">
+    <div class="bar">
+      <b data-icon="film" id="filename">Afterglow.mp4</b><small id="sample">样片</small>
+      <span class="grow"></span><span id="spec" class="mono"></span>
+    </div>
+    <div id="monitor">
+      <video playsinline preload="auto" poster="afterglow.jpg"></video>
+      <img id="skim" alt="" hidden>
+      <canvas id="quick" hidden></canvas>
+      <div id="notice" hidden></div>
+    </div>
+    <div id="controls">
+      <output class="mono" id="clock">00:00:00:00</output>
+      <div class="group">
+        <button data-icon="start" id="home" title="跳到入点 (Shift I)"></button>
+        <button data-icon="back" id="back" title="上一帧 (←)"></button>
+        <button data-icon="play" id="play" title="播放 / 暂停 (空格)"></button>
+        <button data-icon="next" id="next" title="下一帧 (→)"></button>
+        <button data-icon="end" id="end" title="跳到出点 (Shift O)"></button>
+      </div>
+      <div class="group right">
+        <button id="volume" data-icon="volume" title="静音 (M)"></button>
+        <input id="level" type="range" min="0" max="1" step=".01" value="1" aria-label="预览音量">
+        <button id="full" data-icon="full" title="全屏 (F)"></button>
+      </div>
+    </div>
+  </section>
+  <aside>
+    <div class="bar"><b data-icon="cut">片段设置</b><span class="grow"></span><button data-icon="reset" id="reset" title="重置选区"></button></div>
+    <div class="section">
+      <div class="row"><label for="in">入点 <em>IN</em></label><button id="setIn" title="以当前帧为入点">设为入点 <kbd>I</kbd></button></div>
+      <div class="edit"><button id="inLess" data-icon="minus" title="入点提前一帧"></button><input id="in" class="mono" spellcheck="false" aria-label="入点时分秒帧"><button id="inMore" data-icon="plus" title="入点延后一帧"></button></div>
+      <div class="row"><label for="out">出点 <em>OUT</em></label><button id="setOut" title="出点为首个不包含的帧">设为出点 <kbd>O</kbd></button></div>
+      <div class="edit"><button id="outLess" data-icon="minus" title="出点提前一帧"></button><input id="out" class="mono" spellcheck="false" aria-label="出点时分秒帧"><button id="outMore" data-icon="plus" title="出点延后一帧"></button></div>
+      <div class="row duration"><span data-icon="time">选段时长</span><strong id="length" class="mono"></strong></div>
+    </div>
+    <div class="section settings">
+      <label class="row">输出规格<select id="size"><option value="0">原分辨率</option><option value="1080">最高 1080p</option><option value="720">最高 720p</option></select></label>
+      <label class="row">保留音频<input id="sound" type="checkbox" checked></label>
+      <div class="grow"></div>
+      <button class="primary" id="export" data-icon="export">导出片段</button>
+      <small id="format">MP4 &nbsp; / &nbsp; H.264 &nbsp; / &nbsp; AAC</small>
+    </div>
+  </aside>
+  <section id="timeline">
+    <div class="bar">
+      <b data-icon="timeline">时间线</b>
+      <button id="preview" data-icon="loop" title="循环播放选段 (R)">预览选段</button>
+      <div class="grow"></div>
+      <span class="mono" id="duration"></span>
+      <button id="focus" title="聚焦选段 (Z)">聚焦选段</button>
+      <button id="minus" data-icon="zoomOut" title="缩小 (-)"></button>
+      <input type="range" id="zoom" min="0" max="1" step=".001" value="0" aria-label="时间线缩放">
+      <button id="plus" data-icon="zoomIn" title="放大 (+)"></button>
+      <button id="fit" data-icon="fit" title="显示全片 (0)"></button>
+    </div>
+    <div id="track">
+      <canvas id="ruler"></canvas>
+      <canvas id="film"></canvas>
+      <canvas id="wave"></canvas>
+      <div id="selection"><div id="left"></div><div id="right"></div></div>
+      <div id="head"></div>
+    </div>
+    <div id="overview"><div></div><i></i></div>
+  </section>
+</main>
+<footer>
+  <span data-icon="shield">本地剪辑</span>
+  <div class="grow"></div>
+  <kbd>Space</kbd> 播放 <kbd>←</kbd><kbd>→</kbd> 逐帧 <kbd>I</kbd><kbd>O</kbd> 入点 / 出点 <kbd>R</kbd> 预览选段
+</footer>
+<div id="drop" hidden>松手导入本地视频</div>
+<dialog id="modal">
+  <div class="bar"><b id="title"></b><div class="grow"></div><button data-icon="close" id="close" title="关闭"></button></div>
+  <div class="content" id="message"></div>
+</dialog>
+<template id="help">
+  <p>空格　播放 / 暂停　　　← →　逐帧移动</p><p>I / O　标记入点 / 出点　　Shift I / O　跳转</p>
+  <p>R　循环预览选段　　　F　全屏　　　M　静音</p>
+  <p>+ / −　以播放头为中心缩放　　　0　显示全片　 Z　聚焦选段</p>
+  <p>拖动黄色手柄调整边界，点击底部总览条快速定位。时间码为时 : 分 : 秒 : 帧，出点帧不包含在内。</p>
+  <button id="example">重新打开样片</button>
+</template>
+<template id="install">
+  <p>网页直接读取本机视频。推荐使用最新版 Chrome 或 Edge。若 4K 拖动较慢，或 MKV / HEVC 无法播放，可用本地 FFmpeg 引擎。</p>
+  <p>安装 Node.js 22+ 和 FFmpeg 7+（含 ffprobe），解压工具包，打开对应系统的启动文件，或在目录内运行：</p>
+  <pre>node engine.mjs</pre>
+  <p>在终端显示的本机地址打开工作台，点击「导入视频」。也可直接运行 <code>node engine.mjs "电影路径"</code>。</p>
+  <a class="primary" href="./engine.zip" download>下载本地工作台</a>
+</template>
+<script type="module" src="./app.js"></script>
+</body></html>

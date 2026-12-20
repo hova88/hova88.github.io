@@ -1,0 +1,39 @@
+const paths = {
+  film: 'M3 5h18v14H3zM8 5v14M16 5v14M3 10h5m-5 4h5m8-4h5m-5 4h5',
+  cut: 'M10 7a3 3 0 1 1-6 0 3 3 0 1 1 6 0M10 17a3 3 0 1 1-6 0 3 3 0 1 1 6 0M9 9l11 11M9 15 20 4',
+  keys: 'M2 5h20v14H2zM6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M8 15h8',
+  plus: 'M5 12h14M12 5v14',
+  minus: 'M5 12h14',
+  close: 'M5 5l14 14M5 19 19 5',
+  play: 'M6 4v16l13-8z',
+  pause: 'M6 4h4v16H6zM14 4h4v16h-4z',
+  back: 'M17 6l-9 6 9 6zM5 5v14',
+  next: 'M7 6l9 6-9 6zM19 5v14',
+  start: 'M5 5v14M19 6l-8 6 8 6',
+  end: 'M19 5v14M5 6l8 6-8 6',
+  volume: 'M3 9h4l5-4v14l-5-4H3zM16 9q3 3 0 6M19 5q6 7 0 14',
+  mute: 'M3 9h4l5-4v14l-5-4H3zM16 10l5 5m0-5-5 5',
+  full: 'M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5',
+  fit: 'M4 5v14M20 5v14M7 12h10M10 9l-3 3 3 3m4-6 3 3-3 3',
+  export: 'M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6',
+  time: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',
+  reset: 'M3 4v6h6M4 10a8 8 0 1 1 1 7',
+  timeline: 'M3 5h5v5H3zM12 5h9v5h-9M3 14h10v5H3zM17 14h4v5h-4',
+  loop: 'M17 2l4 4-4 4M21 6H7a4 4 0 0 0-4 4v1M7 22l-4-4 4-4M3 18h14a4 4 0 0 0 4-4v-1',
+  zoomOut: 'M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0M16 16l5 5M7 10.5h7',
+  shield: 'M12 2l8 3v6q0 7-8 11-8-4-8-11V5zM8 12l3 3 5-6'
+}
+paths.zoomIn = paths.zoomOut + 'M10.5 7v7'
+export function icon(el, key) {
+  el.querySelector('svg')?.remove()
+  el.insertAdjacentHTML(
+    'afterbegin',
+    '<svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none"><path d="' +
+      paths[key] +
+      '"/></svg>'
+  )
+}
+for (const el of document.querySelectorAll('[data-icon]')) {
+  if (!el.textContent.trim() && el.title) el.setAttribute('aria-label', el.title)
+  if (paths[el.dataset.icon]) icon(el, el.dataset.icon)
+}

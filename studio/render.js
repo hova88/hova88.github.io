@@ -117,7 +117,7 @@ export function renderPost(post) {
 </head>
 <body>
   <header class="masthead"><a class="signature" href="/">hova</a>
-    <nav aria-label="Main"><a href="/book/">Book</a><a href="/" aria-current="page">Blog</a></nav>
+    <nav aria-label="Main"><a href="/book/">Book</a><a href="/clip/">Clip</a><a href="/" aria-current="page">Blog</a></nav>
   </header>
   <main class="story">
     <h1>${title}</h1>

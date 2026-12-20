@@ -4,3 +4,4 @@ vis/audio/timing.js linguist-generated
 vis/frames/*.json linguist-generated
 vis/index.html linguist-generated
 vis/*/index.html linguist-generated
+engine/*.cmd text eol=crlf

@@ -1,6 +1,6 @@
 # hova88.github.io
 
-[Blog](https://hova88.github.io/) · [Book](https://hova88.github.io/book/)
+[Blog](https://hova88.github.io/) · [Clip](https://hova88.github.io/clip/) · [Book](https://hova88.github.io/book/)
 
 GitHub Pages 从本仓库的 `master` 根目录发布静态文件。读者无需登录，打开文章时不会请求 GitHub API。仓库中的 HTML、依赖、字体、音频和图像都可直接提供给浏览器。
 
@@ -135,3 +135,11 @@ npm run test:media
 ### 来源和许可证
 
 [传感器和模型数据说明](vis/data/NOTICE.md) · [前端库](assets/vendor/LICENSES.txt) · [字体许可](assets/fonts/) · [Kokoro](vis/audio/KOKORO-LICENSE.txt)。各章末尾列出论文、项目、发布说明与报道，并在文中区分原始数据、几何演算、公开说明和假设。
+
+## Clip Studio
+
+网页在本机读取 File，使用 WebCodecs 和 Mediabunny 在 Worker 中导出 H.264 MP4。需浏览器支持，单次按目标码率估计上限 350 MB。没有上传接口。
+
+- 本地 FFmpeg 模式详见 [使用说明](engine/README.txt)，从仓库运行 `node engine/engine.mjs "电影路径"`。
+- 更新播放器后运行 `bash scripts/clip-package.sh` 刷新下载包。更新依赖后先运行 `node scripts/clip-vendor.mjs`。
+- 桌面 Chrome 端到端测试运行 `node tests/clip-browser.mjs`，需要 FFmpeg、ffprobe 和 Chromium。

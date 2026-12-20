@@ -4,3 +4,4 @@ exclude:
   - scripts
   - tests
   - node_modules
+  - engine
