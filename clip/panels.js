@@ -2,6 +2,7 @@ import { clamp } from './time.js'
 import { panelGrid, panelBox } from './motion.js'
 import { node, button } from './ui.js'
 import { observePage, releaseThumbs } from './page-thumbs.js'
+import { sheetKey } from './spread.js'
 import { icon } from './icons.js'
 
 const $ = (id) => document.getElementById(id)
@@ -27,7 +28,7 @@ export function panelStrip({ group, ref, draw, preview }) {
   }
   function choose(i) {
     draft.cursor = i
-    if (draft.items[i]?.n !== page) draw(draft.items[i].n)
+    if (!page || sheetKey(draft.items[i]) !== sheetKey(page)) draw(draft.items[i])
     show()
   }
   function replace(items, i, follow = false) {
@@ -45,7 +46,7 @@ export function panelStrip({ group, ref, draw, preview }) {
       $('pagePlan').textContent = '最多保留 6000 个镜头，请先剪入一部分。'
       return
     }
-    const next = items.concat(rects.map((crop) => ({ n: page, crop })))
+    const next = items.concat(rects.map((crop) => ({ ...page, crop })))
     replace(next, next.length - 1)
   }
   function move(step) {
@@ -59,8 +60,9 @@ export function panelStrip({ group, ref, draw, preview }) {
   function marks() {
     board.replaceChildren()
     if (!draft.enabled || !page) return
-    draft.items.forEach(({ n, crop }, i) => {
-      if (n !== page || !crop) return
+    draft.items.forEach((item, i) => {
+      const { crop } = item
+      if (sheetKey(item) !== sheetKey(page) || !crop) return
       const el = node('div', 'panelBox')
       el.dataset.index = i
       Object.assign(el.style, rectStyle(crop))
@@ -84,9 +86,15 @@ export function panelStrip({ group, ref, draw, preview }) {
     $('wholeMode').setAttribute('aria-pressed', !enabled)
     $('panels').hidden = board.hidden = !enabled
     $('wholePages').hidden = enabled
-    $('secondsLabel').textContent = enabled ? '每格秒数' : '每页秒数'
-    $('voiceFit').options[1].textContent = enabled ? '每句一格 · 对齐字幕' : '每句一页 · 对齐字幕'
-    $('voiceFit').options[2].textContent = enabled ? '指定每格秒数' : '指定每页秒数'
+    const paired = $('spreadMode').getAttribute('aria-pressed') === 'true'
+    $('savePanelPng').hidden = !enabled || cursor < 0
+    $('secondsLabel').textContent = enabled ? '每格秒数' : paired ? '每组秒数' : '每页秒数'
+    $('voiceFit').options[1].textContent = enabled
+      ? '每句一格 · 对齐字幕'
+      : paired
+        ? '每句一组 · 对齐字幕'
+        : '每句一页 · 对齐字幕'
+    $('voiceFit').options[2].textContent = enabled ? '指定每格秒数' : paired ? '指定每组秒数' : '指定每页秒数'
     $('panelMode').textContent = '框选分镜' + (!enabled && items.length ? ' · ' + items.length : '')
     $('panelEarlier').disabled = cursor < 1
     $('panelLater').disabled = cursor < 0 || cursor === items.length - 1
@@ -102,14 +110,15 @@ export function panelStrip({ group, ref, draw, preview }) {
         stop = Math.min(items.length, cursor + 21)
       let active
       for (let i = start; i < stop; i++) {
-        const { n, crop } = items[i],
-          { file, page } = ref(n)
-        const label = '镜头 ' + (i + 1) + ' · 第 ' + n + ' 页' + (crop ? '' : ' · 整页')
+        const { n, m, crop } = items[i],
+          { file, page } = ref(items[i])
+        const label =
+          '镜头 ' + (i + 1) + ' · 第 ' + n + (m ? ' + ' + m : '') + ' 页' + (crop ? '' : ' · 整页')
         const el = button('', label, () => choose(i))
         el.setAttribute('aria-pressed', cursor === i)
         const image = node('img', 'pageThumb')
         observePage(image, file, page, crop)
-        el.append(image, node('span', 'mono', String(i + 1) + ' · P' + n))
+        el.append(image, node('span', 'mono', String(i + 1) + ' · P' + n + (m ? '+' + m : '')))
         strip.append(el)
         if (i === cursor) active = el
       }
@@ -154,7 +163,7 @@ export function panelStrip({ group, ref, draw, preview }) {
     if (i < 0) add([box])
     else
       replace(
-        draft.items.map((item, index) => (i === index ? { n: page, crop: box } : item)),
+        draft.items.map((item, index) => (i === index ? { ...draft.items[i], crop: box } : item)),
         i
       )
   }
@@ -193,9 +202,23 @@ export function panelStrip({ group, ref, draw, preview }) {
   $('modal').addEventListener('close', () => releaseThumbs(strip), { once: true })
   return {
     show,
+    band(crop) {
+      draft.enabled = true
+      add([crop])
+    },
+    get selected() {
+      return draft.items[draft.cursor]
+    },
+    realign(sheet, previous) {
+      const affected = (item) => sheetKey(item) === sheetKey(previous)
+      if (!draft.items.some(affected)) return
+      save()
+      draft.items = draft.items.map((item) => (affected(item) ? { ...sheet, crop: item.crop } : item))
+    },
     ready(n) {
       page = n
       drag = null
+      $('panelFull').textContent = n?.m ? '＋ 双页' : '＋ 整页'
       $('panelFull').disabled = $('panelGrid').disabled = !n
       marks()
     },

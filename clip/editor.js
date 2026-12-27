@@ -5,6 +5,7 @@ import { saveTake, loadTake, saveNarrationFolder } from './recording.js'
 import { cameraControls } from './camera-ui.js'
 import { cropDialog } from './crop.js'
 import { pageView, warmPage } from './page-view.js'
+import { alignment, sheetAsset } from './spread.js'
 import { pageShelf } from './books.js'
 import { referenceIndex, droppedDirectory } from './folders.js'
 import { observePage, releaseThumbs } from './page-thumbs.js'
@@ -885,7 +886,9 @@ export function editor(host) {
     if (!main && point + total > length(base)) throw Error('叠加时间超过合成片尾。请缩短时长或先延长主画面。')
     if (length(base) + total > 604800 * fps) throw Error('超过工程的时长范围。')
     const first = refs[0]
-    const size = await pageSize(first.file, first.page)
+    let size = await pageSize(first.file, first.page)
+    if (first.file.pair && first.crop)
+      size = { ...size, width: size.width * first.crop[2], height: size.height * first.crop[3] }
     if (!valid() || seq !== before) throw Error('操作已取消，请重新选择。')
     if (fresh || replace) {
       if (before.demo || base.name === '未命名工程')
@@ -935,7 +938,7 @@ export function editor(host) {
       $('lines').style.width = '100%'
     }
     const seen = new Map()
-    for (const [i, ref] of refs.entries()) {
+    function register(ref) {
       if (!seen.has(ref.file)) {
         const dimensions = knownSize(ref.file, ref.page)
         const item = assetFor(ref.file, {
@@ -952,7 +955,15 @@ export function editor(host) {
         })
         seen.set(ref.file, item.id)
       }
-      additions[i].asset = seen.get(ref.file)
+      return seen.get(ref.file)
+    }
+    for (const [i, ref] of refs.entries()) {
+      if (ref.file.pair) {
+        const [left, right] = ref.parts
+        additions[i].asset = register(left)
+        additions[i].page = left.page
+        additions[i].spread = { asset: register(right), page: right.page, ...ref.file.join }
+      } else additions[i].asset = register(ref)
     }
     seq = base
     selected = additions[0].id
@@ -1903,11 +1914,12 @@ export function editor(host) {
       }
       if (c.still) {
         layer.shot = c
-        layer.src = [c.asset, c.page, ...(c.crop || [])].join(':')
+        const surface = sheetAsset(assets, c)
+        layer.src = [surface.id, c.page, ...(c.crop || [])].join(':')
         const scope = section === 'grade' && c.id === selected ? paintScope : null
         pageView(
           layer,
-          assets[c.asset],
+          surface,
           c,
           at,
           rect,
@@ -2103,7 +2115,7 @@ export function editor(host) {
         if (c.still && !seq.muted[c.track] && c.at > at && c.at - at <= seq.fps * 1.25) {
           if (!ahead.has(c.track) || ahead.get(c.track).at > c.at) ahead.set(c.track, c)
         }
-      for (const c of ahead.values()) warmPage(assets[c.asset], c)
+      for (const c of ahead.values()) warmPage(sheetAsset(assets, c), c)
       for (const c of next) if (!warm.has(c.id)) warm.set(c.id, player(c, c.src))
       updateMeter()
     }
@@ -2833,12 +2845,13 @@ export function editor(host) {
       }
     }
     if (c.still && (!picture || section === 'picture')) {
+      const sheet = sheetAsset(assets, c)
       const crop = () => {
         stop()
         const size = dimensions(seq)
         cropDialog({
           c,
-          file: asset.file,
+          file: sheet.file,
           dialog: host.dialog,
           ratio: size[0] / size[1],
           apply: (rect, detail) => {
@@ -2880,10 +2893,32 @@ export function editor(host) {
           }
         })
       }
+      if (c.spread) {
+        const adjust = button('调整拼页', '交换左右页、去中缝白边或微调位置', () => {
+          stop()
+          const original = [
+            { asset: c.asset, page: c.page },
+            { asset: c.spread.asset, page: c.spread.page }
+          ]
+          books.adjust({
+            join: c.spread,
+            parts: original.map((part) => ({ ...part, file: assets[part.asset].file })),
+            apply(shot) {
+              change()
+              Object.assign(c, original[shot.n - 1])
+              c.spread = { ...original[shot.m - 1], ...alignment(shot) }
+              refresh()
+            }
+          })
+        })
+        adjust.id = 'editSpread'
+        icon(adjust, 'compare')
+        box.append(adjust)
+      }
       updateCamera = cameraControls({
         c,
         box,
-        file: asset.file,
+        file: sheet.file,
         dimensions: dimensions(seq),
         now: () => at,
         jump: seek,
@@ -3121,7 +3156,7 @@ export function editor(host) {
         const count = clamp(Math.round(pixels / 82), 1, 24)
         for (let i = 0; i < count; i++) {
           const img = node('img', 'pageThumb')
-          observePage(img, a.file, c.page, c.crop)
+          observePage(img, sheetAsset(assets, c).file, c.page, c.crop)
           frames.append(img)
         }
         el.prepend(frames)
@@ -3807,6 +3842,7 @@ export function editor(host) {
             const ids = new Map(seq.clips.map((c) => [c.id, ++uid]))
             for (const c of seq.clips) {
               if (!letters(c) && !c.gap) c.asset = mapping[c.asset]
+              if (c.spread) c.spread.asset = mapping[c.spread.asset]
               if (c.anchor) c.anchor = ids.get(c.anchor)
               c.id = ids.get(c.id)
             }
@@ -3947,9 +3983,11 @@ export function editor(host) {
   function encode(params, project = seq) {
     const refs = {}
     for (const c of project.clips) {
-      if (letters(c) || c.gap || refs[c.asset]) continue
-      const a = assets[c.asset]
-      refs[c.asset] = { file: a.file, audio: a.audio }
+      if (letters(c) || c.gap) continue
+      for (const id of c.spread ? [c.asset, c.spread.asset] : [c.asset]) {
+        const a = assets[id]
+        refs[id] ??= { file: a.file, audio: a.audio }
+      }
     }
     host.encode({ p: project, assets: refs, name: outputName() + '.mp4', ...params })
   }

@@ -10,8 +10,8 @@
 <link rel="stylesheet" href="/assets/fonts.css">
 <link rel="stylesheet" href="./style.css">
 <link rel="stylesheet" href="./edit.css">
-<link rel="stylesheet" href="./precision.css?v=2.3.2">
-<link rel="stylesheet" href="./publishing.css?v=2.3.2">
+<link rel="stylesheet" href="./precision.css?v=2.3.3">
+<link rel="stylesheet" href="./publishing.css?v=2.3.3">
 <link rel="icon" href="./mark.svg">
 </head>
 <body>
@@ -200,6 +200,7 @@
         <span>拖入书页开始分镜，或先对着文稿录制口播</span>
         <div class="comicActions">
           <button class="primary" id="startBook" data-icon="book">导入书页</button>
+          <button class="secondary" id="startSpread" data-icon="compare">拼页制作</button>
           <button class="secondary" id="startVoice" data-icon="mic">口播录音</button>
           <button id="startProject" data-icon="folder">打开工程</button>
         </div>
@@ -312,15 +313,45 @@
 <template id="pageOptions">
  <div id="pagePicker">
    <div class="pageProof">
+     <div id="bindingBar">
+       <div class="bindingModes" role="group" aria-label="书页布局">
+        <button id="singleMode" aria-pressed="true">单页</button><button id="spreadMode" aria-pressed="false">双页拼接</button>
+       </div>
+       <button id="addMate" hidden>补选一张图片</button>
+       <span id="pairInfo"></span>
+       <button id="takeBand" title="查找上方横跨左右两页的画格并加入分镜" hidden>＋ 取顶部通栏</button>
+     </div>
      <div class="paperView">
       <div id="paperBoard" hidden><canvas id="paper"></canvas><div id="panelInk" hidden aria-label="在书页上拖框选取分镜"></div></div>
       <span id="paperNote" role="status"></span>
+     </div>
+     <div id="joinBox" hidden>
+       <div class="joinLine">
+         <label>左页<input type="number" min="1" id="pageL" aria-label="左页页码"></label>
+         <button id="flipPair" title="左右互换，整卷配对时反转每组顺序" aria-label="左右互换">⇄ 互换</button>
+         <label>右页<input type="number" min="1" id="pageR" aria-label="右页页码"></label>
+         <span class="grow"></span><button id="autoJoin">去中缝白边</button>
+         <button id="fineJoin" aria-expanded="false">微调</button>
+       </div>
+       <div id="joinDetail" hidden>
+        <label>左页内裁<input id="trimL" type="number" value="0" min="0" step="1" max="12000"></label>
+        <label>右页内裁<input id="trimR" type="number" value="0" min="0" step="1" max="12000"></label>
+        <label title="正数向下，负数向上">右页下移<input id="shiftR" type="number" value="0" min="-12000" max="12000" step="1"></label>
+        <label><input type="checkbox" id="matchHeight">等高</label>
+        <button id="flatJoin">重置</button><button id="seamZoom" aria-pressed="false">中缝放大</button>
+       </div>
+       <div id="joinHint" role="status"></div>
      </div>
      <div class="paperNav"><button id="paperPrev" aria-label="上一页">‹</button><input type="number" min="1" id="paperNumber" aria-label="预览页码"><span id="paperTotal"></span><button id="paperNext" aria-label="下一页">›</button><span class="grow"></span><button id="downloadPage">保存原图</button></div>
    </div>
    <div class="sheetOptions">
     <b id="paperName"></b>
     <small id="paperSpec"></small>
+    <div id="seamLoupe" hidden>
+      <label for="seamLevel">中缝细节<span id="seamReadout"></span></label>
+      <div><canvas id="seamSample" aria-label="中缝附近的局部放大图"></canvas></div>
+      <input id="seamLevel" type="range" min="0" max="100" value="25" aria-label="沿中缝上下查看">
+    </div>
     <div class="choices" id="sheetMode"><button id="wholeMode" aria-pressed="true">按整页剪入</button><button id="panelMode" aria-pressed="false">框选分镜</button></div>
     <div id="panels" hidden>
       <div id="panelTools"><select id="panelGrid" aria-label="按规则快速分格">
@@ -332,14 +363,14 @@
         <option value="2x2">四格 · 左到右</option>
         <option value="1x4">竖排四格</option>
       </select><button id="panelFull">＋ 整页</button><button id="panelUndo" aria-label="撤销上一步分镜" title="撤销上一步分镜" disabled></button></div>
-      <small>在预览上依次拖框，可跨页。拖序号平移，拖角调整。</small>
+      <small id="panelHelp">在预览上依次拖框，可跨页。拖序号平移，拖角调整。</small>
       <div id="panelQueue" aria-label="分镜顺序"></div>
       <div id="panelReorder"><span id="panelIndex" class="mono"></span><button id="panelEarlier" title="上移一格" aria-label="上移一格">←</button><button id="panelLater" title="下移一格" aria-label="下移一格">→</button><button id="panelRemove">删除</button><button id="panelClear">清空</button></div>
     </div>
     <div id="wholePages">
-    <div class="sheetHeading"><label for="pageRange">加入页码</label><button id="onlyPage">当前页</button><button id="everyPage">全卷</button></div>
+    <div class="sheetHeading"><label id="rangeLabel" for="pageRange">加入页码</label><button id="onlyPage">当前页</button><button id="everyPage">全卷</button></div>
     <input id="pageRange" class="mono" aria-label="加入页码" placeholder="1-4, 8, 12-10">
-    <small>按输入顺序剪入。可用逗号分组，范围可倒序。</small>
+    <small id="rangeHelp">按输入顺序剪入。可用逗号分组，范围可倒序。</small>
     </div>
     <label class="row">放置位置<select id="sheetTarget"></select></label>
     <label class="row"><span id="secondsLabel">每页秒数</span><input id="pageSeconds" type="number" min="0.01" max="3600" step="0.01" value="5"></label>
@@ -348,6 +379,7 @@
     <label class="row" id="paperRate">帧率<select id="bookFps"><option>24</option><option>25</option><option>30</option><option>60</option></select></label>
     <label class="row">镜头运镜<select id="pageMotion"></select></label>
     <small id="paperDetail"></small>
+    <button id="savePanelPng" hidden>保存当前分镜 PNG</button>
     <div id="pagePlan" class="report" role="status"></div>
     <button class="primary" id="commitPages">加入时间线</button>
    </div>
@@ -425,7 +457,7 @@
 </template>
 <template id="install">
   <p>下载后打开安装器，点击「安装并启动」。首次安装会自动下载约 38–60 MB 媒体组件，无需手动安装依赖。</p>
-  <small>2.3.2 支持 PDF、MOBI、图页运镜、提词录音和无损 MOV 导出。网页版可直接使用，兼容 2.x 引擎。更新离线版时，请先退出旧引擎再启动新版。</small>
+  <small>2.3.3 支持 PDF、MOBI、双页拼接、跨页分镜、图页运镜、提词录音和无损 MOV 导出。网页版可直接使用，兼容 2.x 引擎。更新离线版时，请先退出旧引擎再启动新版。</small>
   <select id="platform" aria-label="操作系统">
     <option value="windows-x64.exe">Windows · x64</option>
     <option value="mac-arm64.zip">macOS · Apple 芯片</option>
@@ -438,5 +470,5 @@
   <p>可勾选「登录电脑时启动」。浏览器首次询问时允许访问本地网络。若浏览器限制连接，可在安装器内打开本机工作台。</p>
   <small>安装器未签名，macOS 及 Windows 可能提示验证。原片和导出文件始终留在本机。</small>
 </template>
-<script type="module" src="./app.js?v=2.3.2"></script>
+<script type="module" src="./app.js?v=2.3.3"></script>
 </body></html>

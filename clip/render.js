@@ -97,7 +97,7 @@ async function renderPage(c, w, h, fps) {
   const options = { box: c.crop, width: w, height: h, fill: c.fill, zoom: maxZoom(c) }
   const frame = await new Promise((resolve, reject) => {
     answerPage = (msg) => (msg.error ? reject(Error(msg.error)) : resolve(msg.image))
-    postMessage({ requestPage: { asset: c.asset, page: c.page, options } })
+    postMessage({ requestPage: { asset: c.asset, page: c.page, spread: c.spread, options } })
   })
   const styled = hasGrade(c) ? gradingSurface() : null
   const source = styled ? styled.draw(frame, c, frame.width, frame.height) : frame

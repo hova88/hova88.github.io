@@ -1,3 +1,4 @@
+import { spreadSize, intersections } from './spread.js'
 // Keep only active volumes open. Never rasterize the library on import.
 export const isBook = (f) => /\.(mobi|azw3?|pdf)$/i.test(f.name)
 export const isImage = (f) => /\.(png|jpe?g|webp|avif|bmp|gif)$/i.test(f.name)
@@ -139,6 +140,12 @@ async function measure(file, n) {
   let memo = images.get(file)
   if (!memo) images.set(file, (memo = new Map()))
   if (memo.has(n)) return memo.get(n)
+  if (file.pair) {
+    const [a, b] = await Promise.all(file.pair.map((part) => pageSize(part.file, part.page)))
+    const size = spreadSize(a, b, file.join)
+    memo.set(n, size)
+    return size
+  }
   const size = await (isBook(file)
     ? withBook(file, async (book) => {
         checkPage(book, n)
@@ -226,6 +233,21 @@ export async function rasterPage(file, n = 1, options = {}) {
   const size = await pageSize(file, n)
   const box = options.box || fullPage
   const [w, h] = rasterSize(size, box, options)
+  if (file.pair) {
+    const surface = new OffscreenCanvas(w, h)
+    const ctx = surface.getContext('2d')
+    ctx.imageSmoothingQuality = 'high'
+    for (const r of intersections(size, box, w, h)) {
+      const part = file.pair[r.index]
+      const img = await rasterPage(part.file, part.page, { box: r.box, edge: Math.max(r.w, r.h) })
+      try {
+        ctx.drawImage(img, r.x, r.y, r.w, r.h)
+      } finally {
+        img.close()
+      }
+    }
+    return surface.transferToImageBitmap()
+  }
   if (!isBook(file)) return photoBitmap(file, size, box, w, h)
   return withBook(file, (book) => {
     checkPage(book, n)

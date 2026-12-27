@@ -1,4 +1,5 @@
 import { clock as elapsed } from './subtitles.js'
+import { sheetAsset } from './spread.js'
 import { editor } from './editor.js'
 import { fileSize, fileType } from './delivery.js'
 import * as bridge from './bridge.js'
@@ -8,7 +9,7 @@ const $ = (id) => document.getElementById(id)
 const movie = document.querySelector('video'),
   modal = $('modal'),
   track = $('track')
-const worker = () => new Worker('./media-worker.js?v=2.3.2', { type: 'module' })
+const worker = () => new Worker('./media-worker.js?v=2.3.3', { type: 'module' })
 const token =
   location.hostname === '127.0.0.1' && /^#[a-f0-9]{48}$/.test(location.hash) ? location.hash.slice(1) : null
 const api = token ? '/api/' + token + '/' : bridge.base
@@ -161,7 +162,7 @@ function engineDialog() {
   if (/Linux/i.test(platform))
     dl.value = /arm64|aarch64/i.test(navigator.platform) ? 'linux-arm64.zip' : 'linux-x64.zip'
   const choose = () =>
-    ($('download').href = 'https://hova88.github.io/clip/install/v2.3/ClipStudio-' + dl.value + '?v=2.3.2')
+    ($('download').href = 'https://hova88.github.io/clip/install/v2.3/ClipStudio-' + dl.value + '?v=2.3.3')
   dl.onchange = choose
   choose()
   $('download').onclick = () => {
@@ -1181,9 +1182,9 @@ function encode(params) {
   w.onerror = () => fail('浏览器编码失败，请尝试最新版 Chrome 或 Edge。')
   w.onmessage = ({ data }) => {
     if (data.requestPage) {
-      const { asset, page, options } = data.requestPage
+      const { page, options } = data.requestPage
       import('./page-source.js')
-        .then(({ rasterPage }) => rasterPage(params.assets[asset].file, page, options))
+        .then(({ rasterPage }) => rasterPage(sheetAsset(params.assets, data.requestPage).file, page, options))
         .then((image) => {
           if (closed) image.close()
           else w.postMessage({ pageResult: { image } }, [image])

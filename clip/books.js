@@ -3,6 +3,7 @@ import { cameraPresets, parsePages, pageLengths } from './motion.js'
 import { observePage, releaseThumbs } from './page-thumbs.js'
 import { clamp, timecode } from './time.js'
 import { node, button } from './ui.js'
+import { spreadDesk } from './spread-ui.js'
 import { panelStrip } from './panels.js'
 import { localPath, collection, albums } from './folders.js'
 const $ = (id) => document.getElementById(id)
@@ -16,7 +17,18 @@ function saveBlob(blob, name) {
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 20000)
 }
-async function saveSource({ file, page }) {
+async function saveSource({ file, page, crop, parts }) {
+  if (file.pair || crop) {
+    const size = await pageSize(file, page)
+    const png = await pagePng(
+      await rasterPage(file, page, { box: crop, ...(size.vector ? { edge: 4320 } : {}) })
+    )
+    const base = file.name.replace(/\.[^.]+$/, '')
+    const title = parts
+      ? '-双页' + (parts[0].book ? '-' + parts.map((r) => r.page).join('-') : '')
+      : '-P' + page
+    return saveBlob(png, base + title + (crop ? '-分镜' : '') + '.png')
+  }
   const raw = await sourceImage(file, page)
   const ext = raw?.type.split('/')[1] || 'png'
   const blob = raw || (await pagePng(await rasterPage(file, page, { edge: 4320 })))
@@ -29,6 +41,22 @@ async function saveSource({ file, page }) {
 }
 export function pageShelf({ openPane, stop, host, project, canDrop, drag, dropEnd, insert, toast }) {
   const items = []
+  const direct = new URLSearchParams(location.search).get('layout') === 'spread'
+  let requestPair = direct
+  $('startSpread').onclick = () => {
+    requestPair = true
+    $('bookFile').click()
+  }
+  $('bookFile').oncancel = () => {
+    requestPair = direct
+  }
+  if (direct) {
+    $('comicStart').querySelector('strong').textContent = '拼页制作'
+    $('comicStart').querySelector('span').textContent = '拖入两张图片，或打开漫画卷册选择左右页'
+    $('startSpread').lastChild.textContent = '选择左右页'
+    $('startSpread').className = 'primary'
+    $('startBook').hidden = true
+  }
   let active,
     selected = [],
     anchor = 1,
@@ -194,14 +222,36 @@ export function pageShelf({ openPane, stop, host, project, canDrop, drag, dropEn
     if (index < 0) return
     activate(index, items[index].file ? n : items[index].files.indexOf(file) + 1)
   }
-  function options(target) {
-    if (!selected.length || !active?.pages) return
+  function options(target, edit) {
+    if (!edit && (!selected.length || !active?.pages)) return
     stop()
     host.pause()
-    const group = active,
+    const group = edit ? { pages: 2, name: '调整双页拼接', note: '原页' } : active,
       p = project()
     const hasMain = p.clips.some((c) => c.track === 'V1')
-    host.dialog('书页剪入', $('pageOptions').innerHTML)
+    host.dialog(edit ? '调整拼页' : requestPair ? '拼页制作' : '书页剪入', $('pageOptions').innerHTML)
+    const getRef = edit ? (n) => edit.parts[n - 1] : ref
+    const initial = requestPair
+    requestPair = direct
+    const extra = $('addMate')
+    extra.hidden = edit || group.pages !== 1 || !group.files
+    extra.onclick = () => {
+      const input = node('input')
+      input.type = 'file'
+      input.accept = $('bookFile').accept
+      input.onchange = () => {
+        const mate = input.files[0]
+        if (!mate || !extra.isConnected) return
+        if (!isImage(mate)) {
+          $('paperNote').textContent = '请选择另一张图片。'
+          return
+        }
+        requestPair = true
+        $('modal').close()
+        add([group.files[0], mate])
+      }
+      input.click()
+    }
     const proof = $('paper'),
       plan = $('pagePlan'),
       range = $('pageRange')
@@ -232,19 +282,17 @@ export function pageShelf({ openPane, stop, host, project, canDrop, drag, dropEn
     }
     for (const [value, name] of cameraPresets) $('pageMotion').append(new Option(name, value))
     $('pageMotion').value = lastMotion
-    let current = 0,
-      version = 0,
-      working = false
-    const draw = async (n) => {
+    let version = 0,
+      working = false,
+      ready = false
+    const draw = async (shot) => {
       const id = ++version
-      current = clamp(Math.round(n) || 1, 1, group.pages)
-      $('paperNumber').value = current
-      $('paperPrev').disabled = current === 1
-      $('paperNext').disabled = current === group.pages
-      const { file, page } = ref(current)
+      ready = false
+      desk.show(shot)
+      const { file, page } = desk.source(shot)
       proof.hidden = $('paperBoard').hidden = true
       panels.ready(0)
-      $('paperNote').textContent = '正在读取第 ' + current + ' 页…'
+      $('paperNote').textContent = shot.m ? '正在拼接两页…' : '正在读取第 ' + shot.n + ' 页…'
       $('downloadPage').disabled = true
       try {
         const size = await pageSize(file, page)
@@ -258,10 +306,12 @@ export function pageShelf({ openPane, stop, host, project, canDrop, drag, dropEn
         proof.getContext('bitmaprenderer').transferFromImageBitmap(image)
         $('paperBoard').style.setProperty('--paper-ratio', size.width / size.height)
         proof.hidden = $('paperBoard').hidden = false
-        panels.ready(current)
+        ready = true
+        panels.ready(desk.current)
+        desk.ready(size)
         $('paperNote').textContent = ''
         $('paperSpec').textContent =
-          group.note +
+          (shot.m ? '双页拼接' : group.note) +
           ' · ' +
           Math.round(size.width) +
           ' × ' +
@@ -272,14 +322,31 @@ export function pageShelf({ openPane, stop, host, project, canDrop, drag, dropEn
           : size.paper
             ? '文字将按固定版面重排。'
             : '画幅大于原图或分镜时会放大显示，无法增加细节。'
-        $('downloadPage').textContent = size.vector || size.paper ? '保存整页 PNG' : '保存原图'
+        $('downloadPage').textContent = shot.m
+          ? '保存双页 PNG'
+          : size.vector || size.paper
+            ? '保存整页 PNG'
+            : '保存原图'
+        preview()
         $('downloadPage').disabled = false
       } catch (e) {
         if (proof.isConnected && id === version) $('paperNote').textContent = e.message
       }
     }
-    const panels = panelStrip({ group, ref, draw, preview })
+    const panels = panelStrip({
+      group,
+      ref: (shot) => desk.source(shot),
+      draw: (shot) => desk.recall(shot),
+      preview
+    })
+    const desk = spreadDesk({ group, ref: getRef, range, draw, panels, preview, edit, initial })
     function preview() {
+      if (edit) {
+        $('commitPages').textContent = '应用拼页调整'
+        $('commitPages').disabled = !ready
+        plan.textContent = '只调整当前镜头的左右页和接缝。保留取景、时长、运镜及其他轨道。'
+        return { edit }
+      }
       const newProject = dest.value === 'new'
       const replacement = ['gap', 'voice'].includes(dest.value)
       const voiceFit = !!voiceEnd && replacement
@@ -298,8 +365,10 @@ export function pageShelf({ openPane, stop, host, project, canDrop, drag, dropEn
         const len = Math.round(seconds * fps)
         const cuts = panels.cuts
         if (cuts && !cuts.length) throw Error('在页上拖框，或使用快速分格。')
-        const pages = cuts ? cuts.map((c) => c.n) : parsePages(range.value, group.pages)
-        const unit = cuts ? '格' : '页'
+        const shots = cuts || desk.shots()
+        if (!cuts && desk.paired && !shots[0].m) throw Error('请输入至少两个页码，或切换到单页。')
+        const pages = shots.map((s) => s.n)
+        const unit = cuts ? '格' : desk.paired ? '组' : '页'
         if (!(len >= 1 && seconds <= 3600)) throw Error('每页至少一帧，最长一小时。')
         if (pages.length + (newProject ? 0 : p.clips.length) > 6000)
           throw Error('片段超过 6000 项，请缩短范围。')
@@ -326,13 +395,14 @@ export function pageShelf({ openPane, stop, host, project, canDrop, drag, dropEn
           timecode(duration, fps) +
           '\n' +
           note +
+          (desk.paired && !cuts && !shots.at(-1).m ? ' 最后一页单独剪入。' : '') +
           (replacement && voiceEnd > duration ? '\n口播超出画面，尾段会留黑。' : '')
         plan.classList.remove('error')
-        submit.disabled = working
-        submit.textContent = '加入 ' + pages.length + ' ' + (cuts ? '个镜头' : '页')
+        submit.disabled = working || !ready
+        submit.textContent = '加入 ' + pages.length + ' ' + (cuts || desk.paired ? '个镜头' : '页')
         return {
           pages,
-          cuts,
+          shots,
           seconds: match ? Math.round((match / fps / pages.length) * 100) / 100 : seconds,
           len,
           lengths,
@@ -346,7 +416,7 @@ export function pageShelf({ openPane, stop, host, project, canDrop, drag, dropEn
         plan.classList.add('error')
       }
     }
-    range.value = selected.join(',')
+    range.value = edit ? '1,2' : selected.join(',')
     for (const el of [
       range,
       $('pageSeconds'),
@@ -357,55 +427,35 @@ export function pageShelf({ openPane, stop, host, project, canDrop, drag, dropEn
       $('pageMotion')
     ])
       el.oninput = preview
-    function browse(n) {
-      const follows = !panels.cuts && range.value.trim() === String(current)
-      draw(n)
-      if (follows) {
-        range.value = String(current)
-        preview()
-      }
-    }
-    range.onchange = () => {
-      const config = preview()
-      if (config && config.pages[0] !== current) draw(config.pages[0])
-    }
-    $('paperPrev').onclick = () => browse(current - 1)
-    $('paperNext').onclick = () => browse(current + 1)
-    $('paperNumber').onchange = (e) => browse(+e.target.value)
-    $('paperNumber').onkeydown = (e) => {
-      if (e.key === 'Enter') e.target.blur()
-    }
-    $('onlyPage').onclick = () => {
-      range.value = current
-      preview()
-    }
-    $('everyPage').onclick = () => {
-      range.value = '1-' + group.pages
-      preview()
-    }
-    $('downloadPage').onclick = async () => {
+    const download = async (shot) => {
+      if (!shot) return
       try {
-        await saveSource(ref(current))
+        await saveSource({ ...desk.source(shot), crop: shot.crop })
       } catch (e) {
         if (proof.isConnected) $('paperNote').textContent = e.message
       }
     }
+    $('downloadPage').onclick = () => download({ ...desk.current, crop: undefined })
+    $('savePanelPng').onclick = () => download(panels.selected)
     $('commitPages').onclick = async () => {
       const config = preview()
-      if (!config || working) return
+      if (!config || working || !ready) return
+      if (edit) {
+        edit.apply(desk.current)
+        $('modal').close()
+        return
+      }
       working = true
       $('commitPages').disabled = true
       plan.textContent = '正在准备时间线…'
       try {
-        const refs = config.cuts
-          ? config.cuts.map(({ n, crop }) => ({ ...ref(n), crop }))
-          : config.pages.map(ref)
+        const refs = config.shots.map((s) => ({ ...desk.source(s), crop: s.crop }))
         await insert(refs, { ...config, valid: () => proof.isConnected && $('modal').open })
         if (!proof.isConnected) return
         lastSeconds = Math.max(0.01, Math.min(3600, config.seconds))
         lastMotion = config.motion
         panels.done()
-        selected = [...new Set(config.pages)]
+        selected = [...new Set(config.shots.flatMap((s) => (s.m ? [s.n, s.m] : [s.n])))]
         anchor = selected[0]
         showTiles(anchor)
         $('modal').close()
@@ -417,8 +467,7 @@ export function pageShelf({ openPane, stop, host, project, canDrop, drag, dropEn
         $('commitPages').disabled = false
       }
     }
-    draw(panels.cuts?.[group.draft.cursor]?.n || selected[0])
-    panels.show()
+    desk.start(panels.cuts?.[group.draft.cursor])
   }
   select.onchange = () => activate(+select.value)
   $('arrangePages').onclick = () => options()
@@ -459,6 +508,9 @@ export function pageShelf({ openPane, stop, host, project, canDrop, drag, dropEn
     locate,
     folder,
     options,
+    adjust(edit) {
+      options(null, edit)
+    },
     open() {
       if (items.length && !active) activate(0)
     }

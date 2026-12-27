@@ -88,7 +88,7 @@ func canRefresh() bool {
 		return false
 	}
 	switch strings.TrimSpace(string(data)) {
-	case "2", "2.1.0", "2.2.0", "2.2.1", "2.3.0", "2.3.1":
+	case "2", "2.1.0", "2.2.0", "2.2.1", "2.3.0", "2.3.1", "2.3.2":
 		return ready()
 	default:
 		return false

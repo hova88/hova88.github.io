@@ -225,6 +225,7 @@ export function pageLengths(count, perPage, total, starts) {
   )
 }
 export function pageLabel(c, asset) {
+  if (c.spread) return '双页 · ' + (asset.book ? c.page + ' | ' + c.spread.page : asset.name)
   return asset.book ? asset.name.replace(/\.[^.]+$/, '') + ' · 第 ' + c.page + ' 页' : asset.name
 }
 
