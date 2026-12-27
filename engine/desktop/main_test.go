@@ -99,9 +99,9 @@ func TestOfflineRefreshRequiresLocalAction(t *testing.T) {
 		write(tool(toolName), "old")
 	}
 	api := routes(http.NotFoundHandler())
-	for _, existing := range []string{"2.1.0", "2.2.0", version, "3.0.0", "unknown", "2"} {
+	for _, existing := range []string{"2.1.0", "2.2.0", "2.2.1", version, "3.0.0", "unknown", "2"} {
 		write(filepath.Join(home, "installed-v2"), existing)
-		if canRefresh() != (existing == "2.1.0" || existing == "2.2.0" || existing == "2") {
+		if canRefresh() != (existing == "2.1.0" || existing == "2.2.0" || existing == "2.2.1" || existing == "2") {
 			t.Fatalf("unexpected offline upgrade eligibility for %s", existing)
 		}
 	}

@@ -7,7 +7,7 @@ const $ = (id) => document.getElementById(id)
 const movie = document.querySelector('video'),
   modal = $('modal'),
   track = $('track')
-const worker = () => new Worker('./media-worker.js?v=2.2.1', { type: 'module' })
+const worker = () => new Worker('./media-worker.js?v=2.3.0', { type: 'module' })
 const token =
   location.hostname === '127.0.0.1' && /^#[a-f0-9]{48}$/.test(location.hash) ? location.hash.slice(1) : null
 const api = token ? '/api/' + token + '/' : bridge.base
@@ -160,7 +160,7 @@ function engineDialog() {
   if (/Linux/i.test(platform))
     dl.value = /arm64|aarch64/i.test(navigator.platform) ? 'linux-arm64.zip' : 'linux-x64.zip'
   const choose = () =>
-    ($('download').href = 'https://hova88.github.io/clip/install/v2.2/ClipStudio-' + dl.value + '?v=2.2.1')
+    ($('download').href = 'https://hova88.github.io/clip/install/v2.3/ClipStudio-' + dl.value + '?v=2.3.0')
   dl.onchange = choose
   choose()
   $('download').onclick = () => {
@@ -448,7 +448,7 @@ document.ondrop = (e) => {
   e.preventDefault()
   $('drop').hidden = true
   if (!modal.open && e.dataTransfer.files.length) {
-    studio.imports(e.dataTransfer.files)
+    studio.drop(e.dataTransfer)
   }
 }
 
@@ -1165,7 +1165,9 @@ function encode(params) {
     '<p>正在渲染画面并混合音轨</p><progress id="progress" max="1"></progress><output id="pct"></output><button id="cancel">取消</button>'
   )
   const w = new Worker('./render.js', { type: 'module' })
+  let closed = false
   cleanup = () => {
+    closed = true
     w.terminate()
     locked = false
   }
@@ -1177,6 +1179,19 @@ function encode(params) {
   }
   w.onerror = () => fail('浏览器编码失败，请尝试最新版 Chrome 或 Edge。')
   w.onmessage = ({ data }) => {
+    if (data.requestPage) {
+      const { asset, page, options } = data.requestPage
+      import('./page-source.js')
+        .then(({ rasterPage }) => rasterPage(params.assets[asset].file, page, options))
+        .then((image) => {
+          if (closed) image.close()
+          else w.postMessage({ pageResult: { image } }, [image])
+        })
+        .catch((e) => {
+          if (!closed) w.postMessage({ pageResult: { error: '第 ' + page + ' 页读取失败。' + e.message } })
+        })
+      return
+    }
     if (data.error) return fail(data.error)
     if (data.image) {
       w.terminate()
@@ -1306,6 +1321,7 @@ const studio = editor({
 $('export').disabled = true
 setSourceControls(false)
 if (token) nativeOpen(false)
+else if (new URLSearchParams(location.search).get('source') === 'comic') studio.startComic()
 else if (new URLSearchParams(location.search).get('source') === 'afterglow') sample()
 else {
   movie.poster = './coast1.jpg'

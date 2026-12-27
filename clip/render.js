@@ -13,8 +13,9 @@ import {
   StreamTarget,
   canEncodeAudio
 } from '/assets/vendor/media.js'
-import { end, length, gain, layout, tracks } from './model.js'
+import { end, length, gain, layout, pageLayout, tracks } from './model.js'
 import { alpha, letters, overlay, place, textSurface, bitRate } from './art.js'
+import { poseAt, maxZoom } from './motion.js'
 import { previewMB } from './delivery.js'
 import { gradingSurface, hasGrade } from './color.js'
 
@@ -80,8 +81,46 @@ async function analyze({ asset, start, duration, images }) {
 
 // Decode monotonically within each edit. Keep only the current audio packet
 // and one video frame per active layer, even for long source files.
+// PDF.js lives in the page realm with its parser and renderer workers.
+// Request one cropped, print-resolution image per active book shot. Its
+// lifetime is the shot, not the length of the book or the project.
+let answerPage
+async function renderPage(c, w, h, fps) {
+  const options = { box: c.crop, width: w, height: h, fill: c.fill, zoom: maxZoom(c) }
+  const frame = await new Promise((resolve, reject) => {
+    answerPage = (msg) => (msg.error ? reject(Error(msg.error)) : resolve(msg.image))
+    postMessage({ requestPage: { asset: c.asset, page: c.page, options } })
+  })
+  const styled = hasGrade(c) ? gradingSurface() : null
+  const source = styled ? styled.draw(frame, c, frame.width, frame.height) : frame
+  let surface = source
+  if (styled) {
+    // A WebGL drawing buffer may be discarded when an animation frame ends.
+    surface = await createImageBitmap(source)
+    styled.close()
+    frame.close()
+  }
+  return {
+    draw(ctx, i) {
+      const pose = poseAt(c, i)
+      const [x, y, width, height] = pageLayout(pose, c.fill, w, h, surface.width, surface.height)
+      ctx.save()
+      ctx.globalAlpha = alpha(c, i, fps)
+      ctx.translate(x + width / 2, y + height / 2)
+      ctx.rotate((pose.angle * Math.PI) / 180)
+      ctx.scale(c.flipX ? -1 : 1, c.flipY ? -1 : 1)
+      ctx.imageSmoothingQuality = 'high'
+      ctx.drawImage(surface, -width / 2, -height / 2, width, height)
+      ctx.restore()
+    },
+    close() {
+      surface.close()
+    }
+  }
+}
 function artwork(asset, c, ctx, fps) {
   const { width: w, height: h } = ctx.canvas
+  if (c.still) return renderPage(c, w, h, fps)
   if (letters(c)) {
     const surface = textSurface(c, w, h)
     return {
@@ -224,10 +263,9 @@ async function render({ p, assets, width, height, handle, quality = 'standard', 
   }
   const live = new Map()
   const layers = [...p.clips].sort((a, b) => a.at - b.at)
-  let cursor = 0
+  let cursor = 0,
+    changed = true
   for (let i = snapshot ? still : 0; i < frames; i++) {
-    ctx.fillStyle = '#000'
-    ctx.fillRect(0, 0, width, height)
     const start = Math.round((i * rate) / fps),
       stop = Math.round(((i + 1) * rate) / fps)
     const data = audio ? new Float32Array((stop - start) * 2) : null
@@ -240,14 +278,31 @@ async function render({ p, assets, width, height, handle, quality = 'standard', 
         ? await artwork(assets[c.asset], c, ctx, fps)
         : await stream(assets[c.asset], c, p, hasSound(c), i - c.at)
       live.set(c.track, { c, layer })
+      if (!c.track.startsWith('A')) changed = true
     }
+    // Static panels may be held for many seconds. Keep the composited
+    // canvas until a visual edit, fade or move actually changes a pixel.
+    // Still submit every frame and mix every audio sample at the project rate.
+    const redraw =
+      changed ||
+      [...live.values()].some(({ c }) => {
+        if (c.track.startsWith('A')) return false
+        if (!overlay(c) || c.motion?.length > 1) return true
+        return (c.enter || c.leave) && alpha(c, i, fps) !== alpha(c, i - 1, fps)
+      })
+    if (redraw) {
+      ctx.fillStyle = '#000'
+      ctx.fillRect(0, 0, width, height)
+    }
+    changed = false
     for (let j = tracks.length - 1; j >= 0; j--) {
       const item = live.get(tracks[j])
       if (!item) continue
       const { layer, c } = item
-      await layer.draw(ctx, i, grade)
+      if (redraw) await layer.draw(ctx, i, grade)
       if (audio && layer.mix) await layer.mix(data, start)
       if (snapshot || i + 1 === end(c)) {
+        if (!c.track.startsWith('A')) changed = true
         await layer.close()
         live.delete(c.track)
       }
@@ -279,6 +334,12 @@ async function render({ p, assets, width, height, handle, quality = 'standard', 
   else postMessage({ result: target.buffer }, [target.buffer])
 }
 onmessage = async ({ data }) => {
+  if (data.pageResult) {
+    const done = answerPage
+    answerPage = null
+    done?.(data.pageResult)
+    return
+  }
   try {
     if (data.poster) {
       await poster(data.poster)

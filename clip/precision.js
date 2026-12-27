@@ -109,6 +109,11 @@ export function trimPlan(p, id, side, frames, assetDuration) {
   else trim(copy, side, frames, p.fps, overlay(c) ? length(p) / p.fps : assetDuration)
   if (copy.len < 1 || copy.len !== c.len + (side === 'left' ? -frames : frames))
     return { error: '超出可用范围。出点必须比入点至少晚一帧。' }
+  if (
+    c.still &&
+    (end(copy) > 604800 * p.fps || (c.track === 'V1' && length(p) + copy.len - c.len > 604800 * p.fps))
+  )
+    return { error: '时长超出工程范围。' }
   const next = { ...p, clips: p.clips.map((v) => (v === c ? copy : v)) }
   if (c.track === 'V1') {
     const cuts = mainCuts(p).map((v) => (v === c ? copy : { ...v }))

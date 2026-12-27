@@ -1,22 +1,29 @@
 import { tracks, mainCuts, end, validLanes } from './model.js'
 import { letters, overlay, ratios, textKeys, effectKeys } from './art.js'
+import { knownSize } from './page-source.js'
+import { collection } from './folders.js'
+import { validCamera } from './motion.js'
 import { fields } from './style-tools.js'
 import { adjustments } from './color.js'
 
 export function serialize(p, assets) {
   const ids = [...new Set(p.clips.filter((c) => !letters(c) && !c.gap).map((c) => c.asset))]
+  const stills = new Set(p.clips.filter((c) => c.still).map((c) => c.asset))
   const list = ids.map((id) => {
     const a = assets[id],
       original = a.original || a.file
     return {
       name: original.name,
       size: original.size,
+      ...(stills.has(id) && collection(original) ? { folder: collection(original) } : {}),
       demo: !!a.demo,
       music: !!a.music,
       image: !!a.image,
+      ...(a.book ? { book: a.book, pages: a.pages } : {}),
+      ...(a.take ? { take: true } : {}),
       offset: a.offset ?? null,
-      width: a.width || 0,
-      height: a.height || 0,
+      width: a.width || (a.image && knownSize(a.file)?.width) || 0,
+      height: a.height || (a.image && knownSize(a.file)?.height) || 0,
       audio: !!a.audio,
       duration: a.duration
     }
@@ -24,7 +31,14 @@ export function serialize(p, assets) {
   const clips = p.clips.map((c) => (letters(c) || c.gap ? c : { ...c, asset: ids.indexOf(c.asset) }))
   // New black segments have no source asset. Keep the old format whenever
   // possible, and make older readers reject rather than misread a gap.
-  const version = !clips.length || clips.some((c) => c.gap) ? 'clip/3' : 'clip/2'
+  const modern =
+    clips.some((c) => c.still || c.track === 'A4') ||
+    list.some((a) => a.take) ||
+    p.script !== undefined ||
+    p.levels?.A4 !== undefined ||
+    p.solo === 'A4' ||
+    p.muted.A4 !== undefined
+  const version = modern ? 'clip/4' : !clips.length || clips.some((c) => c.gap) ? 'clip/3' : 'clip/2'
   return JSON.stringify({ version, assets: list, project: { ...p, clips } }, null, 2)
 }
 const fits = (n, min, max) => Number.isFinite(n) && n >= min && n <= max
@@ -52,9 +66,9 @@ function validStyle(c) {
 export function parseProject(text) {
   const { version, assets, project: p } = JSON.parse(text)
   check(
-    ['clip/1', 'clip/2', 'clip/3'].includes(version) &&
+    ['clip/1', 'clip/2', 'clip/3', 'clip/4'].includes(version) &&
       Array.isArray(assets) &&
-      assets.length <= 500 &&
+      assets.length <= (version === 'clip/4' ? 6000 : 500) &&
       Array.isArray(p?.clips) &&
       p.clips.length <= 6000
   )
@@ -64,7 +78,7 @@ export function parseProject(text) {
       fits(p.height, 1, 8192) &&
       p.muted &&
       typeof p.muted === 'object' &&
-      (!p.solo || ['A1', 'A2', 'A3'].includes(p.solo)) &&
+      (!p.solo || ['A1', 'A2', 'A3', 'A4'].includes(p.solo)) &&
       (!p.ratio || ratios.some(([r]) => r === p.ratio))
   )
   for (const a of assets) {
@@ -75,15 +89,45 @@ export function parseProject(text) {
         a.size > 0 &&
         fits(a.duration, 0.001, 604800)
     )
+    if (a.folder !== undefined)
+      check(version === 'clip/4' && typeof a.folder === 'string' && a.folder.length <= 512)
     check(a.offset === null || fits(a.offset, 0, 604800))
-    if (!a.music) check(fits(a.width, 1, 16384) && fits(a.height, 1, 16384))
-    if (a.image) check(!a.audio && !a.music && a.offset === null)
+    if (!a.music)
+      check(
+        (version === 'clip/4' && a.image && a.width === 0 && a.height === 0) ||
+          (fits(a.width, 1, a.image ? 100000000 : 16384) && fits(a.height, 1, a.image ? 100000000 : 16384))
+      )
+    if (a.image) check(!a.audio && (a.pages === undefined || a.pages === 1) && !a.music && a.offset === null)
+    if (a.book !== undefined)
+      check(
+        !a.demo &&
+          version === 'clip/4' &&
+          ['mobi', 'pdf'].includes(a.book) &&
+          !a.image &&
+          !a.music &&
+          !a.audio &&
+          a.offset === null &&
+          Number.isInteger(a.pages) &&
+          fits(a.pages, 1, 1000000)
+      )
+    if (a.take !== undefined)
+      check(
+        version === 'clip/4' &&
+          a.take === true &&
+          a.music &&
+          a.audio &&
+          !a.demo &&
+          a.offset === null &&
+          /^VO-[0-9a-f-]+\.wav$/i.test(a.name)
+      )
   }
   if (p.levels !== undefined) {
     check(p.levels && typeof p.levels === 'object' && !Array.isArray(p.levels))
     for (const [key, level] of Object.entries(p.levels))
-      check(['A1', 'A2', 'A3'].includes(key) && fits(level, 0, 100))
+      check(['A1', 'A2', 'A3', 'A4'].includes(key) && fits(level, 0, 100))
   }
+  if (p.script !== undefined)
+    check(version === 'clip/4' && typeof p.script === 'string' && p.script.length <= 200000)
   if (p.name !== undefined) check(typeof p.name === 'string' && p.name.length <= 80)
   if (p.markers !== undefined) {
     check(Array.isArray(p.markers) && p.markers.length <= 500)
@@ -125,8 +169,17 @@ export function parseProject(text) {
     check(
       Number.isInteger(c.at) && c.at >= 0 && Number.isInteger(c.len) && c.len > 0 && end(c) <= 604800 * p.fps
     )
+    if (c.still !== undefined)
+      check(version === 'clip/4' && c.still === true && ['G1', 'V1', 'V2'].includes(c.track) && !c.gap)
+    if (c.track === 'A4') check(version === 'clip/4')
     if (c.gap !== undefined) {
-      check(version === 'clip/3' && c.gap === true && c.track === 'V1' && c.asset === undefined && !c.anchor)
+      check(
+        ['clip/3', 'clip/4'].includes(version) &&
+          c.gap === true &&
+          c.track === 'V1' &&
+          c.asset === undefined &&
+          !c.anchor
+      )
       continue
     }
     for (const key of ['fadeHead', 'fadeTail'])
@@ -151,6 +204,15 @@ export function parseProject(text) {
       continue
     }
     const a = assets[c.asset]
+    if (c.still) {
+      check(
+        Number.isInteger(c.asset) && a && (a.book || a.image) && !c.anchor && c.src === 0 && validCamera(c)
+      )
+      check(Number.isInteger(c.page) && fits(c.page, 1, a.pages || 1))
+      for (const [key, , min, max] of adjustments) check(c[key] === undefined || fits(c[key], min, max))
+      continue
+    }
+    check(!a?.book)
     check(
       Number.isInteger(c.asset) &&
         a &&
@@ -158,12 +220,19 @@ export function parseProject(text) {
         (!c.track.startsWith('V') || !a.music)
     )
     check(fits(c.scale, 1, 500))
-    if (a.image) continue
+    if (a.image) {
+      check(a.width > 0 && a.height > 0)
+      continue
+    }
     check(fits(c.src, 0, a.duration) && c.src + c.len / p.fps <= a.duration + 1 / p.fps + 0.001)
     check(fits(c.gain, 0, 100) && fits(c.fadeIn, 0, 10) && fits(c.fadeOut, 0, 10))
     for (const [key, , min, max] of adjustments) check(c[key] === undefined || fits(c[key], min, max))
   }
-  const selectsOnly = version === 'clip/3' && !p.clips.length && !assets.length && p.selections?.length
+  const selectsOnly =
+    ['clip/3', 'clip/4'].includes(version) &&
+    !p.clips.length &&
+    !assets.length &&
+    (p.selections?.length || p.script?.trim())
   check((parents.size > 0 || selectsOnly) && validLanes(p))
   return { assets, project: p }
 }

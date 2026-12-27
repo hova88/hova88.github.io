@@ -10,7 +10,8 @@
 <link rel="stylesheet" href="/assets/fonts.css">
 <link rel="stylesheet" href="./style.css">
 <link rel="stylesheet" href="./edit.css">
-<link rel="stylesheet" href="./precision.css?v=2.2.1">
+<link rel="stylesheet" href="./precision.css?v=2.3.0">
+<link rel="stylesheet" href="./publishing.css?v=2.3.0">
 <link rel="icon" href="./mark.svg">
 </head>
 <body>
@@ -28,12 +29,13 @@
   <button id="open" class="secondary" data-icon="import" title="导入素材">导入</button>
   <button id="deliver" class="primary" data-icon="export" hidden>导出</button>
   <input id="audioFile" type="file" accept="audio/*,.flac,.m4a,.wav,.mp3,.ogg" multiple hidden>
-  <input id="file" type="file" multiple accept="video/*,audio/*,.mkv,.mov,.m4v,.ts,.srt,.ass,.vtt,.ssa,.jpg,.jpeg,.png,.webp" hidden>
+  <input id="file" type="file" multiple accept="video/*,audio/*,.mkv,.mov,.m4v,.ts,.srt,.ass,.vtt,.ssa,.jpg,.jpeg,.png,.webp,.avif,.bmp,.gif,.pdf,.mobi,.azw,.azw3" hidden>
 </header>
 <main id="trim">
   <section id="pool">
     <nav id="toolbox" aria-label="创作工具">
       <button data-pane="library" data-icon="library" aria-pressed="true">素材</button>
+      <button data-pane="books" data-icon="book" title="漫画与书页 · PDF、MOBI、高清图片" aria-pressed="false">书页</button>
       <button data-pane="audio" data-icon="music" title="独立音轨与混音" aria-pressed="false">音频</button>
       <button data-pane="sub" data-icon="cc" aria-pressed="false">字幕</button>
       <button data-pane="art" data-icon="type" aria-pressed="false">图文</button>
@@ -41,7 +43,7 @@
     </nav>
     <div class="pane" id="libraryPane">
       <div class="bar"><b>媒体池</b><span id="assetCount" class="mono">0</span><span class="grow"></span><button id="gridView" data-icon="grid" title="切换网格或列表视图"></button><button id="folder" data-icon="folder" title="打开本地文件夹，自动匹配同名字幕"></button><button id="moreFiles" data-icon="plus" title="批量添加素材"></button></div>
-      <input id="files" type="file" accept="audio/*,video/*,.mkv,.mov,.flac,.m4a,.srt,.vtt,.ass,.ssa,.png,.jpg,.jpeg,.webp" multiple hidden>
+      <input id="files" type="file" accept="audio/*,video/*,.mkv,.mov,.flac,.m4a,.srt,.vtt,.ass,.ssa,.png,.jpg,.jpeg,.webp,.avif,.bmp,.gif,.pdf,.mobi,.azw,.azw3" multiple hidden>
       <input id="folderFiles" type="file" multiple webkitdirectory hidden>
       <input id="findAsset" type="search" placeholder="筛选素材名称" aria-label="筛选素材名称" hidden>
       <div id="assets"></div>
@@ -49,8 +51,22 @@
       <div class="bar" id="collection"><b data-icon="bookmark">选段夹</b><span id="pinCount" class="mono">0</span><span class="grow"></span><button id="pin" data-icon="plus" title="收藏当前选段 (B)">收藏</button></div>
       <div id="pins"></div>
     </div>
+    <div class="pane" id="booksPane" hidden>
+      <div class="bar"><b>书页</b><span class="mono" id="bookTotal"></span><span class="grow"></span><button id="bookFolder" title="打开整个漫画文件夹" data-icon="folder"></button><button id="chooseBook" data-icon="import" title="导入 PDF、MOBI 或高清图片">导入</button></div>
+      <input id="bookDirectory" type="file" webkitdirectory multiple hidden>
+      <input id="bookFile" type="file" accept=".pdf,.mobi,.azw,.azw3,.jpg,.jpeg,.png,.webp,.avif,.bmp,.gif" multiple hidden>
+      <div id="emptyBooks"><i data-icon="book"></i><b>把书页剪成镜头</b><p>拖入本地 PDF、MOBI 或图片。选择文件夹后，可按卷切换或打开分章图片。</p><button id="firstBook" class="secondary" data-icon="plus">导入漫画或图片</button><button id="openBookDirectory" data-icon="folder">打开漫画文件夹</button><a id="comicLink" href="?source=comic" target="_blank" rel="noopener">在新标签页开始漫画讲解 ↗</a></div>
+      <div id="shelf" hidden>
+        <select id="bookChoice" aria-label="选择卷册"></select>
+        <div id="folio"><button id="pageBack" title="上一组" data-icon="back"></button><input id="pageNumber" aria-label="跳至书页" type="number" min="1" value="1" class="mono"><span id="pageCount"></span><button id="pageNext" title="下一组" data-icon="next"></button><span class="grow"></span><button id="allPages">全选</button></div>
+        <div id="pageTiles"></div>
+        <div id="pageStatus" role="status"></div>
+        <button class="primary" id="arrangePages" data-icon="timeline">加入时间线</button>
+      </div>
+    </div>
     <div class="pane" id="audioPane" hidden>
       <div class="bar"><b>混音台</b><span class="grow"></span><button id="mixReset" title="还原轨道音量、静音和独听" data-icon="reset"></button></div>
+      <div id="voiceActions"><button id="recordVoice" data-icon="mic" class="secondary" title="在播放头处录音，支持提词器">口播录音</button><button id="takeLibrary" title="本机录音与 WAV 备份">录音库</button></div>
       <div id="mixPanel">
         <div class="row"><span>混音峰值</span><output id="peakValue" class="mono">−∞ dBFS</output></div>
         <div id="mixStrips"></div>
@@ -78,7 +94,7 @@
     </div>
     <div class="pane" id="artPane" hidden>
       <div class="bar"><b>文字与图片</b><span class="grow"></span><button id="openPicture" data-icon="picture">图片</button></div>
-      <input id="pictureFile" type="file" accept=".png,.jpg,.jpeg,.webp" multiple hidden>
+      <input id="pictureFile" type="file" accept=".png,.jpg,.jpeg,.webp,.avif,.bmp,.gif,.pdf,.mobi,.azw,.azw3" multiple hidden>
       <div class="paneScroll">
         <div id="titleForms"></div>
         <button id="addPicture" data-icon="plus">导入图片或透明水印</button>
@@ -175,7 +191,20 @@
       <button id="safeArea" data-icon="guides" title="安全区与构图参考线 (U)，仅监看" aria-pressed="false">安全区</button>
       <button id="snapshot" data-icon="camera" title="导出当前合成帧为 PNG"></button>
     </div>
-    <div id="stage"><div id="overlapNote" role="status" hidden></div><div id="screen"><i id="guides" hidden></i></div></div>
+    <div id="stage">
+      <div id="overlapNote" role="status" hidden></div>
+      <div id="screen"><i id="guides" hidden></i></div>
+      <div id="comicStart" hidden>
+        <div class="comicStrip" aria-hidden="true"><i></i><i></i><i></i></div>
+        <strong>漫画讲解</strong>
+        <span>拖入书页开始分镜，或先对着文稿录制口播</span>
+        <div class="comicActions">
+          <button class="primary" id="startBook" data-icon="book">导入书页</button>
+          <button class="secondary" id="startVoice" data-icon="mic">口播录音</button>
+          <button id="startProject" data-icon="folder">打开工程</button>
+        </div>
+      </div>
+    </div>
     <input type="range" id="shuttle" min="0" max="1" step="1" value="0" aria-label="监看进度">
     <div class="transport">
       <span class="counter"><button id="pc" class="mono timeJump" title="跳到合成时间码 (G)"></button><span class="mono" id="programLength"></span></span>
@@ -186,7 +215,7 @@
         <button id="stepNext" data-icon="next" title="下一帧 (→)"></button>
         <button id="nextCut" data-icon="end" title="下一个剪辑点"></button>
       </div>
-      <div class="group right"><span id="meter" title="混音峰值"></span><button id="listen" data-icon="volume" title="监听静音 (M)"></button><button id="repeat" data-icon="loop" title="循环播放" aria-pressed="false"></button><button id="expand" data-icon="full" title="全屏 (F)"></button></div>
+      <div class="group right"><button id="quickRecord" data-icon="mic" title="口播录音与提词器" aria-label="口播录音与提词器"></button><span id="meter" title="混音峰值"></span><button id="listen" data-icon="volume" title="监听静音 (M)"></button><button id="repeat" data-icon="loop" title="循环播放" aria-pressed="false"></button><button id="expand" data-icon="full" title="全屏 (F)"></button></div>
     </div>
   </section>
   <aside id="inspector">
@@ -225,7 +254,7 @@
   <div class="grow"></div>
   <span id="footKeys"><kbd>Space</kbd> 播放 <kbd>←</kbd><kbd>→</kbd> 逐帧 <kbd>I</kbd><kbd>O</kbd> 入点 / 出点 <kbd>R</kbd> 预览选段</span>
 </footer>
-<div id="drop" hidden>松手导入视频、音频、字幕或图片</div>
+<div id="drop" hidden>松手导入视频、书页、图片、音频或字幕</div>
 <dialog id="modal" aria-labelledby="title">
   <div class="bar"><b id="title"></b><div class="grow"></div><button data-icon="close" id="close" title="关闭"></button></div>
   <div class="content" id="message"></div>
@@ -238,10 +267,98 @@
    <div><button>M</button><button>S</button></div>
  </div>
 </template>
+<template id="voicePanel">
+  <div id="voiceDialog">
+    <div class="prompter">
+      <div class="scriptHeading"><b>提词器</b><span id="wordCount"></span><span class="grow"></span><button id="cueMode" title="每行一句，录音时回车标记下一句，录完可生成字幕" aria-pressed="false">逐句打点</button><button id="fromCC">从字幕填入</button><button id="loadText">打开文稿</button><input type="file" id="scriptFile" accept=".txt,.md,text/plain" hidden></div>
+      <textarea id="voiceScript" aria-label="口播文稿" maxlength="200000" spellcheck="false" placeholder="输入或粘贴讲解稿…&#10;&#10;可以打开 TXT、Markdown，也可以直接使用时间线上的字幕。"></textarea>
+      <div id="cuePaper" aria-live="polite" hidden></div>
+      <div class="readSettings">
+        <label>字号<select id="scriptSize"><option>18</option><option>22</option><option selected>26</option><option>32</option><option>38</option><option>44</option></select></label>
+        <div id="readFlow"><label>滚速<input type="range" id="scrollSpeed" min="0" max="100" value="22" aria-label="自动滚动速度"></label>
+        <output class="mono" id="speedText"></output><button id="scriptTop">回顶部</button></div>
+        <div id="cueSpan" hidden>
+          <label>录第<input type="number" id="cueFirst" min="1" value="1" aria-label="起始句"></label>
+          <label>至<input type="number" id="cueLast" min="1" value="1" aria-label="结束句">句</label>
+          <button id="cueAll" title="选择全部非空行">全部</button>
+        </div>
+        <div id="cueActions" hidden><span class="mono" id="cueCountNow"></span><button id="cueUndo" title="撤回上一打点 · Backspace">撤回</button><button class="primary" id="cueNext" title="在此帧开始下一句 · Enter">下一句 ↵</button></div>
+      </div>
+    </div>
+    <div class="voiceDeck">
+      <div id="voicePreview"></div>
+      <div class="voiceTime"><i></i><b id="voiceState">准备录音</b><span class="grow"></span><output id="voiceClock" class="mono">00:00:00.0</output></div>
+      <div class="voiceVolume"><div id="voiceMeter"><i></i></div><output class="mono" id="voicePeak">−∞ dB</output></div>
+      <div id="micOptions">
+        <div class="row deviceRow"><label for="micDevice">输入</label><select id="micDevice"><option value="">系统默认麦克风</option></select><button id="checkMic" title="检测电平和输入设备，不生成录音">试音</button></div>
+        <div class="row"><label>倒计时<select id="voiceDelay"><option value="0">关闭</option><option value="3" selected>3 秒</option><option value="5">5 秒</option></select></label><label>降噪<input type="checkbox" id="denoise"></label></div>
+        <div class="row"><label>跟随画面<input id="followVoice" type="checkbox" checked></label><label>本机留存<input id="storeVoice" type="checkbox" checked></label></div>
+      </div>
+      <div id="voiceButtons"><button id="startMic" class="primary">开始录音</button><button id="pauseMic" hidden>暂停</button><button id="stopMic" hidden>停止并试听</button></div>
+      <div id="takeReview" hidden>
+        <audio id="listenTake" controls preload="metadata"></audio>
+        <button id="listenGap" hidden>试听首处输入缺失</button>
+        <div class="voicePair"><button id="retryTake">再录一条</button><button id="saveTake">保存 WAV</button></div>
+        <label class="row">口播入点<select id="takeAt"></select></label>
+        <label class="row" id="extendRow" hidden>延长最后一张图至录音结束<input type="checkbox" id="extendStill"></label>
+        <div id="cueReview" hidden><div class="row"><label><input id="includeVoiceCC" type="checkbox" checked><span id="includeCount"></span></label><button id="saveVoiceSRT" title="相对原始 WAV，从零开始">保存 SRT</button></div><small class="error" id="cueWarning"></small></div>
+        <small id="voiceImpact"></small>
+        <button class="primary" id="putTake">加入 A4 口播</button>
+      </div>
+      <div role="status" id="voiceStatus">点击试音或录音才会申请麦克风权限。录音时合成静音。文稿随工程保存，录音仅保存在本机。</div>
+    </div>
+  </div>
+</template>
+<template id="pageOptions">
+ <div id="pagePicker">
+   <div class="pageProof">
+     <div class="paperView">
+      <div id="paperBoard" hidden><canvas id="paper"></canvas><div id="panelInk" hidden aria-label="在书页上拖框选取分镜"></div></div>
+      <span id="paperNote" role="status"></span>
+     </div>
+     <div class="paperNav"><button id="paperPrev" aria-label="上一页">‹</button><input type="number" min="1" id="paperNumber" aria-label="预览页码"><span id="paperTotal"></span><button id="paperNext" aria-label="下一页">›</button><span class="grow"></span><button id="downloadPage">保存原图</button></div>
+   </div>
+   <div class="sheetOptions">
+    <b id="paperName"></b>
+    <small id="paperSpec"></small>
+    <div class="choices" id="sheetMode"><button id="wholeMode" aria-pressed="true">按整页剪入</button><button id="panelMode" aria-pressed="false">框选分镜</button></div>
+    <div id="panels" hidden>
+      <div id="panelTools"><select id="panelGrid" aria-label="按规则快速分格">
+        <option value="">快速分格…</option>
+        <option value="2x1-r">跨页 · 右到左</option>
+        <option value="2x1">跨页 · 左到右</option>
+        <option value="1x2">上下两格</option>
+        <option value="2x2-r">四格 · 右到左</option>
+        <option value="2x2">四格 · 左到右</option>
+        <option value="1x4">竖排四格</option>
+      </select><button id="panelFull">＋ 整页</button><button id="panelUndo" aria-label="撤销上一步分镜" title="撤销上一步分镜" disabled></button></div>
+      <small>在预览上依次拖框，可跨页。拖序号平移，拖角调整。</small>
+      <div id="panelQueue" aria-label="分镜顺序"></div>
+      <div id="panelReorder"><span id="panelIndex" class="mono"></span><button id="panelEarlier" title="上移一格" aria-label="上移一格">←</button><button id="panelLater" title="下移一格" aria-label="下移一格">→</button><button id="panelRemove">删除</button><button id="panelClear">清空</button></div>
+    </div>
+    <div id="wholePages">
+    <div class="sheetHeading"><label for="pageRange">加入页码</label><button id="onlyPage">当前页</button><button id="everyPage">全卷</button></div>
+    <input id="pageRange" class="mono" aria-label="加入页码" placeholder="1-4, 8, 12-10">
+    <small>按输入顺序剪入。可用逗号分组，范围可倒序。</small>
+    </div>
+    <label class="row">放置位置<select id="sheetTarget"></select></label>
+    <label class="row"><span id="secondsLabel">每页秒数</span><input id="pageSeconds" type="number" min="0.01" max="3600" step="0.01" value="5"></label>
+    <label class="row" id="voiceFitRow" hidden>画面时长<select id="voiceFit"><option value="even">等分至口播结束</option><option value="lines">每句一页 · 对齐字幕</option><option value="fixed">指定每页秒数</option></select></label>
+    <label class="row" id="paperFrame">合成画幅<select id="bookFormat"><option value="3840x2160">4K 横屏 · 3840 × 2160</option><option value="1920x1080">高清横屏 · 1920 × 1080</option><option value="2160x3840">4K 竖屏 · 2160 × 3840</option><option value="1080x1920">高清竖屏 · 1080 × 1920</option><option value="page">跟随首张图页</option></select></label>
+    <label class="row" id="paperRate">帧率<select id="bookFps"><option>24</option><option>25</option><option>30</option><option>60</option></select></label>
+    <label class="row">镜头运镜<select id="pageMotion"></select></label>
+    <small id="paperDetail"></small>
+    <div id="pagePlan" class="report" role="status"></div>
+    <button class="primary" id="commitPages">加入时间线</button>
+   </div>
+ </div>
+</template>
 <template id="projects">
  <label class="row">工程名称<input type="text" id="rename" maxlength="80"></label>
- <p>工程保存时间线、选段夹、文字、样式、标记、调色与混音设置。重开时需重新关联本机影音和图片。</p>
+ <p>工程保存时间线、选段夹、书页运镜、文稿、样式与混音。重开时请关联本机原文件。本机留存的录音可自动找回，换电脑前请另存 WAV。</p>
  <button class="primary" id="saveProject">保存工程</button>
+ <button id="backupVoice" hidden>备份工程与录音到文件夹</button>
+ <small id="backupDetails" role="status" hidden></small>
  <button id="loadProject">打开工程</button>
  <button id="newProject">新建空白工程</button>
  <input id="projectFile" type="file" accept=".json" hidden>
@@ -284,7 +401,7 @@
       <div>分割片段 <kbd>S</kbd></div>
       <div>复制 / 删除 <kbd>D</kbd><kbd>Del</kbd></div>
       <div>字幕 / 文字 <kbd>C</kbd><kbd>T</kbd></div>
-      <div>定位原片 <kbd>Shift</kbd><kbd>F</kbd></div>
+      <div>定位原片或书页 <kbd>Shift</kbd><kbd>F</kbd></div>
       <div>吸附 / 暂停吸附 <kbd>N</kbd><kbd>Alt</kbd></div>
       <div>移 1 帧 / 10 帧 <kbd>, .</kbd><kbd>Shift</kbd></div>
       <div>前后余量试听 <kbd>R</kbd></div>
@@ -302,11 +419,12 @@
     </section>
   </div>
   <p>时间码依次为时、分、秒、帧。出点是下一段的第一帧。搜索原片台词后，按 Enter 定位到第一条结果，按 Shift + Enter 选取整句。</p>
+  <p>导入时可用「框选分镜」跨页拖框。在时间线上选中书页后，拖动画面平移，滚轮对着细节缩放。录音时打开「逐句打点」，用 Enter 标记下一句，Backspace 撤回。文稿每行一句，可指定本次录制范围。</p>
   <a class="practice" href="?source=afterglow" target="_blank" rel="noopener">打开单镜头练习 · Afterglow ↗</a>
 </template>
 <template id="install">
   <p>下载后打开安装器，点击「安装并启动」。首次安装会自动下载约 38–60 MB 媒体组件，无需手动安装依赖。</p>
-  <small>2.2.1 内含精确校时、样式库和 4K 拖动优化。网页版仍兼容 2.0 和 2.1 引擎。如需更新离线版，请先退出旧引擎再启动新版。</small>
+  <small>2.3.0 新增 PDF、MOBI、图页运镜和提词录音。网页版可直接使用，兼容 2.x 引擎。更新离线版时，请先退出旧引擎再启动新版。</small>
   <select id="platform" aria-label="操作系统">
     <option value="windows-x64.exe">Windows · x64</option>
     <option value="mac-arm64.zip">macOS · Apple 芯片</option>
@@ -319,5 +437,5 @@
   <p>可勾选「登录电脑时启动」。浏览器首次询问时允许访问本地网络。若浏览器限制连接，可在安装器内打开本机工作台。</p>
   <small>安装器未签名，macOS 及 Windows 可能提示验证。原片和导出文件始终留在本机。</small>
 </template>
-<script type="module" src="./app.js?v=2.2.1"></script>
+<script type="module" src="./app.js?v=2.3.0"></script>
 </body></html>

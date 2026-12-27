@@ -21,10 +21,11 @@ const types = {
   '.woff2': 'font/woff2',
   '.mp4': 'video/mp4',
   '.m4a': 'audio/mp4',
+  '.wasm': 'application/wasm',
   '.jpg': 'image/jpeg'
 }
 const allowed =
-  /^\/(clip\/(index.html|app.js|bridge.js|editor.js|model.js|project.js|render.js|art.js|color.js|reel.js|waves.js|transcript.js|mkv-text.js|mixer.js|monitor.js|(delivery|edit-dialogs|precision|precision-panel|style-tools|ui)\.js|precision\.css|subtitles.js|coast[0-3]\.(jpg|mp4)|shore.m4a|icons.js|time.js|media-worker.js|mark.svg|style.css|edit.css|afterglow\.(jpg|mp4))|assets\/(fonts\.css|fonts\/[a-z-]+\.woff2|vendor\/(media|aac)\.js))$/
+  /^\/(clip\/(index.html|app.js|bridge.js|editor.js|model.js|project.js|render.js|art.js|color.js|reel.js|waves.js|transcript.js|mkv-text.js|mixer.js|monitor.js|(books|camera-ui|crop|delivery|edit-dialogs|folders|mobi|motion|narration|panels|page-source|page-thumbs|page-view|precision|precision-panel|prompter|recording|style-tools|ui|voice|voice-processor|voice-track)\.js|(precision|publishing)\.css|subtitles.js|coast[0-3]\.(jpg|mp4)|shore.m4a|icons.js|time.js|media-worker.js|mark.svg|style.css|edit.css|afterglow\.(jpg|mp4))|assets\/(fonts\.css|fonts\/[a-z-]+\.woff2|vendor\/((media|aac)\.js|pdf\/(pdf(\.worker|\.renderer)?\.js|(cmaps|iccs|standard_fonts|wasm)\/[A-Za-z0-9_\-\.]+\.(bcmap|ttf|pfb|wasm|js|icc)))))$/
 const inputFlags = [
   '-protocol_whitelist',
   'file,pipe',
@@ -291,7 +292,7 @@ const server = createServer(async (req, res) => {
     const file = path === '/clip/' ? '/clip/index.html' : path
     if (!allowed.test(file)) return send(res, 404, 'Not found')
     const stream = createReadStream(join(root, file))
-    res.setHeader('Content-Type', types[extname(file)])
+    res.setHeader('Content-Type', types[extname(file)] || 'application/octet-stream')
     stream.on('error', () => res.destroy())
     stream.pipe(res)
   } catch (e) {

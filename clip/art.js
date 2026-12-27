@@ -1,6 +1,6 @@
 import { clamp } from './time.js'
 export const letters = (c) => c.track === 'CC' || c.track === 'T1'
-export const overlay = (c) => letters(c) || c.track === 'G1'
+export const overlay = (c) => letters(c) || c.track === 'G1' || !!c.still
 export const captionStyles = [
   { name: '对白', face: 'sans', look: 'stroke', color: '#ffffff', size: 5.2, x: 50, y: 92 },
   { name: '暖黄', face: 'sans', look: 'stroke', color: '#ffdd78', size: 5.3, x: 50, y: 92 },

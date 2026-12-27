@@ -7,6 +7,7 @@ cp clip/*.{js,css,html,svg,jpg,mp4,m4a} "$stage/studio/clip/"
 cp assets/fonts.css "$stage/studio/assets/"
 cp assets/fonts/{dm-sans,ibm-plex-mono,space-grotesk}.* "$stage/studio/assets/fonts/"
 cp assets/vendor/{media.js,aac.js,media.LICENSE.txt} "$stage/studio/assets/vendor/"
+cp -R assets/vendor/pdf "$stage/studio/assets/vendor/"
 (cd "$stage/studio" && zip -Xqr ../studio.zip .)
 mv "$stage/studio.zip" engine/desktop/
 if [ "${1:-}" = bundle ]; then exit; fi
@@ -36,7 +37,7 @@ for pair in windows/amd64 linux/amd64 linux/arm64 darwin/arm64 darwin/amd64; do
 <key>CFBundleIdentifier</key><string>io.github.hova88.clip</string>
 <key>CFBundleName</key><string>Clip Studio</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>2.2.1</string>
+<key>CFBundleVersion</key><string>2.3.0</string>
 <key>LSUIElement</key><true/>
 </dict></plist>
 PLIST

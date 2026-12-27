@@ -149,7 +149,8 @@ export function gapDialog({ p, at, currentId, dialog, commit, lane }) {
     ['G1', '图片'],
     ['V2', '画中画'],
     ['A2', '配乐'],
-    ['A3', '音效']
+    ['A3', '音效'],
+    ['A4', '口播']
   ].filter(([key]) => p.clips.some((c) => c.track === key))
   const lanes = new Set([lane || 'V1'])
   let draft, point

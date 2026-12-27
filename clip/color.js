@@ -77,8 +77,10 @@ function gpu(canvas) {
     pixel = loc('pixel')
   const texture = gl.createTexture()
   gl.bindTexture(gl.TEXTURE_2D, texture)
-  for (const key of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, key, gl.CLAMP_TO_EDGE)
-  for (const key of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, key, gl.LINEAR)
+  for (const key of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T])
+    gl.texParameteri(gl.TEXTURE_2D, key, gl.CLAMP_TO_EDGE)
+  for (const key of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER])
+    gl.texParameteri(gl.TEXTURE_2D, key, gl.LINEAR)
   return {
     draw(frame, p) {
       if (gl.isContextLost()) throw Error('显卡上下文已丢失，请重试或降低分辨率。')
@@ -143,7 +145,14 @@ function cpu(canvas) {
     close() {}
   }
 }
-function coefficients({ exposure = 0, contrast = 0, saturation = 0, warmth = 0, sharpness = 0, vignette = 0 }) {
+function coefficients({
+  exposure = 0,
+  contrast = 0,
+  saturation = 0,
+  warmth = 0,
+  sharpness = 0,
+  vignette = 0
+}) {
   return [
     2 ** exposure,
     1 + contrast / 100,
@@ -195,7 +204,13 @@ export function scopes() {
       // Sampling the display WebGL canvas would force a synchronous GPU
       // readback. Apply the grade to a small copy from the decoder instead.
       draw.drawImage(video, 0, 0, 192, 108)
-      if (swatches && !running && swatches.dataset.src !== video.src) {
+      if (
+        swatches &&
+        !running &&
+        swatches.dataset.src !== video.src &&
+        (!video.shot?.still || video.dataset.ready === 'true')
+      ) {
+        if (video.ungraded) draw.drawImage(video.ungraded, 0, 0, 192, 108)
         swatches.dataset.src = video.src
         for (const [i, el] of [...swatches.querySelectorAll('button span')].entries()) {
           brush.draw(tile, coefficients(looks[i][1]))
@@ -205,6 +220,7 @@ export function scopes() {
           preview.getContext('2d').drawImage(sample, 0, 0)
           el.replaceChildren(preview)
         }
+        if (video.ungraded) draw.drawImage(video, 0, 0, 192, 108)
       }
       if (video.grade && !video.grade.canvas.hidden) brush.draw(tile, coefficients(video.shot))
       else ctx.drawImage(tile, 0, 0)

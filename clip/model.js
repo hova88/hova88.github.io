@@ -1,6 +1,7 @@
+import { splitCamera, resizeCamera } from './motion.js'
 import { clamp } from './time.js'
 import { overlay } from './art.js'
-export const tracks = ['CC', 'T1', 'G1', 'V2', 'V1', 'A1', 'A2', 'A3']
+export const tracks = ['CC', 'T1', 'G1', 'V2', 'V1', 'A1', 'A2', 'A3', 'A4']
 export const end = (c) => c.at + c.len
 export const limitClips = (clips, stop) =>
   clips.filter((c) => c.at < stop).map((c) => ({ ...c, len: Math.min(c.len, stop - c.at) }))
@@ -31,6 +32,10 @@ export function layout(c, w, h, vw, vh) {
     height = vh * scale
   return [((w - width) * c.x) / 100, ((h - height) * c.y) / 100, width, height]
 }
+export function pageLayout(pose, fill, w, h, iw, ih) {
+  const [x, y, width, height] = layout({ ...pose, fill }, w, h, iw, ih)
+  return [x + (w * (pose.offsetX || 0)) / 100, y + (h * (pose.offsetY || 0)) / 100, width, height]
+}
 export function pack(cuts) {
   let at = 0
   for (const c of cuts) {
@@ -46,6 +51,16 @@ export function nextFree(p, track, at, len, exclude) {
   return at
 }
 export function trim(c, side, frames, fps, max) {
+  if (c.still) {
+    const was = c.len
+    if (side === 'left') {
+      const delta = clamp(frames, c.track === 'V1' ? -Infinity : -c.at, c.len - 1)
+      if (c.track !== 'V1') c.at += delta
+      c.len -= delta
+    } else c.len = Math.max(1, c.len + frames)
+    resizeCamera(c, was)
+    return
+  }
   if (overlay(c)) {
     if (side === 'left') {
       const delta = clamp(frames, -c.at, c.len - 1)
@@ -79,6 +94,7 @@ export function split(p, c, frame, id) {
   else if (!c.gap) c.fadeOut = 0
   delete c.fadeTail
   delete right.fadeHead
+  if (c.still) splitCamera(c, right)
   p.clips.push(right)
   return right
 }

@@ -1,7 +1,7 @@
 // The analyser nodes read the same post-fader signals as the monitor.
 // Track levels are part of the project. The monitor switch is local to playback.
-const lanes = ['A1', 'A2', 'A3']
-const names = ['原声', '配乐', '音效']
+const lanes = ['A1', 'A2', 'A3', 'A4']
+const names = ['原声', '配乐', '音效', '口播']
 const $ = (id) => document.getElementById(id)
 const dbLabel = (level) => (level ? (20 * Math.log10(level / 100)).toFixed(1) : '−∞')
 function peak(meter, data) {

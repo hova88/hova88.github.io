@@ -1,0 +1,1468 @@
+/* Books, camera and voice-over share the existing studio surfaces. */
+:root {
+  --record: #ff867e;
+}
+#toolbox {
+  min-height: 0;
+  overflow: auto;
+}
+#toolbox button {
+  min-height: 40px;
+}
+#shelf {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 8px 10px 10px;
+  gap: 7px;
+}
+#emptyBooks {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  padding: 18px;
+  overflow: auto;
+}
+#emptyBooks > i svg {
+  width: 32px;
+  height: 32px;
+  margin-bottom: 10px;
+  color: var(--accent);
+}
+#emptyBooks p {
+  font-size: 12px;
+  color: var(--soft);
+  line-height: 1.85;
+  margin: 8px 0 18px;
+}
+#bookChoice,
+#arrangePages {
+  width: 100%;
+  height: 31px;
+  flex-shrink: 0;
+}
+#folio,
+.paperNav,
+.sheetHeading,
+.cameraRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#folio input,
+#folio button,
+#folio span {
+  font-size: 11px;
+  height: 25px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#folio input {
+  width: 50px;
+  margin: 0;
+  text-align: center;
+}
+#folio button {
+  padding: 0 4px;
+}
+#folio span {
+  color: var(--soft);
+}
+#pageTiles {
+  flex: 1;
+  overflow: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(88px, 45%), 1fr));
+  grid-auto-rows: max-content;
+  align-content: start;
+  min-height: 80px;
+  gap: 8px;
+  padding: 1px 2px 4px;
+}
+#pageTiles p {
+  grid-column: 1/-1;
+}
+#pageTiles button {
+  border: 1px solid var(--line);
+  height: auto;
+  padding: 4px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  background: #111216;
+  color: var(--text);
+  overflow: hidden;
+}
+#pageTiles button:hover {
+  background: #24242b;
+  border-color: var(--soft);
+}
+#pageTiles button[aria-pressed='true'] {
+  background: var(--tint);
+  border-color: var(--accent);
+  color: #cfbfff;
+}
+#pageTiles img {
+  display: block;
+  object-fit: contain;
+  aspect-ratio: 3/4;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  pointer-events: none;
+  background: #0b0c10;
+  border-radius: 3px;
+}
+#pageTiles button i {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  border-radius: 4px;
+  background: #101017a1;
+  border: 1px solid #ffffff6b;
+  height: 17px;
+  min-width: 17px;
+  color: white;
+  font: 11px/15px var(--mono);
+  font-style: normal;
+  padding-inline: 2px;
+}
+#pageTiles button i:not(:empty) {
+  background: #8970f7;
+  border-color: #d0c5ff88;
+}
+#pageTiles button span {
+  width: 100%;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 10px;
+}
+#pageStatus {
+  color: var(--soft);
+  font-size: 11px;
+  line-height: 1.6;
+}
+.thumb > .pageThumb {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+#screen .stillPage {
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  max-width: none;
+  max-height: none;
+  will-change: transform;
+}
+#screen .stillPage.V1 {
+  z-index: 1;
+}
+#screen .stillPage.V2 {
+  z-index: 2;
+}
+#screen .stillPage.G1 {
+  z-index: 3;
+}
+#screen:is([data-background='light'], [data-background='dark']) .stillPage {
+  visibility: hidden;
+}
+.pageSliver {
+  background: var(--bg);
+}
+#pageTiles img.pageThumb.loadingPage {
+  background: linear-gradient(115deg, #14151b, #21222b, #14151b);
+}
+#pageTiles img.pageThumb.unreadable {
+  color: var(--soft);
+  font-size: 11px;
+}
+.stillTile .frames {
+  background: #181c28;
+}
+.stillTile .frames img.pageThumb {
+  object-fit: cover;
+  object-position: center 36%;
+  width: 0;
+  height: 100%;
+  opacity: 0.78;
+}
+.stillTile .motionTick {
+  position: absolute;
+  bottom: 4px;
+  width: 6px;
+  height: 6px;
+  transform: translateX(-3px) rotate(45deg);
+  background: #ffd780;
+  outline: 1px solid #171113aa;
+  pointer-events: none;
+  z-index: 2;
+}
+#modal:has(#pagePicker) {
+  width: min(945px, 94vw);
+}
+#message:has(#pagePicker) {
+  padding: 0;
+}
+#pagePicker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(304px, 38%);
+  min-height: 0;
+}
+.pageProof {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  padding: 16px 18px 12px;
+  gap: 10px;
+  background: var(--base);
+  min-height: 0;
+  min-width: 0;
+}
+.paperView {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  flex: 1;
+}
+#paperBoard {
+  position: relative;
+  width: min(100cqw, calc(100cqh * var(--paper-ratio)));
+  aspect-ratio: var(--paper-ratio);
+}
+.paperView {
+  container-type: size;
+}
+#paper {
+  display: block;
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+  object-fit: fill;
+}
+#paperNote {
+  position: absolute;
+  color: var(--text);
+  padding: 6px 9px;
+  border-radius: 6px;
+  background: #19191bea;
+  z-index: 1;
+}
+#paperNote:empty {
+  display: none;
+}
+#pagePicker .paperNav button,
+#pagePicker .paperNav input,
+.sheetHeading button {
+  width: auto;
+  height: 28px;
+  margin: 0;
+  font-size: 12px;
+  padding: 0 10px;
+}
+#pagePicker .paperNav input {
+  width: 58px;
+  text-align: center;
+  padding-inline: 4px;
+  font: 12px var(--mono);
+}
+#pagePicker .paperNav span {
+  font-size: 12px;
+  color: var(--soft);
+}
+#pagePicker .paperNav #paperPrev,
+#pagePicker .paperNav #paperNext {
+  font-size: 20px;
+}
+.sheetOptions {
+  padding: 18px 20px 20px;
+  max-height: calc(90dvh - 46px);
+  overflow-y: auto;
+  min-width: 0;
+}
+#paperName {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--fg);
+  font-size: 15px;
+  margin-bottom: 3px;
+}
+.sheetHeading {
+  margin-top: 14px;
+}
+.sheetHeading label {
+  margin-right: auto;
+  font-weight: 600;
+}
+#pagePicker .sheetHeading button {
+  width: auto;
+  height: 24px;
+  font-size: 11px;
+  margin: 0;
+  padding: 0 9px;
+}
+#pagePicker .row {
+  min-height: 41px;
+  gap: 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+#pagePicker .row input,
+#pagePicker .row select {
+  width: 65%;
+  font-size: 12px;
+  margin: 0;
+  max-width: 100%;
+  height: 30px;
+  min-width: 0;
+}
+#pagePicker small + .row {
+  margin-top: 11px;
+}
+#pagePicker .report {
+  white-space: pre-line;
+  margin: 9px 0 12px;
+  font-size: 12px;
+}
+#pagePicker .primary {
+  margin: 0;
+}
+#mixStrips {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+.strip {
+  min-width: 0;
+}
+.strip > div {
+  gap: 3px;
+}
+.strip button {
+  min-width: 15px;
+}
+#recordVoice {
+  margin: 7px 12px 3px;
+  min-height: 31px;
+}
+#quickRecord svg,
+#recordVoice svg {
+  color: var(--record);
+}
+.A4 {
+  --hue: #ffb18e;
+  --bg: #773c37;
+}
+.strip[data-lane='A4'] b {
+  color: #ffb18e;
+}
+@media (max-width: 1220px) {
+  .strip > div:not(.fader) {
+    gap: 1px;
+  }
+  #mixPanel {
+    padding: 0 7px;
+  }
+  .strip {
+    padding-inline: 2px;
+  }
+  .strip span {
+    font-size: 10px;
+  }
+}
+@media (max-width: 1040px) {
+  #meter {
+    display: none;
+  }
+}
+@media (max-width: 840px) {
+  #toolbox {
+    min-height: 0;
+  }
+  #toolbox button {
+    min-height: 34px;
+  }
+  #pageTiles {
+    grid-template-columns: repeat(auto-fill, minmax(min(88px, 44%), 1fr));
+  }
+  #shelf {
+    min-height: 260px;
+  }
+  #booksPane {
+    overflow: auto;
+  }
+}
+@media (max-width: 700px) {
+  #pagePicker {
+    display: flex;
+    flex-direction: column;
+  }
+  .pageProof {
+    height: 33dvh;
+    min-height: 192px;
+    padding: 10px;
+  }
+  .sheetOptions {
+    max-height: none;
+    overflow: visible;
+    padding: 12px 15px 16px;
+  }
+  #pagePicker .paperNav #downloadPage {
+    padding-inline: 7px;
+    font-size: 11px;
+  }
+}
+
+#modal:has(#cropDialog) {
+  width: min(945px, 94vw);
+}
+#message:has(#cropDialog) {
+  padding: 0;
+}
+#cropDialog {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 312px;
+}
+.cropBoard {
+  height: min(72dvh, 740px);
+  min-height: 330px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #0b0b0e;
+  overflow: hidden;
+  padding: 16px;
+  container-type: size;
+}
+#cropArea {
+  position: relative;
+  width: min(100cqw, 100cqh * var(--pageRatio));
+  aspect-ratio: var(--pageRatio);
+  touch-action: none;
+  cursor: crosshair;
+  user-select: none;
+}
+#cropPage {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+#cropRegion {
+  position: absolute;
+  outline: 2px solid #b5a8ff;
+  cursor: move;
+}
+#cropRegion:not(.full) {
+  box-shadow: 0 0 0 100vmax #080810a8;
+}
+#cropRegion.full {
+  cursor: crosshair;
+}
+#cropRegion i {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border: 2px solid #6557ce;
+  background: white;
+  border-radius: 2px;
+}
+#cropRegion i[data-dir^='n'] {
+  top: -6px;
+}
+#cropRegion i[data-dir^='s'] {
+  bottom: -6px;
+}
+#cropRegion i[data-dir$='w'] {
+  left: -6px;
+  cursor: nwse-resize;
+}
+#cropRegion i[data-dir$='e'] {
+  right: -6px;
+  cursor: nwse-resize;
+}
+#cropRegion i:is([data-dir='sw'], [data-dir='ne']) {
+  cursor: nesw-resize;
+}
+#cropFields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 9px;
+}
+#cropFields label {
+  display: flex;
+  align-items: center;
+  font-size: 11px;
+  gap: 5px;
+  color: var(--soft);
+}
+#cropFields label input[type='number'] {
+  min-width: 0;
+  flex: 1;
+  font-family: var(--mono);
+  text-align: right;
+  width: 60%;
+}
+#cropInfo {
+  white-space: pre-line;
+}
+#cropDialog .sheetOptions p {
+  font-size: 12px;
+  color: var(--soft);
+}
+#cameraPreset,
+#cameraEase {
+  height: 27px;
+  min-width: 0;
+  max-width: 58%;
+  font-size: 11px;
+}
+#properties .cameraRow button {
+  font-size: 12px;
+}
+.cameraKeys {
+  display: grid;
+  grid-template-columns: 28px 1fr 28px;
+  gap: 5px;
+}
+.cameraKeys button {
+  height: 28px;
+  background: #292a32;
+  color: #bdbec9;
+  padding: 0 5px;
+}
+#cameraKey[aria-pressed='true'] {
+  color: #ffcd88;
+  background: #3e3328;
+}
+#cameraKey[aria-pressed='true'] svg {
+  fill: currentColor;
+}
+.motionRail {
+  height: 18px;
+  margin: 6px 10px 0;
+  position: relative;
+  cursor: crosshair;
+  background: linear-gradient(transparent calc(50% - 1px), #494a54 50%, transparent calc(50% + 1px));
+}
+.motionRail i {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  width: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+.motionRail button {
+  position: absolute;
+  transform: translateX(-50%);
+  padding: 0;
+  width: 17px;
+  height: 18px;
+  top: 0;
+}
+.motionRail button:after {
+  content: '';
+  height: 7px;
+  width: 7px;
+  transform: rotate(45deg);
+  background: #ffc378;
+  outline: 1px solid #15141c;
+}
+@media (max-width: 700px) {
+  #cropDialog {
+    display: flex;
+    flex-direction: column;
+  }
+  .cropBoard {
+    height: 42dvh;
+    min-height: 220px;
+  }
+}
+
+/* The microphone never plays back into the monitor. Keep the manuscript
+   and the programme visible throughout a recording. */
+#voiceActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 7px 9px 4px;
+}
+#voiceActions button {
+  padding: 0 8px;
+  height: 31px;
+  flex: 1;
+  white-space: nowrap;
+}
+#voiceActions #recordVoice {
+  margin: 0;
+  flex: 1.35;
+}
+#takeLibrary {
+  background: #292a32;
+}
+#modal:has(#voiceDialog) {
+  width: min(1150px, 95vw);
+  max-height: 94dvh;
+}
+#message:has(#voiceDialog) {
+  padding: 0;
+}
+#voiceDialog {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(326px, 33vw, 398px);
+  height: min(740px, calc(94dvh - 48px));
+  min-height: 400px;
+}
+.prompter {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0 18px;
+  background: #111217;
+}
+.scriptHeading,
+.readSettings,
+.voiceTime,
+.voiceVolume,
+.voicePair,
+#voiceButtons,
+#micOptions .row,
+#micOptions label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.scriptHeading,
+.readSettings {
+  min-height: 55px;
+}
+.scriptHeading #wordCount,
+.readSettings {
+  color: var(--soft);
+  font-size: 12px;
+}
+#voiceDialog .scriptHeading button,
+#voiceDialog .readSettings button {
+  margin: 0;
+  width: auto;
+  height: 27px;
+  white-space: nowrap;
+  padding: 0 10px;
+  font-size: 11px;
+}
+#voiceScript {
+  flex: 1;
+  border: 0;
+  border-top: 1px solid #2d2e37;
+  border-bottom: 1px solid #2d2e37;
+  min-height: 0;
+  width: 100%;
+  background: transparent;
+  resize: none;
+  outline: none;
+  border-radius: 0;
+  color: #faf9f6;
+  padding: 23px 12px 65px;
+  line-height: 1.85;
+  font-weight: 500;
+  font-size: 26px;
+  letter-spacing: 0.015em;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+#voiceScript:read-only {
+  padding-bottom: 40%;
+  color: #fff;
+}
+#voiceScript::placeholder {
+  color: #777987;
+}
+#voiceDialog .readSettings label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+  min-width: 0;
+}
+#voiceDialog .readSettings select {
+  font: 12px var(--mono);
+  height: 26px;
+}
+#voiceDialog .readSettings label:nth-of-type(2) {
+  flex: 1;
+  margin-left: 7px;
+}
+#voiceDialog .readSettings input {
+  flex: 1;
+  min-width: 20px;
+  padding: 0;
+  margin: 0;
+}
+.readSettings output {
+  font: 11px var(--mono);
+  min-width: 48px;
+}
+.voiceDeck {
+  padding: 16px 19px;
+  overflow-y: auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  border-left: 1px solid var(--line);
+}
+#voicePreview {
+  min-height: 100px;
+  flex: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #090a0c;
+  contain: size;
+  pointer-events: none;
+}
+#voicePreview * {
+  pointer-events: none !important;
+}
+.voiceTime {
+  margin-top: 5px;
+  font-size: 13px;
+  line-height: 28px;
+}
+.voiceTime b {
+  font-weight: 550;
+}
+.voiceTime i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--soft);
+}
+[data-state='running'] .voiceTime i {
+  background: #ff7064;
+  box-shadow: 0 0 0 4px #fa6a5b20;
+}
+[data-state='review'] .voiceTime i {
+  background: var(--teal);
+}
+[data-state='paused'] .voiceTime i,
+[data-state='counting'] .voiceTime i {
+  background: #ffc87b;
+}
+#voiceClock {
+  color: var(--fg);
+  font-size: 21px;
+  letter-spacing: 0.02em;
+}
+#voicePeak {
+  min-width: 57px;
+  text-align: right;
+  color: var(--teal);
+  font-size: 11px;
+}
+#voicePeak.over,
+#voiceDialog .error {
+  color: #ff8f83;
+}
+#voiceMeter {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  height: 7px;
+  border-radius: 2px;
+  background: #101116;
+}
+#voiceMeter i {
+  display: block;
+  height: 100%;
+  width: 100%;
+  clip-path: inset(0 calc((1 - var(--amount, 0)) * 100%) 0 0);
+  background: linear-gradient(90deg, #2fb99c, #63ebbc 75%, #ffbf61 90%, #ff6b5e);
+}
+#voiceDialog .row {
+  font-size: 12px;
+  justify-content: space-between;
+  min-height: 36px;
+}
+#micOptions select,
+#takeAt {
+  height: 28px;
+  max-width: 74%;
+  font-size: 12px;
+}
+#voiceDialog .row input {
+  margin: 0;
+}
+#micOptions .row label {
+  gap: 9px;
+}
+#voiceButtons button,
+#voiceDialog .voicePair button,
+#putTake {
+  margin: 0;
+  min-height: 35px;
+}
+#voiceButtons button,
+#voiceDialog .voicePair button {
+  width: auto;
+  min-width: 0;
+  flex: 1;
+}
+#voiceDialog #stopMic {
+  flex: 1.5;
+}
+#voiceDialog #startMic,
+#voiceDialog #stopMic {
+  background: #e75d55;
+  color: white;
+}
+#voiceDialog #startMic:disabled {
+  background: #633833;
+}
+#listenTake,
+.voiceCard audio {
+  height: 38px;
+  width: 100%;
+  margin: 0 0 7px;
+}
+#voiceStatus {
+  padding: 8px 0 0;
+  font-size: 12px;
+  color: #aaacbd;
+  line-height: 1.68;
+}
+#voiceImpact {
+  color: #d2c8ff;
+  margin: 9px 0;
+}
+#takeReview .row {
+  margin: 4px 0;
+}
+#takes {
+  margin-top: 16px;
+}
+.voiceCard {
+  border-top: 1px solid var(--line);
+  padding: 12px 0 4px;
+  font-size: 12px;
+}
+.voiceCard > span {
+  display: block;
+  color: var(--soft);
+}
+#takes .voiceCard button {
+  margin: 0;
+  font-size: 11px;
+  padding: 0;
+}
+@media (max-width: 750px) {
+  #voiceDialog {
+    height: auto;
+    display: block;
+  }
+  .prompter {
+    height: 46dvh;
+    min-height: 285px;
+    padding: 0 11px;
+  }
+  .voiceDeck {
+    overflow: visible;
+    padding: 12px 16px;
+  }
+  #voicePreview {
+    height: 144px;
+    flex: none;
+  }
+  #wordCount {
+    display: none;
+  }
+  .scriptHeading,
+  .readSettings {
+    min-height: 44px;
+  }
+  #voiceScript {
+    font-size: 21px;
+    padding: 12px 5px 36px;
+  }
+  #voiceDialog .readSettings label:nth-of-type(2) {
+    margin: 0;
+  }
+  #voiceDialog .readSettings button {
+    padding-inline: 4px;
+  }
+  .readSettings output {
+    min-width: 36px;
+  }
+  .readSettings {
+    font-size: 11px;
+    gap: 4px;
+  }
+}
+
+#voiceDialog #readFlow,
+#voiceDialog #cueActions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+}
+#voiceDialog #readFlow label {
+  flex: 1;
+}
+#voiceDialog #cueMode[aria-pressed='true'] {
+  color: #dcd6ff;
+  background: #393157;
+}
+#cuePaper {
+  flex: 1;
+  min-height: 0;
+  color: #a1a1ae;
+  overflow: auto;
+  padding: 20px 8px;
+  border-block: 1px solid #34343e;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+#cuePaper p {
+  margin: 0 0 1em;
+  padding: 2px 0 2px 14px;
+  border-left: 3px solid transparent;
+  font: inherit;
+  color: inherit;
+}
+#cuePaper p.previous {
+  max-height: 1.6em;
+  overflow: hidden;
+  color: #6a6876;
+}
+#cuePaper p.current {
+  border-color: #a796ff;
+  color: #fff;
+}
+#cueCountNow {
+  margin-right: auto;
+}
+#voiceDialog #cueNext {
+  min-width: 90px;
+  font-size: 13px;
+}
+#cueReview label {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+#cueReview #saveVoiceSRT {
+  width: auto;
+  font: inherit;
+  margin: 0;
+  height: 28px;
+}
+#cueWarning:empty {
+  display: none;
+}
+@media (max-width: 830px) {
+  #voiceDialog .scriptHeading {
+    gap: 4px;
+  }
+  #voiceDialog .scriptHeading button {
+    padding-inline: 6px;
+  }
+  #voiceDialog #readFlow,
+  #voiceDialog #cueActions {
+    gap: 4px;
+  }
+  #wordCount {
+    display: none;
+  }
+}
+@media (max-width: 400px) {
+  #voiceDialog .scriptHeading b {
+    display: none;
+  }
+  #voiceDialog .scriptHeading .grow {
+    display: none;
+  }
+  #voiceDialog #cueNext {
+    min-width: 0;
+  }
+}
+
+/* A narrow bin should keep every channel operable without horizontal scroll. */
+#mixStrips .strip {
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 841px) and (max-width: 1100px) {
+  #mixStrips .strip > div:first-child {
+    flex-direction: column;
+    line-height: 1.1;
+    gap: 1px;
+  }
+  #mixStrips .strip > div:last-child {
+    gap: 1px;
+  }
+  #mixStrips .strip output {
+    font-size: 10px;
+  }
+}
+@media (max-width: 750px) {
+  #voiceDialog:is(
+      [data-state='opening'],
+      [data-state='counting'],
+      [data-state='running'],
+      [data-state='paused'],
+      [data-state='finishing']
+    )
+    #micOptions {
+    display: none;
+  }
+  #voiceDialog .voiceDeck {
+    gap: 7px;
+  }
+  #voiceDialog .voiceTime {
+    margin-top: 0;
+  }
+  #voiceDialog #voicePreview {
+    height: min(144px, 17dvh);
+  }
+  #voiceDialog .scriptHeading {
+    min-height: 36px;
+  }
+  #voiceDialog #voiceStatus {
+    padding-top: 0;
+  }
+  #voiceDialog[data-state='review'] .prompter {
+    height: 25dvh;
+    min-height: 180px;
+  }
+  #voiceDialog[data-state='review'] #voicePreview {
+    height: 12dvh;
+    min-height: 70px;
+  }
+  #voiceButtons:has(#startMic[hidden], #pauseMic[hidden]) {
+    margin-top: 0;
+  }
+  #pagePicker .pageProof {
+    height: 26dvh;
+    min-height: 165px;
+  }
+  #pagePicker .row {
+    min-height: 37px;
+  }
+  #pagePicker .sheetHeading {
+    margin-top: 8px;
+  }
+}
+#voiceDialog[data-state='review'] #voiceButtons {
+  display: none;
+}
+#stage:has(.stillPage[data-ready='false']):after {
+  content: '正在渲染图页…';
+  position: absolute;
+  inset: auto auto 12px 14px;
+  font-size: 11px;
+  background: #12131be6;
+  color: #efeff4;
+  padding: 5px 8px;
+  border-radius: 4px;
+  z-index: 10;
+  animation: pageWait 0.12s 0.16s both;
+  pointer-events: none;
+}
+@keyframes pageWait {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+#voiceDialog #checkMic {
+  width: auto;
+  margin: 0;
+  font-size: 12px;
+  height: 28px;
+  white-space: nowrap;
+  padding: 0 11px;
+  background: #34343f;
+}
+#voiceDialog #micDevice {
+  flex: 1;
+  max-width: none;
+  min-width: 0;
+}
+#voiceDialog[data-state='testing'] #checkMic {
+  background: #255149;
+  color: #76ebcd;
+}
+#voiceDialog[data-state='testing'] .voiceTime i {
+  background: var(--teal);
+}
+
+#comicLink {
+  color: var(--accent);
+  font-size: 12px;
+  margin-top: 16px;
+  text-decoration: none;
+}
+#comicLink:hover {
+  text-decoration: underline;
+}
+#comicStart {
+  display: flex;
+  position: absolute;
+  inset: 0;
+  color: var(--fg);
+  background: radial-gradient(ellipse at 50% 35%, #171822, #0b0c10 73%);
+  cursor: default;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 9px;
+  container-type: size;
+  text-align: center;
+}
+#comicStart strong {
+  font-size: 21px;
+  letter-spacing: 0.065em;
+}
+#comicStart > span {
+  color: #b2b3c0;
+  font-size: 12px;
+  line-height: 1.7;
+}
+.comicStrip {
+  width: min(72cqw, 118cqh, 442px);
+  height: clamp(22px, calc(100cqh - 171px), 138px);
+  display: flex;
+  gap: 5px;
+  transform: skew(-8deg);
+  margin: 0 0 6px;
+}
+.comicStrip i {
+  flex: 1;
+  overflow: hidden;
+  border-radius: 2px;
+}
+.comicStrip i:after {
+  content: '';
+  display: block;
+  width: 126%;
+  height: 100%;
+  margin-left: -13%;
+  transform: skew(8deg);
+  background-position: center;
+  background-size: cover;
+}
+.comicStrip i:first-child:after {
+  background-image: url(./coast0.jpg);
+}
+.comicStrip i:nth-child(2) {
+  flex: 1.25;
+}
+.comicStrip i:nth-child(2):after {
+  background-image: url(./coast1.jpg);
+  background-position: 25% center;
+}
+.comicStrip i:last-child:after {
+  background-image: url(./coast2.jpg);
+}
+.comicActions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  margin-top: 7px;
+}
+.comicActions button {
+  height: 34px;
+  font-size: 12px;
+  gap: 6px;
+  padding-inline: 12px;
+}
+#startVoice svg {
+  color: var(--record);
+}
+@container (max-height:232px) {
+  .comicStrip {
+    display: none;
+  }
+}
+@container (max-height:142px) {
+  #comicStart > span {
+    display: none;
+  }
+}
+@container (max-width:362px) {
+  .comicActions {
+    gap: 4px;
+  }
+  .comicActions button {
+    padding-inline: 7px;
+  }
+}
+@container (max-width:300px) {
+  .comicActions button svg {
+    display: none;
+  }
+}
+
+#panelInk {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  cursor: crosshair;
+  user-select: none;
+}
+.panelBox {
+  position: absolute;
+  outline: 2px solid #fff;
+  outline-offset: -2px;
+  box-shadow: 0 0 0 1px #0e0c18a8;
+  background: #201d5126;
+  pointer-events: none;
+}
+.panelBox.current {
+  outline-color: var(--teal);
+  background: #76ebcd20;
+  z-index: 1;
+}
+.panelBox.proposed {
+  outline-color: #ffd680;
+  background: #ffbc4a38;
+  z-index: 2;
+}
+.panelBox b {
+  pointer-events: auto;
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  background: #22222ef2;
+  color: #fff;
+  min-width: 21px;
+  border-radius: 4px;
+  font: 600 11px/21px var(--mono);
+  padding-inline: 3px;
+  text-align: center;
+  cursor: move;
+}
+.panelBox.current b {
+  color: #071d1d;
+  background: var(--teal);
+}
+.panelBox i {
+  pointer-events: auto;
+  width: 12px;
+  height: 12px;
+  background: var(--teal);
+  box-shadow: 0 0 0 1px #0008;
+  position: absolute;
+  cursor: nwse-resize;
+  border-radius: 2px;
+}
+.panelBox i[data-side^='n'] {
+  top: -6px;
+}
+.panelBox i[data-side^='s'] {
+  bottom: -6px;
+}
+.panelBox i[data-side$='w'] {
+  left: -6px;
+}
+.panelBox i[data-side$='e'] {
+  right: -6px;
+}
+.panelBox i:is([data-side='ne'], [data-side='sw']) {
+  cursor: nesw-resize;
+}
+#sheetMode,
+#panelReorder,
+#panelTools,
+#panelQueue {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin: 10px 0;
+}
+#pagePicker #sheetMode {
+  background: var(--base);
+  padding: 3px;
+  border-radius: 6px;
+  gap: 2px;
+}
+#pagePicker #sheetMode button {
+  height: 26px;
+  margin: 0;
+  padding: 0 4px;
+  flex: 1;
+  font-size: 12px;
+  color: var(--soft);
+  background: none;
+}
+#pagePicker #sheetMode button[aria-pressed='true'] {
+  color: #d3c9ff;
+  background: #39334e;
+}
+#pagePicker :is(#panelTools, #panelReorder) :is(button, select) {
+  height: 26px;
+  margin: 0;
+  font-size: 12px;
+  width: auto;
+  padding: 0 8px;
+  min-width: 0;
+}
+#pagePicker :is(#panelTools, #panelReorder) {
+  margin: 5px 0;
+}
+#panelTools #panelGrid {
+  flex: 1;
+}
+#panelTools #panelUndo svg {
+  margin: 0;
+  width: 15px;
+  height: 15px;
+}
+#panelReorder #panelIndex {
+  margin-right: auto;
+  color: var(--soft);
+  font-size: 11px;
+}
+#panelQueue {
+  position: relative;
+  overflow: auto;
+  margin: 7px 0;
+  min-height: 65px;
+  border-radius: 4px;
+  padding: 4px;
+  gap: 5px;
+  background: var(--base);
+}
+#panelQueue:empty:before {
+  content: '按框选顺序剪入时间线';
+  font-size: 12px;
+  color: var(--soft);
+  margin: auto;
+}
+#pagePicker #panelQueue button {
+  display: block;
+  flex: 0 0 62px;
+  overflow: hidden;
+  height: 57px;
+  position: relative;
+  padding: 3px;
+  background: #191920;
+  border: 1px solid var(--line);
+  margin: 0;
+}
+#pagePicker #panelQueue button[aria-pressed='true'] {
+  background: #203531;
+  border-color: var(--teal);
+}
+#panelQueue button img {
+  width: 100%;
+  height: 34px;
+  object-fit: contain;
+  display: block;
+}
+#panelQueue button span {
+  display: block;
+  font-size: 10px;
+  line-height: 14px;
+  color: #ddd;
+}
+@media (min-width: 701px) {
+  #modal:has(#panels:not([hidden])) {
+    width: min(1100px, 95vw);
+  }
+  #pagePicker:has(#panels:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr) clamp(300px, 36%, 384px);
+  }
+}
+
+#voiceDialog #cueSpan {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+#voiceDialog #cueSpan label {
+  flex: none;
+  margin: 0;
+  gap: 6px;
+}
+#voiceDialog #cueSpan input {
+  flex: none;
+  width: 60px;
+  height: 26px;
+  background: #1f2029;
+  border: 1px solid #333540;
+  padding-left: 6px;
+  font: 12px var(--mono);
+}
+#voiceDialog #cueSpan #cueAll {
+  font-size: 11px;
+  color: var(--accent);
+}
+#backupDetails,
+#missing {
+  overflow-wrap: anywhere;
+}
+#openBookDirectory {
+  margin-top: 7px;
+  color: var(--soft);
+}
+@media (max-width: 460px), (min-width: 751px) and (max-width: 837px) {
+  #voiceDialog #cueSpan {
+    gap: 4px;
+  }
+  #voiceDialog #cueSpan input {
+    width: 39px;
+    font-size: 11px;
+    appearance: textfield;
+    padding-left: 3px;
+  }
+  #voiceDialog #cueSpan input::-webkit-inner-spin-button {
+    display: none;
+  }
+  #voiceDialog #cueSpan label {
+    gap: 3px;
+  }
+  #voiceDialog #cueSpan #cueAll {
+    padding-inline: 3px;
+    font-size: 10px;
+  }
+}
+
+#properties .pageResolution {
+  display: block;
+  margin: 0 0 6px;
+  line-height: 1.5;
+  font-size: 11px;
+}
+#properties .pageResolution.upscaled {
+  color: #eac28f;
+}
+#paperDetail {
+  font-size: 11px;
+  line-height: 1.5;
+  margin: 6px 0;
+  color: var(--soft);
+}

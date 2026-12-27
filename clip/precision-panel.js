@@ -20,13 +20,14 @@ export function precisionPanel({
 }) {
   const clock = (n) => timecode(n, p.fps)
   const count = items.length
-  const source = c.track === 'V1' && !c.gap
+  const source = c.track === 'V1' && !c.gap && !c.still
   const start = source ? Math.round(((asset.offset || 0) + c.src) * p.fps) : c.at
   const container = node('div', 'precisionPanel')
   const offsets = node('div', 'timingFields')
   if (count === 1) {
     const entries = []
-    if (!c.gap) entries.push(['入点', 'left', start], ['出点', 'right', start + c.len])
+    if (!c.gap && !(c.still && c.track === 'V1'))
+      entries.push(['入点', 'left', start], ['出点', 'right', start + c.len])
     entries.push(['时长', 'length', c.len])
     for (const [label, mode, n] of entries) {
       const line = node('div', 'timingField')
