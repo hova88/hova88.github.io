@@ -1,4 +1,5 @@
 import { readSidecar, cueIndex, clock, asSrt } from './subtitles.js'
+import { timecode } from './time.js'
 import { icon } from './icons.js'
 
 const $ = (id) => document.getElementById(id)
@@ -49,7 +50,10 @@ export function transcript(api) {
       next.classList.add('now')
       const list = $('cueList')
       const top = next.offsetTop
-      if (!query() && (top < list.scrollTop || top + next.offsetHeight > list.scrollTop + list.clientHeight)) {
+      if (
+        !query() &&
+        (top < list.scrollTop || top + next.offsetHeight > list.scrollTop + list.clientHeight)
+      ) {
         list.scrollTop = Math.max(0, top - list.clientHeight * 0.35)
       }
     }
@@ -84,7 +88,12 @@ export function transcript(api) {
     $('cueCount').textContent = entries.length ? (q ? visible.length + ' / ' : '') + entries.length : ''
     $('searchBar').hidden = !entries.length
     $('cueFoot').hidden = !entries.length
-    $('cueFoot').textContent = editing ? '点击字幕编辑 · 拖动时间线两端裁切' : '点击台词定位 · 右侧图标选取整句'
+    $('cueFoot').textContent = editing ? '勾选多条 · Shift 连选 · R 试听' : '点击台词定位 · 右侧图标选取整句'
+    $('allCC').disabled = !visible.length
+    $('allCC').textContent = q ? '全选结果' : '全选'
+    $('allCC').title = '选中' + (q ? '搜索结果中的 ' : '全部 ') + visible.length + ' 条字幕'
+    $('allCC').onclick = () => api.chooseMany(visible.map((c) => c.id))
+    $('shiftCC').disabled = !entries.length
     $('saveSub').disabled = !entries.length
     const index = q ? -1 : visible.indexOf(current())
     if (index >= 0) start = Math.floor(index / pageSize) * pageSize
@@ -136,12 +145,23 @@ export function transcript(api) {
       const time = document.createElement('time')
       const a = editing ? cue.at / seq.fps : cue.start + sub.offset / 1000,
         b = editing ? (cue.at + cue.len) / seq.fps : cue.end + sub.offset / 1000
-      time.textContent = clock(a).slice(0, -1)
+      time.textContent = editing ? timecode(cue.at, seq.fps) : clock(a).slice(0, -1)
       const label = document.createElement('span')
       label.textContent = cue.text || '（空字幕）'
-      jump.title = clock(a) + ' – ' + clock(b) + '\n' + cue.text
+      jump.title =
+        (editing
+          ? timecode(cue.at, seq.fps) + ' – ' + timecode(cue.at + cue.len, seq.fps)
+          : clock(a) + ' – ' + clock(b)) +
+        '\n' +
+        cue.text
       jump.append(time, label)
-      jump.onclick = () => (editing ? api.select(cue.id) : api.sourceRange(a))
+      const choose = (e) =>
+        api.selectCue(
+          cue.id,
+          e,
+          visible.map((c) => c.id)
+        )
+      jump.onclick = (e) => (editing ? choose(e) : api.sourceRange(a))
       row.append(jump)
       if (!editing) {
         const cut = document.createElement('button')
@@ -150,7 +170,17 @@ export function transcript(api) {
         icon(cut, 'range')
         cut.onclick = () => api.sourceRange(a, b)
         row.append(cut)
-      } else row.dataset.id = cue.id
+      } else {
+        row.dataset.id = cue.id
+        row.style.setProperty('--text-color', cue.color)
+        const pick = document.createElement('input')
+        pick.type = 'checkbox'
+        pick.checked = api.picked(cue.id)
+        pick.setAttribute('aria-label', '选择字幕 ' + cue.text.slice(0, 40))
+        pick.onclick = choose
+        row.classList.toggle('picked', pick.checked)
+        row.append(pick)
+      }
       list.append(row)
     }
     if (visible.length > start + pageSize) changePage(pageSize)

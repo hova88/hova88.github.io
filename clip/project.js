@@ -1,9 +1,10 @@
 import { tracks, mainCuts, end, validLanes } from './model.js'
-import { letters, overlay, ratios } from './art.js'
+import { letters, overlay, ratios, textKeys, effectKeys } from './art.js'
+import { fields } from './style-tools.js'
 import { adjustments } from './color.js'
 
 export function serialize(p, assets) {
-  const ids = [...new Set(p.clips.filter((c) => !letters(c)).map((c) => c.asset))]
+  const ids = [...new Set(p.clips.filter((c) => !letters(c) && !c.gap).map((c) => c.asset))]
   const list = ids.map((id) => {
     const a = assets[id],
       original = a.original || a.file
@@ -20,17 +21,38 @@ export function serialize(p, assets) {
       duration: a.duration
     }
   })
-  const clips = p.clips.map((c) => (letters(c) ? c : { ...c, asset: ids.indexOf(c.asset) }))
-  return JSON.stringify({ version: 'clip/2', assets: list, project: { ...p, clips } }, null, 2)
+  const clips = p.clips.map((c) => (letters(c) || c.gap ? c : { ...c, asset: ids.indexOf(c.asset) }))
+  // New black segments have no source asset. Keep the old format whenever
+  // possible, and make older readers reject rather than misread a gap.
+  const version = !clips.length || clips.some((c) => c.gap) ? 'clip/3' : 'clip/2'
+  return JSON.stringify({ version, assets: list, project: { ...p, clips } }, null, 2)
 }
 const fits = (n, min, max) => Number.isFinite(n) && n >= min && n <= max
 function check(ok) {
   if (!ok) throw Error('无法识别此工程，请选择由 Clip Studio 保存的 .clip.json 文件。')
 }
+function validStyle(c) {
+  check(
+    ['sans', 'serif', 'mono'].includes(c.face) &&
+      ['shadow', 'stroke', 'plain', 'box', 'rule'].includes(c.look) &&
+      ['left', 'center', 'right'].includes(c.align) &&
+      /^#[0-9a-f]{6}$/i.test(c.color) &&
+      fits(c.size, 1, 30)
+  )
+  if (c.fx !== undefined)
+    check(
+      c.fx &&
+        Object.keys(c.fx).length === effectKeys.length &&
+        effectKeys.every((k) => typeof c.fx[k] === 'boolean')
+    )
+  if (c.plate !== undefined) check(fits(c.plate, 0, 100))
+  for (const key of ['x', 'y', 'opacity']) check(fits(c[key], 0, 100))
+  for (const key of ['enter', 'leave']) check(fits(c[key], 0, 10))
+}
 export function parseProject(text) {
   const { version, assets, project: p } = JSON.parse(text)
   check(
-    ['clip/1', 'clip/2'].includes(version) &&
+    ['clip/1', 'clip/2', 'clip/3'].includes(version) &&
       Array.isArray(assets) &&
       assets.length <= 500 &&
       Array.isArray(p?.clips) &&
@@ -63,36 +85,77 @@ export function parseProject(text) {
       check(['A1', 'A2', 'A3'].includes(key) && fits(level, 0, 100))
   }
   if (p.name !== undefined) check(typeof p.name === 'string' && p.name.length <= 80)
+  if (p.markers !== undefined) {
+    check(Array.isArray(p.markers) && p.markers.length <= 500)
+    const seen = new Set()
+    for (const m of p.markers) {
+      check(Number.isInteger(m.at) && fits(m.at, 0, 604800 * p.fps) && !seen.has(m.at))
+      check(typeof m.name === 'string' && m.name.length <= 48)
+      seen.add(m.at)
+    }
+  }
+  if (p.styles !== undefined) {
+    check(Array.isArray(p.styles) && p.styles.length <= 40)
+    for (const s of p.styles) {
+      check(typeof s.name === 'string' && s.name.length <= 40)
+      check(Object.keys(s).every((k) => [...textKeys, 'name', 'fx', 'plate'].includes(k)))
+      validStyle(s)
+    }
+  }
+  if (p.selections !== undefined) {
+    check(Array.isArray(p.selections) && p.selections.length <= 500)
+    for (const ref of p.selections) {
+      check(
+        typeof ref.name === 'string' &&
+          ref.name.length <= 512 &&
+          Number.isSafeInteger(ref.size) &&
+          ref.size > 0
+      )
+      check(typeof ref.label === 'string' && ref.label.length <= 64)
+      check(fits(ref.fps, 1, 240) && Number.isInteger(ref.from) && Number.isInteger(ref.to))
+      check(ref.from >= 0 && ref.from < ref.to && ref.to <= 604800 * ref.fps)
+    }
+  }
   const ids = new Set()
   const parents = new Map(mainCuts(p).map((c) => [c.id, c]))
   for (const c of p.clips) {
     check(Number.isSafeInteger(c.id) && c.id > 0 && !ids.has(c.id))
     ids.add(c.id)
     check(tracks.includes(c.track) && c.track !== 'A1')
-    check(Number.isInteger(c.at) && c.at >= 0 && Number.isInteger(c.len) && c.len > 0 && end(c) <= 604800 * p.fps)
+    check(
+      Number.isInteger(c.at) && c.at >= 0 && Number.isInteger(c.len) && c.len > 0 && end(c) <= 604800 * p.fps
+    )
+    if (c.gap !== undefined) {
+      check(version === 'clip/3' && c.gap === true && c.track === 'V1' && c.asset === undefined && !c.anchor)
+      continue
+    }
+    for (const key of ['fadeHead', 'fadeTail'])
+      if (c[key] !== undefined) check(Number.isSafeInteger(c[key]) && fits(c[key], 0, 604800 * p.fps))
     for (const prop of ['opacity', 'x', 'y']) check(fits(c[prop], 0, 100))
     if (overlay(c)) check(fits(c.enter, 0, 10) && fits(c.leave, 0, 10))
     if (letters(c)) {
-      check(
-        typeof c.text === 'string' &&
-          c.text.length <= 1200 &&
-          /^#[0-9a-f]{6}$/i.test(c.color) &&
-          fits(c.size, 1, 30)
-      )
-      check(
-        ['sans', 'serif', 'mono'].includes(c.face) &&
-          ['shadow', 'stroke', 'plain', 'box', 'rule'].includes(c.look) &&
-          ['left', 'center', 'right'].includes(c.align)
-      )
+      check(typeof c.text === 'string' && c.text.length <= 1200)
+      validStyle(c)
+      if (c.overrides !== undefined)
+        check(
+          Array.isArray(c.overrides) &&
+            c.overrides.length <= Object.keys(fields).length &&
+            c.overrides.every((v) => typeof v === 'string' && Object.hasOwn(fields, v))
+        )
+      if (c.fixed !== undefined)
+        check(c.track === 'CC' && typeof c.fixed === 'boolean' && !(c.fixed && c.anchor))
       if (c.anchor) {
         const v = parents.get(c.anchor)
-        check(c.track === 'CC' && v && c.at >= v.at && end(c) <= end(v))
+        check(c.track === 'CC' && v && !v.gap && c.at >= v.at && end(c) <= end(v))
       }
       continue
     }
     const a = assets[c.asset]
     check(
-      Number.isInteger(c.asset) && a && (c.track === 'G1') === !!a.image && (!c.track.startsWith('V') || !a.music)
+      Number.isInteger(c.asset) &&
+        a &&
+        (c.track === 'G1') === !!a.image &&
+        (!c.track.startsWith('V') || !a.music)
     )
     check(fits(c.scale, 1, 500))
     if (a.image) continue
@@ -100,7 +163,8 @@ export function parseProject(text) {
     check(fits(c.gain, 0, 100) && fits(c.fadeIn, 0, 10) && fits(c.fadeOut, 0, 10))
     for (const [key, , min, max] of adjustments) check(c[key] === undefined || fits(c[key], min, max))
   }
-  check(parents.size > 0 && validLanes(p))
+  const selectsOnly = version === 'clip/3' && !p.clips.length && !assets.length && p.selections?.length
+  check((parents.size > 0 || selectsOnly) && validLanes(p))
   return { assets, project: p }
 }
 export function matches(a, file) {

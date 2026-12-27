@@ -24,7 +24,7 @@ const types = {
   '.jpg': 'image/jpeg'
 }
 const allowed =
-  /^\/(clip\/(index.html|app.js|bridge.js|editor.js|model.js|project.js|render.js|art.js|color.js|reel.js|waves.js|transcript.js|mkv-text.js|mixer.js|monitor.js|subtitles.js|coast[0-3]\.(jpg|mp4)|shore.m4a|icons.js|time.js|media-worker.js|mark.svg|style.css|edit.css|afterglow\.(jpg|mp4))|assets\/(fonts\.css|fonts\/[a-z-]+\.woff2|vendor\/(media|aac)\.js))$/
+  /^\/(clip\/(index.html|app.js|bridge.js|editor.js|model.js|project.js|render.js|art.js|color.js|reel.js|waves.js|transcript.js|mkv-text.js|mixer.js|monitor.js|(delivery|edit-dialogs|precision|precision-panel|style-tools|ui)\.js|precision\.css|subtitles.js|coast[0-3]\.(jpg|mp4)|shore.m4a|icons.js|time.js|media-worker.js|mark.svg|style.css|edit.css|afterglow\.(jpg|mp4))|assets\/(fonts\.css|fonts\/[a-z-]+\.woff2|vendor\/(media|aac)\.js))$/
 const inputFlags = [
   '-protocol_whitelist',
   'file,pipe',

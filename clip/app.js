@@ -1,7 +1,8 @@
+import { clock as elapsed } from './subtitles.js'
 import { editor } from './editor.js'
 import * as bridge from './bridge.js'
 import { icon } from './icons.js'
-import { clamp, timecode, parseTime } from './time.js'
+import { clamp, timecode, parsePosition, windowStart, minorTick } from './time.js'
 const $ = (id) => document.getElementById(id)
 const movie = document.querySelector('video'),
   modal = $('modal'),
@@ -61,12 +62,19 @@ function notice(text, ms = 3200) {
   if (text && ms) noticeTimer = setTimeout(() => notice(''), ms)
 }
 function dialog(title, html) {
+  // A close event is queued, so a keyboard shortcut can reopen the dialog
+  // before the previous close handler has run.
+  if (!modal.open && cleanup) {
+    cleanup()
+    cleanup = null
+  }
   $('title').textContent = title
   $('message').innerHTML = html
   if (!modal.open) modal.showModal()
 }
 $('close').onclick = () => modal.close()
 modal.onclose = () => {
+  if (modal.open) return
   cleanup?.()
   cleanup = null
   $('message').replaceChildren()
@@ -77,6 +85,39 @@ function help() {
   dialog('快捷键', $('help').innerHTML)
 }
 $('keys').onclick = help
+function jumpDialog(source, current, rate, limit, go) {
+  if (!limit) return
+  if (source) pause()
+  else studio.stop()
+  dialog(
+    source ? '跳到原片时间码' : '跳到合成时间码',
+    '<form id="jumpForm"><input id="jumpTime" aria-label="目标时间码" class="mono" autocomplete="off" spellcheck="false"><small>输入时:分:秒:帧，或播放器时间（如 49:32.500）。加 f 可直接输入帧号。</small><p id="jumpReport" class="report"></p><button class="primary" id="goTime">跳转</button></form>'
+  )
+  const input = $('jumpTime')
+  input.value = timecode(current, rate)
+  function preview() {
+    const frame = parsePosition(input.value, rate)
+    const ok = Number.isSafeInteger(frame) && frame >= 0 && frame < limit
+    $('goTime').disabled = !ok
+    $('jumpReport').textContent = ok
+      ? timecode(frame, rate) + '  ·  第 ' + frame + ' 帧（从 0 起）  ·  ' + (frame / rate).toFixed(3) + ' s'
+      : '请输入有效时间，最后一帧为 ' + timecode(limit - 1, rate)
+    return ok ? frame : null
+  }
+  input.oninput = preview
+  $('jumpForm').onsubmit = (e) => {
+    e.preventDefault()
+    const frame = preview()
+    if (frame === null) return
+    input.blur()
+    modal.close()
+    go(frame)
+  }
+  preview()
+  input.focus()
+  input.select()
+}
+$('clock').onclick = () => media && jumpDialog(true, at, fps, total, jump)
 function engineStatus() {
   $('engine').classList.toggle('on', connected || !!token)
   $('engine').querySelector('span').textContent =
@@ -118,7 +159,8 @@ function engineDialog() {
   if (/Mac/i.test(platform)) dl.value = 'mac-arm64.zip'
   if (/Linux/i.test(platform))
     dl.value = /arm64|aarch64/i.test(navigator.platform) ? 'linux-arm64.zip' : 'linux-x64.zip'
-  const choose = () => ($('download').href = 'https://hova88.github.io/clip/install/v2.1/ClipStudio-' + dl.value)
+  const choose = () =>
+    ($('download').href = 'https://hova88.github.io/clip/install/v2.2/ClipStudio-' + dl.value)
   dl.onchange = choose
   choose()
   $('download').onclick = () => {
@@ -208,6 +250,7 @@ function resetSource() {
   skimCache = []
   lastImage = null
   grid = []
+  $('thumbStatus').hidden = true
   peaks = null
   revision++
   base = 0
@@ -266,6 +309,10 @@ function failed(reason) {
 function acceptPreview(data) {
   if (data.id !== revision) {
     data.bitmap?.close()
+    return
+  }
+  if (data.thumbnailsDone) {
+    thumbStatus(true)
     return
   }
   if (data.bitmap) {
@@ -598,14 +645,18 @@ movie.onvolumechange = () => {
   $('level').value = v
   icon($('volume'), v ? 'volume' : 'mute')
 }
-$('sound').onchange = () => ($('format').textContent = $('sound').checked ? 'MP4 / H.264 / AAC' : 'MP4 / H.264')
+$('sound').onchange = () =>
+  ($('format').textContent = $('sound').checked ? 'MP4 / H.264 / AAC' : 'MP4 / H.264')
 function update(cursorOnly = false) {
   studio.tick(at / fps)
   $('clock').textContent = tc(at)
+  const showElapsed = !!media && !Number.isInteger(fps)
+  $('elapsed').hidden = !showElapsed
+  if (showElapsed) $('elapsed').textContent = elapsed(at / fps)
   $('head').style.left = fraction(at) * 100 + '%'
   $('overview').lastChild.style.left = (at / total) * 100 + '%'
   if (cursorOnly) return
-  studio.remember(a, b, autoOut)
+  studio.remember(a, b, autoOut, offset, span, fps)
   if (document.activeElement !== $('in')) $('in').value = tc(a)
   if (document.activeElement !== $('out')) $('out').value = tc(b)
   $('length').textContent = tc(b - a)
@@ -637,6 +688,15 @@ function mark(side, n, move = false, fast = false) {
   if (move) seek(side === 'in' ? a : b, fast)
   update()
 }
+$('newRange').onclick = () => {
+  if (!media) return
+  pause()
+  a = at
+  b = Math.min(total, a + Math.round(fps * 15))
+  autoOut = true
+  update()
+  notice('新入点 ' + tc(a) + ' · 按 O 设出点，B 收藏')
+}
 $('setIn').onclick = () => mark('in', at)
 $('setOut').onclick = () => mark('out', at)
 $('reset').onclick = () => {
@@ -652,11 +712,19 @@ for (const side of ['in', 'out']) {
     el.select()
   }
   el.onkeydown = (e) => {
-    if (e.key === 'Enter') el.blur()
+    if (e.key === 'Escape') el.value = tc(side === 'in' ? a : b)
+    if (e.key === 'Enter' || e.key === 'Escape') el.blur()
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      e.preventDefault()
+      const n = parsePosition(el.value, fps)
+      const delta = (e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 10 : 1)
+      if (Number.isFinite(n)) el.value = tc(clamp(n + delta, 0, total))
+    }
   }
   el.onblur = () => {
-    const f = parseTime(el.value, fps)
-    if (Number.isFinite(f) && f <= total) mark(side, f, true)
+    const f = parsePosition(el.value, fps)
+    if (f === (side === 'in' ? a : b)) el.value = tc(f)
+    else if (Number.isSafeInteger(f) && f <= total) mark(side, f, true)
     else {
       notice('请输入有效的时:分:秒:帧')
       update()
@@ -684,23 +752,36 @@ function ctx(id) {
   g.scale(dpr, dpr)
   return { g, w, h }
 }
+function thumbStatus(done = false) {
+  const n = grid.filter(Boolean).length
+  $('thumbStatus').hidden = !media || !grid.length
+  $('thumbStatus').classList.toggle('complete', n === grid.length)
+  $('thumbStatus').dataset.short = (done && n !== grid.length ? '部分缺失 ' : '') + n + '/' + grid.length
+  const mode =
+    span === grid.length
+      ? '逐帧缩略图'
+      : span / fps > 60 && (!media?.id || assisted?.started)
+        ? '关键帧预览'
+        : '缩略图'
+  $('thumbStatus').title = '拖动时显示缓存预览，松手后按播放头位置解码。'
+  $('thumbStatus').textContent =
+    n === grid.length ? mode + '就绪' : (done ? '部分缩略图不可用 ' : '加载缩略图 ') + n + ' / ' + grid.length
+}
 function drawFilm() {
   const { g, w, h } = ctx('film')
   if (!w || !h || !grid.length) return
   const width = w / grid.length
-  const fallback = grid.find(Boolean)
-  if (fallback)
-    for (let i = 0; i < grid.length; i++) {
-      if (!grid[i]) {
-        g.globalAlpha = 0.32
-        g.drawImage(fallback, i * width, 0, width - 1, h)
-        g.globalAlpha = 1
-      }
+  for (let i = 0; i < grid.length; i++) {
+    const img = grid[i]
+    if (!img) {
+      g.fillStyle = i % 2 ? '#252730' : '#292b36'
+      g.fillRect(i * width, 0, width - 1, h)
+      continue
     }
-  grid.forEach((img, i) => {
     const sw = Math.min(img.width, (img.height * width) / h)
     g.drawImage(img, (img.width - sw) / 2, 0, sw, img.height, i * width, 0, Math.ceil(width) - 1, h)
-  })
+  }
+  thumbStatus()
 }
 function drawWave() {
   const { g, w, h } = ctx('wave')
@@ -731,9 +812,10 @@ function paint() {
     const x = fraction(n) * w
     g.fillStyle = '#a9adb7'
     if (x + 87 <= w) g.fillText(tc(n), x + 2, 13)
-    for (let j = 0; j < 10; j++) {
+    const minor = minorTick(step)
+    for (let j = 0; j < step; j += minor) {
       g.fillStyle = j ? '#41454e' : '#878b95'
-      g.fillRect(Math.round(x + ((j * step) / 10 / span) * w), h, 1, j ? -5 : -11)
+      g.fillRect(Math.round(x + (j / span) * w), h, 1, j ? -5 : -11)
     }
   }
   drawFilm()
@@ -753,7 +835,10 @@ function waitUntilSource(signal) {
 }
 async function loadGrid() {
   if (!media) return
-  const count = clamp(Math.ceil(track.clientWidth / 105), 6, 24),
+  const count =
+      span <= 24 && track.clientWidth / span >= 32
+        ? span
+        : Math.min(span, clamp(Math.ceil(track.clientWidth / 105), 6, 24)),
     id = ++revision
   if (skimCache.length) skimCache.forEach((img) => img.close())
   else grid.forEach((img) => img.close())
@@ -763,7 +848,14 @@ async function loadGrid() {
   peaks = null
   paint()
   if (!media.id) {
-    reader.postMessage({ action: 'view', start: offset / fps, span: span / fps, count, id })
+    reader.postMessage({
+      action: 'view',
+      start: offset / fps,
+      span: span / fps,
+      framesInView: span,
+      count,
+      id
+    })
     return
   }
   thumbRequest?.abort()
@@ -787,7 +879,14 @@ async function loadGrid() {
   if (assist && (await assist.ready)) {
     if (id !== revision || signal.aborted || assist !== assisted) return
     assist.started = true
-    assist.decoder.postMessage({ action: 'assisted', start: offset / fps, span: span / fps, count, id })
+    assist.decoder.postMessage({
+      action: 'assisted',
+      start: offset / fps,
+      span: span / fps,
+      framesInView: span,
+      count,
+      id
+    })
     return
   }
   // Fill the whole ruler progressively. Leave decoder and range requests
@@ -816,9 +915,23 @@ async function loadGrid() {
       break
     }
   }
+  if (id === revision && !signal.aborted) thumbStatus(true)
 }
-function center(n) {
-  offset = clamp(Math.round(n - span / 2), 0, total - span)
+function center(n, start = Math.round(n - span / 2)) {
+  offset = clamp(start, 0, total - span)
+  // A thumbnail belongs to its original viewport. Never show it beneath a
+  // new ruler while the debounced decoder is still catching up.
+  revision++
+  thumbRequest?.abort()
+  if (skimCache.length) skimCache.forEach((img) => img.close())
+  else grid.forEach((img) => img.close())
+  grid = []
+  peaks = lastImage = null
+  skimCache = []
+  $('thumbStatus').hidden = false
+  $('thumbStatus').classList.remove('complete')
+  $('thumbStatus').dataset.short = '准备中'
+  $('thumbStatus').textContent = '准备缩略图…'
   update()
   paint()
   clearTimeout(viewTimer)
@@ -836,8 +949,11 @@ function fitClip() {
 $('focus').onclick = fitClip
 function zoom(v) {
   $('zoom').value = clamp(v, 0, 1)
-  span = Math.max(1, Math.round(total / Math.max(1, total / 16) ** Number($('zoom').value)))
-  center(at)
+  const next = Math.max(1, Math.round(total / Math.max(1, total / 16) ** Number($('zoom').value)))
+  if (next === span) return
+  const start = windowStart(at, offset, span, next, total)
+  span = next
+  center(at, start)
 }
 $('zoom').oninput = (e) => zoom(+e.target.value)
 $('minus').onclick = () => zoom(+$('zoom').value - 0.15)
@@ -882,11 +998,20 @@ document.onkeydown = (e) => {
     e.preventDefault()
     return
   }
-  if (studio.editing() || e.ctrlKey || e.metaKey || e.altKey || e.target.matches('input,select,textarea')) return
+  if (
+    studio.editing() ||
+    e.ctrlKey ||
+    e.metaKey ||
+    e.altKey ||
+    (e.target.matches('input,select,textarea') && !modal.contains(e.target))
+  )
+    return
   const id = {
     ' ': 'play',
     ArrowLeft: 'back',
     ArrowRight: 'next',
+    g: 'clock',
+    n: 'newRange',
     i: e.shiftKey ? 'home' : 'setIn',
     o: e.shiftKey ? 'end' : 'setOut',
     r: 'preview',
@@ -1030,20 +1155,69 @@ function encode(params) {
         URL.revokeObjectURL(link)
         locked = false
       }
-      dialog('当前帧 · PNG', '<img id="framePreview" alt="合成帧"><a class="primary" id="save">保存图片到本机</a>')
+      dialog(
+        '当前帧 · PNG',
+        '<img id="framePreview" alt="合成帧"><a class="primary" id="save">保存图片到本机</a>'
+      )
       $('framePreview').src = $('save').href = link
       $('save').download = 'Frame-' + params.still + '.png'
       return
     }
     if (data.saved) {
       w.terminate()
-      dialog('合成已保存', '<p></p>')
-      $('message').firstChild.textContent = params.handle.name
+      // Web File System handles intentionally hide absolute paths. A native
+      // picker with a file startIn opens its parent without reading a directory.
+      dialog(
+        '合成已保存',
+        '<strong id="savedName"></strong><small id="savedInfo"></small><button id="viewSaved" class="primary">播放已保存文件</button><button id="locateSaved">打开所在文件夹（系统选择器）</button><small id="savedHelp"></small>'
+      )
+      const handle = params.handle
+      $('savedName').textContent = handle.name
+      $('savedInfo').textContent = params.width + ' × ' + params.height + ' · 已写入你选择的本机文件夹'
+      $('locateSaved').hidden = typeof window.showOpenFilePicker !== 'function'
+      $('savedHelp').textContent = $('locateSaved').hidden
+        ? '浏览器不提供完整路径，请在刚才选择的文件夹中查找。'
+        : '浏览器隐藏完整路径。可在系统文件选择器中查看所在目录，查看后取消即可。'
+      $('locateSaved').onclick = async () => {
+        try {
+          await window.showOpenFilePicker({
+            startIn: handle,
+            types: [{ description: 'MP4', accept: { 'video/mp4': ['.mp4'] } }]
+          })
+        } catch (e) {
+          if (e.name !== 'AbortError' && $('savedHelp'))
+            $('savedHelp').textContent = '系统选择器无法定位该文件，请根据上方文件名查找。'
+        }
+      }
+      $('viewSaved').onclick = async (e) => {
+        const button = e.currentTarget
+        try {
+          const file = await handle.getFile()
+          if (!button.isConnected) return
+          const video = document.createElement('video')
+          video.controls = true
+          video.playsInline = true
+          const src = URL.createObjectURL(file)
+          const release = cleanup
+          cleanup = () => {
+            URL.revokeObjectURL(src)
+            release()
+          }
+          video.src = src
+          button.replaceWith(video)
+          video.play().catch(() => {})
+        } catch {
+          if (button.isConnected) $('savedHelp').textContent = '无法重新读取已保存的文件，请在本机打开。'
+        }
+      }
       return
     }
     if (data.result) {
       w.terminate()
-      result(new Blob([data.result], { type: 'video/mp4' }), params.name || 'Clip-Studio-' + Date.now() + '.mp4')
+      result(
+        new Blob([data.result], { type: 'video/mp4' }),
+        params.name || 'Clip-Studio-' + Date.now() + '.mp4'
+      )
     } else {
       $('progress').value = data.progress
       $('pct').textContent = Math.round(100 * data.progress) + '%'
@@ -1070,12 +1244,18 @@ const studio = editor({
     paint()
   },
   load: (file, demo) => (demo ? openFile(file, true) : importFile(file)),
+  jumpDialog,
+  review: () => {
+    fitClip()
+    start(true)
+  },
   sourceRange(from, to, cursor = from) {
     if (!media) return
     resumeGrid?.()
     if (from >= total / fps || (to !== undefined && to <= 0))
       return notice('这句台词不在影片时间内，请检查字幕偏移。')
     pause()
+    notice('')
     const start = clamp(Math.round(from * fps), 0, total - 1)
     if (to !== undefined) {
       a = start

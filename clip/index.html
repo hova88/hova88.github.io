@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="/assets/fonts.css">
 <link rel="stylesheet" href="./style.css">
 <link rel="stylesheet" href="./edit.css">
+<link rel="stylesheet" href="./precision.css">
 <link rel="icon" href="./mark.svg">
 </head>
 <body>
@@ -69,8 +70,9 @@
           <label title="将本段字幕一起加入合成"><input type="checkbox" id="includeCC"> 随片剪入</label>
         </div>
       </div>
-      <div id="editSubControls" hidden><button id="addCC" data-icon="plus" title="在当前帧添加字幕 (C)">添加字幕</button><button id="shiftCC" title="整体移动合成字幕">校时</button></div>
+      <div id="editSubControls" hidden><button id="addCC" data-icon="plus" title="在当前帧添加字幕 (C)">添加字幕</button><button id="shiftCC" title="选择校时范围和参照点">校时</button><button id="allCC" title="全选搜索到的合成字幕">全选</button></div>
       <label id="searchBar" data-icon="search"><input type="search" id="searchCues" placeholder="搜索台词，定位画面" aria-label="搜索台词"></label>
+      <div id="batch" hidden><b id="batchCount"></b><button id="batchEarlier" title="所选字幕提前一帧">−1 帧</button><button id="batchLater" title="所选字幕延后一帧">+1 帧</button><button id="clearCC" title="取消多选">取消</button></div>
       <div id="cueList"></div>
       <div id="cueFoot" hidden></div>
     </div>
@@ -108,7 +110,7 @@
       <div id="notice" hidden></div>
     </div>
     <div id="controls">
-      <output class="mono" id="clock">00:00:00:00</output>
+      <div class="sourceTime"><button class="mono timeJump" id="clock" title="跳到原片时间码 (G)">00:00:00:00</button><span id="elapsed" class="mono" title="播放器经过时间" hidden></span></div>
       <div class="group">
         <button data-icon="start" id="home" title="跳到入点 (Shift I)"></button>
         <button data-icon="back" id="back" title="上一帧 (←)"></button>
@@ -133,7 +135,7 @@
       <div class="row duration"><span data-icon="time">选段时长</span><strong id="length" class="mono"></strong></div>
     </div>
     <div class="section settings">
-      <label class="row">输出规格<select id="size"><option value="0">原分辨率</option><option value="1080">最高 1080p</option><option value="720">最高 720p</option></select></label>
+      <label class="row" title="只设分辨率上限，不自动放大">分辨率上限<select id="size"><option value="0">原分辨率</option><option value="1080">上限 1080p</option><option value="720">上限 720p</option></select></label>
       <label class="row">保留音频<input id="sound" type="checkbox" checked></label>
       <div class="grow"></div>
       <div id="append"><button class="primary" id="addCut" data-icon="plus" title="将选段追加到主轨 (Enter)">加入合成</button><button id="overlay" data-icon="pip" title="在合成播放头添加画中画">画中画</button></div>
@@ -144,9 +146,11 @@
   <section id="timeline">
     <div class="bar">
       <b data-icon="timeline">时间线</b>
+      <button id="newRange" data-icon="range" title="从播放头开始新的候选选段 (N)">新选段</button>
       <button id="pinHere" data-icon="bookmark" title="收藏当前选段 (B)">收藏</button>
       <button id="preview" data-icon="loop" title="循环播放选段 (R)">预览选段</button>
       <div class="grow"></div>
+      <span id="thumbStatus" role="status" hidden></span>
       <span class="mono" id="duration"></span>
       <button id="focus" title="聚焦选段 (Z)">聚焦选段</button>
       <button id="minus" data-icon="zoomOut" title="缩小 (-)"></button>
@@ -159,7 +163,7 @@
       <canvas id="film"></canvas>
       <canvas id="wave"></canvas>
       <div id="selection"><div id="left"></div><div id="right"></div></div>
-      <div id="head"></div>
+      <div id="pinMarks" aria-hidden="true"></div><div id="head"></div>
     </div>
     <div id="overview"><div></div><i></i></div>
   </section>
@@ -168,13 +172,13 @@
   <section id="program">
     <div class="bar" id="programBar"><b data-icon="screen">合成监看</b><span id="projectSpec" class="mono"></span><span class="grow"></span>
       <select id="ratio" aria-label="合成画幅" title="合成画幅"></select>
-      <button id="safeArea" data-icon="guides" title="安全框与构图参考线" aria-pressed="false"></button>
+      <button id="safeArea" data-icon="guides" title="安全区与构图参考线 (U)，仅监看" aria-pressed="false">安全区</button>
       <button id="snapshot" data-icon="camera" title="导出当前合成帧为 PNG"></button>
     </div>
-    <div id="stage"><div id="screen"><i id="guides" hidden></i></div></div>
+    <div id="stage"><div id="overlapNote" role="status" hidden></div><div id="screen"><i id="guides" hidden></i></div></div>
     <input type="range" id="shuttle" min="0" max="1" step="1" value="0" aria-label="监看进度">
     <div class="transport">
-      <span class="counter"><output id="pc" class="mono"></output><span class="mono" id="programLength"></span></span>
+      <span class="counter"><button id="pc" class="mono timeJump" title="跳到合成时间码 (G)"></button><span class="mono" id="programLength"></span></span>
       <div class="group">
         <button id="prevCut" data-icon="start" title="上一个剪辑点"></button>
         <button id="stepBack" data-icon="back" title="上一帧 (←)"></button>
@@ -186,7 +190,7 @@
     </div>
   </section>
   <aside id="inspector">
-    <div class="bar" id="infoBar"><b data-icon="tune">检查器</b><span class="grow"></span><span id="laneName"></span></div>
+    <div class="bar" id="infoBar"><b data-icon="tune">检查器</b><span class="grow"></span><button id="jumpTrim" title="定位入点、出点和时长">时序</button><span id="laneName"></span></div>
     <div id="properties"></div>
 
   </aside>
@@ -200,17 +204,19 @@
       <button id="split" data-icon="cut" title="从播放头分割 (S)">分割</button>
       <button id="copy" data-icon="copy" title="复制片段 (D)"></button>
       <button id="remove" data-icon="trash" title="移除片段 (Delete)"></button>
-      <button id="snap" data-icon="snap" aria-pressed="true" title="吸附播放头和剪辑点"></button>
+      <button id="snap" data-icon="snap" aria-pressed="true" title="吸附播放头、标记与剪辑点 (N) · 按住 Alt 暂停">吸附开</button>
+      <button id="markPoint" data-icon="bookmark" title="在播放头加标记或管理标记 (Shift M)">标记</button>
+      <button id="addGap" data-icon="gap" title="为指定轨道插入空段">插入空段</button>
       <div class="grow"></div>
       <button id="showTracks" data-icon="layers" title="显示所有轨道" aria-pressed="false"></button><button id="quickCC" data-icon="cc" title="添加字幕 (C)">字幕</button>
       <button id="quickText" data-icon="type" title="添加文字 (T)">文字</button>
       <i></i>
-      <button id="less" data-icon="zoomOut" title="缩小"></button>
-      <input type="range" min="1" max="16" step="0.25" value="1" id="magnify" aria-label="合成时间线缩放">
+      <div class="zoomGroup"><button id="focusSelection" data-icon="range" title="聚焦已选片段 (Z)"></button><button id="less" data-icon="zoomOut" title="缩小"></button>
+      <input type="range" min="1" max="48" step="0.25" value="1" id="magnify" aria-label="合成时间线缩放">
       <button id="more" data-icon="zoomIn" title="放大"></button>
-      <button id="fitAll" data-icon="fit" title="适配合成 (0)"></button>
+      <button id="fitAll" data-icon="fit" title="适配合成 (0)"></button></div>
     </div>
-    <div id="lanes"><div id="labels"></div><div id="scroll"><div id="lines"><canvas id="ticks"></canvas><div id="clips"></div><div id="needle"></div></div></div></div>
+    <div id="lanes"><div id="labels"></div><div id="scroll"><div id="lines"><canvas id="ticks"></canvas><div id="clips"></div><div id="markers"></div><div id="snapLine" hidden></div><div id="needle"></div></div></div></div>
   </section>
 </main>
 <div id="toast" hidden role="status"></div>
@@ -234,7 +240,7 @@
 </template>
 <template id="projects">
  <label class="row">工程名称<input type="text" id="rename" maxlength="80"></label>
- <p>工程保存时间线、文字、调色与混音设置。重开时需重新关联本机影音和图片。</p>
+ <p>工程保存时间线、选段夹、文字、样式、标记、调色与混音设置。重开时需重新关联本机影音和图片。</p>
  <button class="primary" id="saveProject">保存工程</button>
  <button id="loadProject">打开工程</button>
  <button id="newProject">新建空白工程</button>
@@ -242,14 +248,16 @@
 </template>
 <template id="delivery">
  <p id="summary"></p>
- <label class="row">分辨率<select id="quality"><option value="0">原画幅分辨率</option><option value="2160">最高 4K</option><option value="1440">最高 1440p</option><option value="1080">最高 1080p</option><option value="720">最高 720p</option></select></label>
+ <div id="outputDetail"><span>实际输出</span><strong id="actualSize" class="mono"></strong><b>MP4</b></div>
+ <label class="row">分辨率上限<select id="quality"><option value="0">原画幅分辨率</option><option value="2160">上限 4K · 2160p</option><option value="1440">上限 1440p</option><option value="1080">上限 1080p</option><option value="720">上限 720p</option></select></label>
+ <small id="capHint">仅限制最大尺寸，不自动放大。实际尺寸取决于合成画幅。</small>
  <label class="row">编码质量<select id="bitrate"><option value="fine">精细 · 高码率</option><option value="standard" selected>标准 · 均衡</option><option value="compact">轻量 · 小文件</option></select></label>
  <div class="row" id="withCC"><label>压制字幕 <input type="checkbox" id="burnCC" checked></label><button id="saveSRT">另存字幕为 SRT</button></div>
  <label class="row" id="tailRow">主画面结束后还有 <span class="mono" id="tailTime"></span>，截去尾段<input type="checkbox" id="stopAtVideo"></label>
- <p class="mono" id="estimate"></p><p id="limit" hidden></p>
+ <p class="mono" id="estimate"></p><p id="limit" hidden></p><button id="smaller" hidden></button>
  <small>在本机编码 MP4 / H.264。音轨按静音与独听状态混合，监听静音不影响成片。</small>
  <button id="bounce" class="primary">导出并预览</button>
- <button id="streamOut">直接写入本机文件</button>
+ <button id="streamOut">直接写入本机文件</button><small id="diskTip" hidden>先选择保存位置，再分块写入，不需要将整个成片存入内存。</small>
 </template>
 <template id="help">
   <div class="shortcutGrid">
@@ -260,13 +268,15 @@
       <div>静音 / 全屏 <kbd>M</kbd><kbd>F</kbd></div>
       <div>缩放时间线 <kbd>−</kbd><kbd>+</kbd></div>
       <div>适配全片 <kbd>0</kbd></div>
+      <div>跳到时间码 <kbd>G</kbd></div>
+      <div>安全区 <kbd>U</kbd></div>
     </section>
     <section>
       <b>选片</b>
       <div>入点 / 出点 <kbd>I</kbd><kbd>O</kbd></div>
       <div>跳至边界 <kbd>Shift</kbd><kbd>I / O</kbd></div>
       <div>聚焦 / 循环 <kbd>Z</kbd><kbd>R</kbd></div>
-      <div>收藏选段 <kbd>B</kbd></div>
+      <div>新选段 / 收藏 <kbd>N</kbd><kbd>B</kbd></div>
       <div>追加到主轨 <kbd>Enter</kbd></div>
     </section>
     <section>
@@ -275,6 +285,10 @@
       <div>复制 / 删除 <kbd>D</kbd><kbd>Del</kbd></div>
       <div>字幕 / 文字 <kbd>C</kbd><kbd>T</kbd></div>
       <div>定位原片 <kbd>Shift</kbd><kbd>F</kbd></div>
+      <div>吸附 / 暂停吸附 <kbd>N</kbd><kbd>Alt</kbd></div>
+      <div>移 1 帧 / 10 帧 <kbd>, .</kbd><kbd>Shift</kbd></div>
+      <div>前后余量试听 <kbd>R</kbd></div>
+      <div>聚焦已选片段 <kbd>Z</kbd></div>
     </section>
     <section>
       <b>工程</b>
@@ -282,6 +296,9 @@
       <div>重做 <kbd>Ctrl / ⌘</kbd><kbd>Shift</kbd><kbd>Z</kbd></div>
       <div>保存工程 <kbd>Ctrl / ⌘</kbd><kbd>S</kbd></div>
       <div>导出成片 <kbd>Ctrl / ⌘</kbd><kbd>E</kbd></div>
+      <div>添加标记 <kbd>Shift</kbd><kbd>M</kbd></div>
+      <div>字幕多选 <kbd>Ctrl / ⌘</kbd><kbd>点击</kbd></div>
+      <div>连续多选 <kbd>Shift</kbd><kbd>点击</kbd></div>
     </section>
   </div>
   <p>时间码依次为时、分、秒、帧。出点是下一段的第一帧。搜索原片台词后，按 Enter 定位到第一条结果，按 Shift + Enter 选取整句。</p>
@@ -289,7 +306,7 @@
 </template>
 <template id="install">
   <p>下载后打开安装器，点击「安装并启动」。首次安装会自动下载约 38–60 MB 媒体组件，无需手动安装依赖。</p>
-  <small>2.1 内含新版离线工作台。使用网页版时可继续连接 2.0。如需更新离线版，请先退出旧引擎再启动新版。</small>
+  <small>2.2 内含精确校时和样式库。网页版仍兼容 2.0 和 2.1 引擎。如需更新离线版，请先退出旧引擎再启动新版。</small>
   <select id="platform" aria-label="操作系统">
     <option value="windows-x64.exe">Windows · x64</option>
     <option value="mac-arm64.zip">macOS · Apple 芯片</option>

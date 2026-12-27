@@ -1,0 +1,763 @@
+/* Precision controls share space with the monitor and never consume timeline rows. */
+#program .timeJump,
+#source .timeJump {
+  justify-self: start;
+  width: max-content;
+  height: 26px;
+  padding: 0 4px;
+  background: #252331;
+  font-variant-numeric: tabular-nums;
+  box-shadow: inset 0 -1px #61528e;
+}
+.timeJump:hover {
+  color: white;
+}
+#jumpTime {
+  text-align: center;
+  font-size: 21px;
+  letter-spacing: 1px;
+}
+#thumbStatus {
+  color: #c3b7ff;
+  padding: 0 4px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+#thumbStatus.complete {
+  color: var(--soft);
+}
+#pinMarks {
+  position: absolute;
+  top: 23px;
+  height: 4px;
+  inset-inline: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+#pinMarks i {
+  position: absolute;
+  min-width: 3px;
+  height: 4px;
+  background: var(--teal);
+  border-radius: 2px;
+}
+.pinRow button:not(:first-child) {
+  width: 23px;
+  padding: 0;
+}
+.pinRow button:not(:first-child) svg {
+  width: 14px;
+}
+.pinRow strong,
+.pinRow span {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.pinRow span {
+  font-size: 10px;
+}
+#screen[data-background='light'] {
+  background: #efede8;
+}
+#screen[data-background='dark'] {
+  background: #16171b;
+}
+#screen:is([data-background='light'], [data-background='dark']) :is(video, .colorPreview, .G1) {
+  visibility: hidden !important;
+}
+#overlapNote {
+  position: absolute;
+  z-index: 8;
+  top: 9px;
+  font-size: 11px;
+  background: #241f18ef;
+  color: #ffcf88;
+  padding: 4px 10px;
+  border: 1px solid #775431;
+  border-radius: 5px;
+  pointer-events: none;
+}
+#tools #snap {
+  font-size: 11px;
+  gap: 5px;
+}
+#snap[aria-pressed='false'] {
+  box-shadow: inset 0 0 0 1px #494c57;
+}
+#markers,
+#snapLine {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+}
+#markers {
+  height: 27px;
+  overflow: hidden;
+}
+#markers button {
+  position: absolute;
+  top: 13px;
+  width: 15px;
+  height: 14px;
+  padding: 0;
+  transform: translateX(-50%);
+  pointer-events: auto;
+  background: var(--teal);
+  clip-path: polygon(17% 10%, 83% 10%, 83% 60%, 50% 100%, 17% 60%);
+}
+#markers button:hover {
+  background: white;
+}
+#snapLine {
+  width: 2px;
+  right: auto;
+  background: #62f2d8;
+  box-shadow: 0 0 5px #142520;
+}
+#lines[data-operation='move'],
+#lines[data-operation='move'] .cut {
+  cursor: grabbing;
+}
+#lines:is([data-operation='left'], [data-operation='right']) {
+  cursor: ew-resize;
+}
+#lines[data-operation] .cut.selected {
+  box-shadow:
+    0 0 0 1px #130e27,
+    0 0 7px #aca0ff70;
+}
+#lines[data-operation='left'] .cut.selected .grip.left,
+#lines[data-operation='right'] .cut.selected .grip.right,
+.cut .grip:hover {
+  background: #ffcb76;
+}
+.dragTime {
+  max-width: calc(100vw - 20px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dragTime.blocked {
+  border-color: #a74d5d;
+  color: #ff9899;
+}
+.gapClip {
+  background: repeating-linear-gradient(-45deg, #18181b 0 5px, #29292f 5px 7px);
+}
+.cut .grip {
+  width: min(12px, 28%);
+  touch-action: none;
+  z-index: 1;
+}
+.cut.selected .grip:after,
+.cut:hover .grip:after {
+  left: 48%;
+}
+.cut:not(.tiny) .caption {
+  left: 13px;
+  max-width: calc(100% - 22px);
+}
+.cut:is(.selected, :hover) .grip {
+  opacity: 0.92;
+}
+.cut.tiny.primaryCut {
+  overflow: visible;
+  z-index: 3;
+  outline: 1px solid #e1d9ff;
+  border-radius: 1px;
+}
+.cut.tiny.primaryCut:after {
+  box-shadow: none;
+}
+/* On very short bars the handles extend outwards on the upper half only.
+   The lower half of each neighbour remains available for selection. */
+.cut.tiny.primaryCut .grip {
+  display: block;
+  width: 13px;
+  top: 0;
+  height: max(10px, 48%);
+  bottom: auto;
+  opacity: 1;
+  outline: 1px solid #292538;
+  background: #e1d9ff;
+}
+.cut.tiny.primaryCut .grip.left {
+  left: -13px;
+  border-radius: 4px 0 0 4px;
+}
+.cut.tiny.primaryCut .grip.right {
+  right: -13px;
+  border-radius: 0 4px 4px 0;
+}
+.cut.tiny.primaryCut .grip:hover {
+  background: #ffcb76;
+}
+.cut.tiny.primaryCut[data-start] .grip.left {
+  left: 0;
+  top: auto;
+  bottom: 0;
+  width: 11px;
+  height: 42%;
+}
+.cut.tiny.primaryCut[data-stop] .grip.right {
+  right: 0;
+  bottom: auto;
+  top: 0;
+  height: 42%;
+}
+.cut.tiny.primaryCut .frames,
+.cut.tiny.primaryCut canvas {
+  overflow: hidden;
+}
+.cut.tiny.primaryCut .frames img {
+  max-width: 100%;
+}
+.cut:not(.tiny)[style*='--text-color']::before {
+  content: '';
+  position: absolute;
+  inset: auto 3px 1px;
+  height: 2px;
+  opacity: 0.8;
+  background: var(--text-color);
+}
+#editSubControls {
+  padding-top: 9px;
+  gap: 5px;
+}
+#editSubControls button {
+  font-size: 11px;
+  padding: 0 5px;
+}
+#batch {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  margin: 0 10px 6px;
+  border-radius: 5px;
+  background: #272335;
+  padding: 3px 5px;
+  font-size: 11px;
+  color: #c9bfff;
+}
+#batch b {
+  flex: 1;
+  white-space: nowrap;
+}
+#batch button {
+  padding: 0 5px;
+  font-size: 11px;
+  height: 22px;
+}
+#cueList .cue.picked {
+  border-color: #8873e3;
+  background: #282538;
+}
+.cue.picked.now {
+  box-shadow: inset 3px 0 var(--teal);
+}
+.cue[data-id] time:before,
+#presetList button:first-child:before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--text-color, var(--sample));
+}
+.cue input[type='checkbox'],
+.checks input[type='checkbox'] {
+  appearance: auto;
+  accent-color: var(--hot);
+  width: 15px;
+  height: 15px;
+  border-radius: 3px;
+  margin: 0 8px 0 0;
+  flex: none;
+}
+.cue input:before,
+.checks input:before {
+  display: none;
+}
+#properties:has(.precisionPanel) {
+  scrollbar-gutter: stable;
+}
+#properties:has(#layerText, .styleTools) .propName {
+  margin-bottom: 7px;
+}
+#layerText {
+  min-height: 50px;
+  line-height: 1.45;
+  padding: 7px 8px;
+}
+.precisionPanel {
+  margin-top: 7px;
+}
+.timingFields {
+  display: grid;
+  gap: 4px;
+}
+.timingField {
+  display: grid;
+  grid-template-columns: 38px 26px minmax(0, 1fr) 26px;
+  gap: 4px;
+  align-items: center;
+  color: #b9bdca;
+}
+.timingField input.mono {
+  font-size: 12px;
+  color: #d6ceff;
+  padding: 3px 1px;
+  text-align: center;
+  height: 26px;
+}
+.timingField button {
+  background: #2a2b34;
+  height: 25px;
+  padding: 0;
+  font-size: 16px;
+}
+.timingField button:hover {
+  background: #413a5b;
+}
+.timingHint {
+  display: block;
+  margin: 6px 0;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--soft);
+}
+.rangeInfo {
+  text-align: center;
+  color: #cfc6ff;
+  font-size: 11px;
+}
+.timeActions,
+.styleTools {
+  gap: 4px;
+}
+.timeActions button,
+.styleTools button {
+  height: 26px;
+  font-size: 11px;
+  gap: 3px;
+}
+#overrides {
+  flex: 1.55;
+}
+#audition svg {
+  width: 12px;
+  color: var(--teal);
+}
+#audition[aria-pressed='true'] {
+  background: #183a34;
+  color: var(--teal);
+}
+.auditionSettings {
+  padding-bottom: 7px;
+  border-bottom: 1px solid var(--line-sub);
+  color: var(--soft);
+  font-size: 11px;
+  letter-spacing: 0.1px;
+}
+.auditionSettings summary {
+  cursor: pointer;
+  line-height: 1.75;
+}
+.auditionSettings summary:hover {
+  color: var(--fg);
+}
+.rollRow,
+.rollRow label,
+.swatches {
+  display: flex;
+  align-items: center;
+}
+.rollRow {
+  gap: 4px;
+  margin: 6px 0;
+}
+.rollRow label {
+  gap: 4px;
+  margin-left: auto;
+}
+.rollRow input[type='number'] {
+  width: 36px;
+  padding: 4px 1px;
+  text-align: center;
+}
+.swatches {
+  justify-content: space-between;
+  height: 28px;
+  margin-top: 7px;
+}
+.swatches span {
+  color: var(--text);
+}
+.swatches input[type='color'],
+.swatches button {
+  flex: none;
+  height: 20px;
+  width: 20px;
+  padding: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.swatches button {
+  background: var(--swatch);
+  border: 2px solid var(--panel);
+}
+.swatches button:hover {
+  background: var(--swatch);
+  box-shadow: 0 0 0 1px #ffffff80;
+}
+.swatches button[aria-pressed='true'] {
+  background: var(--swatch);
+  box-shadow: 0 0 0 1px #e8e4ff;
+}
+.swatches input[type='color'] {
+  border-radius: 4px;
+  border: 1px solid #ffffff33;
+  width: 24px;
+}
+.effects [aria-pressed='mixed'] {
+  border: 1px dashed var(--accent);
+}
+#modal:has(.checks) {
+  width: min(480px, 95vw);
+}
+.report {
+  background: #111319;
+  color: #c4baff;
+  font-size: 12px;
+  white-space: pre-line;
+  padding: 11px 13px;
+  line-height: 1.85;
+  border: 1px solid #373448;
+  border-radius: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.report.error {
+  color: #ffb29b;
+  border-color: #6a443e;
+}
+.content .row {
+  min-height: 39px;
+}
+.content .row select {
+  max-width: 68%;
+}
+.offsetEntry {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.offsetEntry #shiftMs {
+  width: 95px;
+}
+.content h4 {
+  margin-bottom: 4px;
+}
+.checks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin: 12px 0;
+}
+.checks label {
+  background: #25262d;
+  display: flex;
+  align-items: center;
+  height: 34px;
+  font-size: 12px;
+  cursor: pointer;
+  border-radius: 5px;
+  padding: 0 9px;
+}
+.checks label:has(input:checked) {
+  background: #312b46;
+  color: #dad2ff;
+}
+.syncTools {
+  display: flex;
+  gap: 5px;
+}
+.syncTools button {
+  font-size: 11px;
+  height: 28px;
+  width: auto;
+  flex: 1;
+  margin-bottom: 0;
+  padding: 0 4px;
+}
+.savedList {
+  margin-top: 7px;
+  max-height: 35vh;
+  overflow-y: auto;
+}
+.savedRow {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.savedRow button {
+  margin: 3px 0;
+}
+.savedRow button:first-child {
+  flex: 1;
+  justify-content: flex-start;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.savedRow button:last-child {
+  width: 56px;
+  color: #dc9595;
+}
+#outputDetail {
+  background: #11141b;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid #3c3c4a;
+  border-radius: 7px;
+}
+#outputDetail span {
+  font-size: 12px;
+}
+#outputDetail b {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--teal);
+}
+#actualSize {
+  font-size: clamp(16px, 4vw, 20px);
+  color: #ddd4ff;
+}
+#capHint {
+  margin-bottom: 9px;
+}
+#savedName {
+  display: block;
+  font-size: 16px;
+  color: var(--fg);
+  margin-bottom: 5px;
+  user-select: text;
+}
+#smaller {
+  color: #c6bcff;
+  font-size: 12px;
+}
+@media (max-width: 1330px) {
+  #program #safeArea {
+    font-size: 0;
+    gap: 0;
+  }
+}
+@media (max-width: 1180px) {
+  #tools #seqDuration,
+  #tools b,
+  #timeline .bar b {
+    display: none;
+  }
+  #editSubControls {
+    gap: 3px;
+    padding-inline: 6px;
+    flex-wrap: wrap;
+  }
+  #editSubControls #addCC svg {
+    display: none;
+  }
+  #batch {
+    margin-inline: 6px;
+    flex-wrap: wrap;
+  }
+  #batch button {
+    padding-inline: 2px;
+  }
+  .pinRow {
+    flex-wrap: wrap;
+  }
+  .pinRow button:first-child {
+    flex-basis: 100%;
+  }
+  .timingField {
+    grid-template-columns: 30px 24px minmax(0, 1fr) 24px;
+  }
+  .timingField input.mono {
+    font-size: 11px;
+  }
+}
+@media (max-width: 960px) {
+  #tools button:is(#markPoint, #addGap),
+  #timeline #newRange {
+    font-size: 0;
+    gap: 0;
+  }
+  #tools {
+    gap: 2px;
+  }
+  #duration {
+    display: none;
+  }
+}
+@media (max-width: 660px) {
+  #tools,
+  #timeline .bar {
+    scrollbar-width: thin;
+  }
+  #timeline button:is(#preview, #pinHere) {
+    font-size: 0;
+    gap: 0;
+  }
+  #thumbStatus {
+    font-size: 0;
+    padding: 0 1px;
+  }
+  #thumbStatus:before {
+    content: attr(data-short);
+    font-size: 10px;
+  }
+  .checks label {
+    padding-inline: 5px;
+  }
+  #tools {
+    flex-wrap: wrap;
+    min-height: 40px;
+    height: auto;
+    padding: 3px 5px;
+  }
+  #tools .grow {
+    display: none;
+  }
+  #tools #snap {
+    font-size: 10px;
+  }
+  .syncTools {
+    flex-wrap: wrap;
+  }
+}
+.sourceTime {
+  min-width: 0;
+  justify-self: start;
+  display: grid;
+  gap: 1px;
+}
+.sourceTime:has(#elapsed:not([hidden])) #clock {
+  height: 21px;
+}
+#elapsed {
+  color: #a2a4b3;
+  font-size: 10px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+#neighborRow {
+  margin-top: 4px;
+  color: #f4c88d;
+  gap: 10px;
+}
+#neighborRow input {
+  flex: none;
+}
+.zoomGroup {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 4px;
+}
+#cueList .cue button:first-child time {
+  white-space: nowrap;
+}
+@media (max-width: 840px) {
+  .pinRow {
+    flex: none;
+    width: 253px;
+    max-width: none;
+    flex-wrap: nowrap;
+  }
+  .pinRow button:first-child {
+    flex: 1;
+  }
+  .pinRow button:not(:first-child) {
+    width: 28px;
+  }
+  #libraryPane.hasPins #pins {
+    min-height: 45px;
+    max-height: 55px;
+    padding-inline: 6px;
+  }
+  .zoomGroup {
+    margin-left: auto;
+  }
+  .cue button:first-child time {
+    flex: none;
+  }
+}
+@media (max-width: 470px) {
+  #tools {
+    justify-content: space-between;
+  }
+  .zoomGroup {
+    flex: 1;
+  }
+  #tools #magnify {
+    flex: 1;
+    min-width: 60px;
+  }
+}
+#ticks {
+  position: sticky;
+  left: 0;
+  justify-self: start;
+  min-width: 0;
+}
+#lines {
+  grid-template-columns: minmax(0, 1fr);
+}
+#infoBar #jumpTrim {
+  font-size: 11px;
+  color: #b3b8ca;
+  height: 24px;
+  background: #292b34;
+  padding: 0 7px;
+}
+#infoBar #jumpTrim:hover {
+  color: var(--accent);
+}
+#focusSelection {
+  color: #c0b2ff;
+}
+
+#styleChanges {
+  margin: 0 0 12px;
+  color: #beb8d5;
+  font-size: 12px;
+}
+#styleChanges summary {
+  cursor: pointer;
+  width: fit-content;
+}
+#styleDiff {
+  max-height: 19vh;
+  overflow-y: auto;
+  white-space: pre-line;
+  font-variant-numeric: tabular-nums;
+}
+#styleDiff div {
+  line-height: 1.65;
+  border-bottom: 1px solid var(--line);
+  padding: 7px 0;
+  overflow-wrap: anywhere;
+}
+#styleDiff div::first-line {
+  color: #e5e6ef;
+}
+@media (min-width: 435px) {
+  #syncFields,
+  #protectedKeys {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

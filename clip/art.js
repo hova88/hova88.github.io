@@ -16,8 +16,10 @@ export const titleStyles = [
 export const textKeys = ['face', 'look', 'color', 'size', 'x', 'y', 'opacity', 'enter', 'leave', 'align']
 export function applyStyle(c, style) {
   const { name, ...fields } = style
+  delete c.fx
+  delete c.plate
   Object.assign(c, fields)
-  c.align = style.x < 40 ? 'left' : style.x > 60 ? 'right' : 'center'
+  c.align = style.align || (style.x < 40 ? 'left' : style.x > 60 ? 'right' : 'center')
 }
 export function textEntry(id, track, at, len, text, style = 0) {
   const c = {
@@ -38,8 +40,8 @@ export function alpha(c, at, fps) {
     (c.opacity / 100) *
     clamp(
       Math.min(
-        c.enter ? (at - c.at + 1) / (c.enter * fps) : 1,
-        c.leave ? (c.at + c.len - at) / (c.leave * fps) : 1
+        c.enter ? (at - c.at + 1 + (c.fadeHead || 0)) / (c.enter * fps) : 1,
+        c.leave ? (c.at + c.len - at + (c.fadeTail || 0)) / (c.leave * fps) : 1
       ),
       0,
       1
@@ -54,6 +56,19 @@ const families = {
   serif: 'Georgia, "Songti SC", "SimSun", "Noto Serif CJK SC", serif',
   mono: '"SFMono-Regular", Consolas, "Noto Sans Mono CJK SC", monospace'
 }
+// Existing single-effect projects retain their exact rasterization, including
+// the subtle shadow under a legacy stroke and chapter rule.
+export const effectKeys = ['rule', 'stroke', 'shadow', 'box']
+export function effects(c) {
+  return (
+    c.fx ?? {
+      rule: c.look === 'rule',
+      stroke: c.look === 'stroke',
+      shadow: ['rule', 'shadow', 'stroke'].includes(c.look),
+      box: c.look === 'box'
+    }
+  )
+}
 // Lay out every line at output resolution in both preview and render workers.
 // Each layer is rasterized once per edit, never once per video frame.
 export function textSurface(c, w, h, canvas) {
@@ -62,8 +77,9 @@ export function textSurface(c, w, h, canvas) {
   const size = Math.max(2, (Math.min(w, h) * c.size) / 100)
   const font = (c.face === 'serif' ? '600 ' : 'bold ') + size + 'px ' + families[c.face]
   ctx.font = font
+  const fx = effects(c)
   const pad = Math.ceil(size * 0.37),
-    bar = c.look === 'rule' ? Math.ceil(size * 0.42) : 0
+    bar = fx.rule ? Math.ceil(size * 0.42) : 0
   const maxWidth = Math.max(2, w * 0.94 - pad * 2 - bar)
   const rows = []
   const maxLines = Math.min(10, Math.max(1, Math.floor((h * 0.97 - 2 * pad) / (size * 1.26))))
@@ -88,20 +104,20 @@ export function textSurface(c, w, h, canvas) {
   ctx.textBaseline = 'middle'
   ctx.lineJoin = 'round'
   ctx.textAlign = c.align
-  if (c.look === 'box') {
-    ctx.fillStyle = 'rgba(5,8,12,.72)'
+  if (fx.box) {
+    ctx.fillStyle = 'rgba(5,8,12,' + (c.plate ?? 72) / 100 + ')'
     ctx.beginPath()
     ctx.roundRect(0, 0, surface.width, surface.height, size * 0.16)
     ctx.fill()
   }
-  if (c.look === 'rule') {
+  if (fx.rule) {
     ctx.fillStyle = '#ffc15b'
     ctx.fillRect(pad * 0.65, pad, Math.max(2, size * 0.09), surface.height - pad * 2)
   }
   const x = pad + bar + (c.align === 'center' ? width / 2 : c.align === 'right' ? width : 0)
-  if (c.look !== 'plain' && c.look !== 'box') {
+  if (fx.shadow) {
     ctx.shadowColor = 'rgba(0,0,0,.9)'
-    ctx.shadowBlur = size * (c.look === 'stroke' ? 0.07 : 0.18)
+    ctx.shadowBlur = size * (fx.stroke ? 0.07 : 0.18)
     ctx.shadowOffsetY = size * 0.05
   }
   ctx.strokeStyle = 'rgba(7,8,12,.96)'
@@ -109,7 +125,7 @@ export function textSurface(c, w, h, canvas) {
   ctx.fillStyle = c.color
   rows.forEach((row, i) => {
     const y = pad + size * (0.64 + i * 1.26)
-    if (c.look === 'stroke') ctx.strokeText(row, x, y, maxWidth)
+    if (fx.stroke) ctx.strokeText(row, x, y, maxWidth)
     ctx.fillText(row, x, y, maxWidth)
   })
   return surface

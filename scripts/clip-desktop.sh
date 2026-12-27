@@ -36,7 +36,7 @@ for pair in windows/amd64 linux/amd64 linux/arm64 darwin/arm64 darwin/amd64; do
 <key>CFBundleIdentifier</key><string>io.github.hova88.clip</string>
 <key>CFBundleName</key><string>Clip Studio</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>2.1.0</string>
+<key>CFBundleVersion</key><string>2.2.0</string>
 <key>LSUIElement</key><true/>
 </dict></plist>
 PLIST

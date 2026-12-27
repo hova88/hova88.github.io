@@ -80,11 +80,12 @@ func install(auto bool) error {
 	return markInstalled()
 }
 
-// The original installer wrote "2" here. Keep its verified media tools
-// and startup preference when the user chooses to refresh the offline UI.
+// Only allow upgrades from known previous installations. Preserve verified
+// media tools and startup preference, and never downgrade a newer version.
 func canRefresh() bool {
 	data, err := os.ReadFile(filepath.Join(home, "installed-v2"))
-	return err == nil && strings.TrimSpace(string(data)) == "2" && ready()
+	installed := strings.TrimSpace(string(data))
+	return err == nil && (installed == "2" || installed == "2.1.0") && ready()
 }
 func markInstalled() error {
 	return writeFile(filepath.Join(home, "installed-v2"), strings.NewReader(version), 0600)

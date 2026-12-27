@@ -1,3 +1,16 @@
+import { node, button } from './ui.js'
+import { precisionPanel } from './precision-panel.js'
+import {
+  timingDialog,
+  gapDialog,
+  markerDialog,
+  styleDialog,
+  overrideDialog,
+  presetDialog
+} from './edit-dialogs.js'
+import { exportSpec, previewAlternative, previewMB } from './delivery.js'
+import { shiftPlan, previewBounds, trimPlan, snapDelta, overlaps, collisionMessage } from './precision.js'
+import { fields, colors, identical, protect, setEffect } from './style-tools.js'
 import { waves } from './waves.js'
 import { shots, sampleFile, poster } from './reel.js'
 import { serialize, parseProject, matches, extract } from './project.js'
@@ -13,16 +26,15 @@ import {
   applyStyle,
   captionStyles,
   titleStyles,
-  textKeys,
   ratios,
   dimensions,
-  bitRate
+  effects
 } from './art.js'
 import { previewSurface } from './monitor.js'
 import { adjustments, looks, hasGrade, setLook, scopes } from './color.js'
 import { icon } from './icons.js'
 import { audioPanel, createMixer } from './mixer.js'
-import { timecode, parseTime, clamp } from './time.js'
+import { timecode, clamp, minorTick } from './time.js'
 import {
   soundLane,
   limitClips,
@@ -35,7 +47,6 @@ import {
   layout,
   pack,
   nextFree,
-  trim,
   split,
   followShots,
   anchorCaption,
@@ -45,19 +56,6 @@ import {
 
 const $ = (id) => document.getElementById(id)
 const labels = ['字幕', '文字', '图片', '画中画', '主画面', '原声', '配乐', '音效']
-const node = (tag, cls = '', text = '') => {
-  const el = document.createElement(tag)
-  el.className = cls
-  el.textContent = text
-  return el
-}
-function button(text, title, fn) {
-  const el = node('button', '', text)
-  el.title = title
-  el.setAttribute('aria-label', title)
-  el.onclick = fn
-  return el
-}
 let timer
 function toast(text) {
   clearTimeout(timer)
@@ -74,6 +72,7 @@ export function editor(host) {
   let current,
     uid = 0,
     selected = null,
+    multi = new Set(),
     at = 0,
     run = false,
     raf = 0,
@@ -85,6 +84,14 @@ export function editor(host) {
   const editing = () => !$('compose').hidden
   const tc = (n) => timecode(n, seq.fps)
   const chosen = () => seq.clips.find((c) => c.id === selected)
+  const chosenItems = () => {
+    const c = chosen()
+    if (!c) return []
+    if (c.track !== 'CC' || !multi.has(c.id) || multi.size < 2) return [c]
+    return seq.clips.filter((x) => x.track === 'CC' && multi.has(x.id)).sort((a, b) => a.at - b.at)
+  }
+  const subtitleSelection = () => (chosen()?.track === 'CC' ? chosenItems() : [])
+  const inSelection = (id) => id === selected || (multi.has(selected) && multi.has(id))
   const sourceKeys = $('footKeys').innerHTML
   const duration = () => length(seq)
   const players = new Map()
@@ -97,7 +104,9 @@ export function editor(host) {
     editing,
     toast,
     openPane,
-    select: selectLayer,
+    selectCue,
+    picked: inSelection,
+    chooseMany,
     sourceRange: host.sourceRange,
     importCues
   })
@@ -106,10 +115,21 @@ export function editor(host) {
     const c = chosen()
     if (c && c.at <= at && at < end(c)) return c
     return (
-      (c && seq.clips.find((other) => other.track === c.track && other.at <= at && at < end(other))) || videoAt()
+      (c && seq.clips.find((other) => other.track === c.track && other.at <= at && at < end(other))) ||
+      videoAt()
     )
   }
-  const targetVideo = () => (chosen()?.track.startsWith('V') ? chosen() : videoAt())
+  function splitTarget() {
+    const c = chosen()
+    // Jumping to a marker outside a selected caption must not send S
+    // through to an unrelated main shot.
+    if (!c || c.track === 'V1') return videoAt()
+    return c.at <= at && at < end(c) ? c : null
+  }
+  const targetVideo = () => {
+    const c = chosen()?.track.startsWith('V') ? chosen() : videoAt()
+    return c?.gap ? null : c
+  }
   const displayTracks = () =>
     tracks.filter(
       (t) =>
@@ -158,15 +178,97 @@ export function editor(host) {
   }
   for (const tab of document.querySelectorAll('#toolbox [data-pane]'))
     tab.onclick = () => openPane(tab.dataset.pane)
+  function chooseMany(ids, primary) {
+    stop()
+    multi = new Set(ids)
+    selected = multi.has(primary) ? primary : (ids[0] ?? null)
+    if (selected && !active(seq, at).some((c) => c.id === selected)) seek(chosen().at)
+    section = 'picture'
+    refresh()
+  }
+  function selectCue(id, e, list) {
+    const group = subtitleSelection().map((c) => c.id)
+    if (e.shiftKey && group.length) {
+      const ids =
+        list ||
+        seq.clips
+          .filter((c) => c.track === 'CC')
+          .sort((a, b) => a.at - b.at)
+          .map((c) => c.id)
+      const from = ids.indexOf(selected),
+        to = ids.indexOf(id)
+      if (from >= 0 && to >= 0) {
+        chooseMany(ids.slice(Math.min(from, to), Math.max(from, to) + 1), selected)
+        return
+      }
+    }
+    if (e.metaKey || e.ctrlKey || e.target.type === 'checkbox') {
+      const set = new Set(group)
+      if (set.has(id)) set.delete(id)
+      else set.add(id)
+      chooseMany([...set], selected)
+      return
+    }
+    selectLayer(id)
+  }
   function selectLayer(id, jump = true) {
     const c = seq.clips.find((v) => v.id === id)
     if (!c) return
     selected = id
+    multi.clear()
     section = c.track.startsWith('A') ? 'audio' : pane === 'color' ? 'grade' : 'picture'
     if (jump) seek(c.at)
-    inspector()
-    paintTracks()
-    updateClock()
+    refresh()
+  }
+  let sourceView
+  const linkedPin = (pin) => pin.asset || assets.find((a) => a.visible && matches(pin, a.file))
+  function pinMarks() {
+    const layer = $('pinMarks')
+    layer.replaceChildren()
+    if (!sourceView || !pins.length) return
+    const { offset, span, fps } = sourceView
+    for (const pin of pins) {
+      if (!current || linkedPin(pin)?.file !== current.file) continue
+      const from = Math.max(offset, Math.round((pin.from * fps) / pin.fps))
+      const to = Math.min(offset + span, Math.round((pin.to * fps) / pin.fps))
+      if (from >= to) continue
+      const mark = node('i')
+      mark.style.left = ((from - offset) / span) * 100 + '%'
+      mark.style.width = ((to - from) / span) * 100 + '%'
+      layer.append(mark)
+    }
+  }
+  async function recall(pin, play = false) {
+    const a = linkedPin(pin)
+    if (!a) {
+      host.pause()
+      stop()
+      host.dialog(
+        '关联候选选段',
+        '<p id="pinMissing"></p><button class="primary" id="pickPinFile">从本机选择原片</button><input type="file" id="pinFile" hidden>'
+      )
+      $('pinMissing').textContent = '选择 ' + pin.name + ' 即可关联同一部电影的全部选段。'
+      $('pickPinFile').onclick = () => $('pinFile').click()
+      $('pinFile').onchange = (e) => {
+        const file = e.target.files[0]
+        if (!file) return
+        if (!matches(pin, file)) {
+          $('pinMissing').textContent = '文件名或大小不符，请选择原始文件 ' + pin.name
+          e.target.value = ''
+          return
+        }
+        assetFor(file, { visible: true })
+        $('modal').close()
+        recall(pin, play)
+      }
+      return
+    }
+    mode(false, false)
+    if (host.selection()?.file !== a.file) await host.load(a.file, a.demo)
+    if (host.selection()?.file !== a.file || editing()) return
+    host.sourceRange(pin.from / pin.fps, pin.to / pin.fps)
+    if (play) host.review()
+    showPins()
   }
   function showPins() {
     const box = $('pins')
@@ -175,41 +277,70 @@ export function editor(host) {
     $('pinCount').textContent = pins.length
     if (!pins.length) {
       const hint = node('p', 'note')
-      hint.append('选好入点和出点，按 ', node('kbd', '', 'B'), ' 暂存到这里。')
+      hint.append('选好入点和出点，按 ', node('kbd', '', 'B'), ' 收藏到这里。')
       box.append(hint)
     }
     for (const pin of pins) {
       const row = node('div', 'pinRow')
-      const launch = button('', pin.asset.name, () => {
-        const a = pin.asset
-        a.range = [pin.from, pin.to, false]
-        mode(false, false)
-        if (host.selection()?.file !== a.file) host.load(a.file, a.demo)
-        else host.sourceRange(pin.from / pin.fps, pin.to / pin.fps)
-      })
+      const a = linkedPin(pin)
+      const launch = button('', pin.name, () => recall(pin))
       launch.append(
-        node('strong', '', pin.asset.name),
+        node('strong', '', (a ? '' : '待关联 · ') + (pin.label || pin.name)),
         node('span', 'mono', timecode(pin.from, pin.fps) + ' → ' + timecode(pin.to, pin.fps))
       )
+      const play = button('', '聚焦并循环回看', () => recall(pin, true))
+      icon(play, 'play')
+      const edit = button('', '命名候选选段', () => {
+        host.pause()
+        stop()
+        host.dialog(
+          '命名候选选段',
+          '<form id="pinForm"><input id="pinLabel" maxlength="64" aria-label="候选选段名称"><button class="primary">保存名称</button></form>'
+        )
+        $('pinLabel').value = pin.label
+        $('pinLabel').placeholder = pin.name
+        $('pinForm').onsubmit = (e) => {
+          e.preventDefault()
+          pin.label = $('pinLabel').value.trim()
+          dirty = true
+          $('modal').close()
+          showPins()
+        }
+        $('pinLabel').select()
+      })
+      icon(edit, 'type')
       const remove = button('', '移除收藏', () => {
         pins.splice(pins.indexOf(pin), 1)
+        dirty = true
         showPins()
       })
       icon(remove, 'close')
-      row.append(launch, remove)
+      row.append(launch, play, edit, remove)
       box.append(row)
     }
+    pinMarks()
   }
   $('pinHere').onclick = $('pin').onclick = () => {
     const data = host.selection()
     if (!data || !current?.range) return toast('先选择一部本地影片')
     const [from, to] = current.range
-    if (pins.some((p) => p.asset === current && p.from === from && p.to === to)) return toast('已收藏这个选段')
-    pins.unshift({ asset: current, from, to, fps: data.info.fps })
+    if (pins.some((p) => linkedPin(p) === current && p.from === from && p.to === to))
+      return toast('已收藏这个选段')
+    if (pins.length >= 500) return toast('选段夹已满，请先移除不需要的收藏。')
+    pins.unshift({
+      asset: current,
+      name: current.file.name,
+      size: current.file.size,
+      label: '',
+      from,
+      to,
+      fps: data.info.fps
+    })
+    dirty = true
     openPane('library')
     showPins()
     $('pins').scrollTop = 0
-    toast('选段已暂存到本页，关闭前请将需要的镜头加入合成。')
+    toast('已收藏选段。可命名或循环回看，保存工程时一并保留。')
   }
   showPins()
   function layerPoint(track, seconds) {
@@ -343,7 +474,9 @@ export function editor(host) {
     const v = targetVideo()
     if (!v) return
     checkpoint()
-    mainCuts(seq).forEach((c) => setLook(c, v))
+    mainCuts(seq)
+      .filter((c) => !c.gap)
+      .forEach((c) => setLook(c, v))
     refresh()
     toast('已同步到全部主镜头')
   }
@@ -368,10 +501,11 @@ export function editor(host) {
   $('safeArea').onclick = () => {
     $('guides').hidden = !$('guides').hidden
     $('safeArea').setAttribute('aria-pressed', !$('guides').hidden)
+    sync(true)
   }
   function importCues(track) {
     stop()
-    const shot = targetVideo()?.track === 'V1' ? targetVideo() : videoAt()
+    const shot = targetVideo()?.track === 'V1' ? targetVideo() : videoAt()?.gap ? null : videoAt()
     const asset = shot && assets[shot.asset]
     host.dialog(
       '导入合成字幕',
@@ -415,35 +549,81 @@ export function editor(host) {
       ensureVisible()
     }
   }
-  $('shiftCC').onclick = () => {
-    const items = seq.clips.filter((c) => c.track === 'CC')
-    if (!items.length) return toast('请先添加字幕')
+  function applyShift(draft, jump = true) {
+    if (draft.error) return toast(draft.error)
     stop()
-    host.dialog(
-      '字幕整体校时',
-      '<label class="row">偏移量（毫秒）<input type="number" id="shiftMs" value="0" step="100" min="-600000" max="600000"></label><p>正数延后，负数提前。将按帧对齐并裁去超出合成边界的部分。</p><p id="shiftReport"></p><button id="doShift" class="primary">应用偏移</button>'
-    )
-    const limit = duration()
-    let delta
-    function preview() {
-      delta = Math.round((+$('shiftMs').value * seq.fps) / 1000)
-      const remaining = items.filter((c) => end(c) + delta > 0 && c.at + delta < limit).length
-      $('shiftReport').textContent = delta + ' 帧 · 保留 ' + remaining + ' / ' + items.length + ' 句'
-      $('doShift').disabled = !remaining || !delta || !$('shiftMs').validity.valid
-    }
-    $('shiftMs').oninput = preview
-    preview()
-    $('doShift').onclick = () => {
-      checkpoint()
-      for (const c of items) {
-        const last = Math.min(limit, end(c) + delta)
-        c.at = Math.max(0, c.at + delta)
-        c.len = last - c.at
-        anchorCaption(seq, c)
+    checkpoint()
+    seq.clips = draft.clips
+    if (!draft.moved.some((c) => c.id === selected)) selected = draft.moved[0].id
+    if (draft.moved.length > 1) multi = new Set(draft.moved.map((c) => c.id))
+    if (jump) at = chosen().at
+    refresh()
+    ensureVisible()
+  }
+  $('shiftCC').onclick = () => {
+    if (!seq.clips.some((c) => c.track === 'CC')) return toast('请先添加字幕')
+    stop()
+    timingDialog({
+      p: seq,
+      items: subtitleSelection(),
+      at,
+      dialog: host.dialog,
+      commit(draft) {
+        $('modal').close()
+        applyShift(draft)
+        toast('已调整 ' + (draft.moved.length + Number(!!draft.neighbor)) + ' 条字幕，其他轨道保持原位。')
       }
-      seq.clips = seq.clips.filter((c) => c.len > 0)
-      $('modal').close()
-      refresh()
+    })
+  }
+  $('clearCC').onclick = () => chooseMany([], null)
+  $('batchEarlier').onclick = () => move(-1)
+  $('batchLater').onclick = () => move(1)
+  $('addGap').onclick = () => {
+    stop()
+    gapDialog({
+      p: seq,
+      at,
+      currentId: uid,
+      lane: chosen()?.track,
+      dialog: host.dialog,
+      commit(draft, point) {
+        checkpoint()
+        seq.clips = draft.clips
+        uid = draft.uid
+        if (draft.gap) selected = draft.gap.id
+        at = point
+        $('modal').close()
+        refresh()
+        ensureVisible()
+        toast('已插入空段，可撤销。')
+      }
+    })
+  }
+  $('markPoint').onclick = () => {
+    stop()
+    markerDialog({
+      p: seq,
+      at,
+      seek,
+      dialog: host.dialog,
+      save(list) {
+        checkpoint()
+        seq.markers = list
+        $('modal').close()
+        refresh()
+      }
+    })
+  }
+  function markRuler() {
+    const layer = $('markers')
+    layer.replaceChildren()
+    const total = duration()
+    for (const mark of seq.markers || []) {
+      if (mark.at >= total) continue
+      const el = button('', mark.name + ' · ' + tc(mark.at), () => seek(mark.at))
+      el.style.left = (100 * mark.at) / total + '%'
+      el.ondblclick = () => $('markPoint').click()
+      layer.append(el)
     }
   }
 
@@ -535,6 +715,7 @@ export function editor(host) {
     seq = blank()
     at = 0
     selected = null
+    multi.clear()
     current = null
     preferredTrack = 'A2'
     captions.load(null)
@@ -606,7 +787,8 @@ export function editor(host) {
   }
   function isAvailable(a) {
     return (
-      a.visible && (!a.demo || a.name === 'Afterglow.mp4' || seq.demo || seq.clips.some((c) => c.asset === a.id))
+      a.visible &&
+      (!a.demo || a.name === 'Afterglow.mp4' || seq.demo || seq.clips.some((c) => c.asset === a.id))
     )
   }
   let draggedAsset = null,
@@ -777,7 +959,8 @@ export function editor(host) {
         }
       }
     } else if (a.image || a.images.length || a.demo || a.poster)
-      img.style.backgroundImage = 'url("' + (a.image ? a.url : a.images[0] || a.poster || poster(a.name)) + '")'
+      img.style.backgroundImage =
+        'url("' + (a.image ? a.url : a.images[0] || a.poster || poster(a.name)) + '")'
     else {
       icon(img, 'film')
       if (!a.probed && a !== current) observePosters.observe(el)
@@ -848,17 +1031,28 @@ export function editor(host) {
   }
   function loadSource(file, info, demo) {
     current = file
-      ? assetFor(file, { audio: info.audio, width: info.width, height: info.height, demo, duration: info.seconds })
+      ? assetFor(file, {
+          audio: info.audio,
+          width: info.width,
+          height: info.height,
+          demo,
+          duration: info.seconds
+        })
       : null
     bin()
     $('noMedia').hidden = true
+    showPins()
     const pending = captions.load(current)
     if (current) current.pendingSubs = pending
     const saved = current?.range
     return saved
   }
-  function remember(a, b, autoOut) {
-    if (current) current.range = [a, b, autoOut]
+  function remember(a, b, autoOut, offset, span, fps) {
+    if (current && b > a) current.range = [a, b, autoOut]
+    if (sourceView?.offset !== offset || sourceView?.span !== span || sourceView?.current !== current) {
+      sourceView = { offset, span, fps, current }
+      pinMarks()
+    }
   }
   function thumb(frame) {
     if (!current || current.images.length || current.demo || !frame) return
@@ -904,6 +1098,7 @@ export function editor(host) {
       if (current && host.selection()?.file !== current.file) host.load(current.file, current.demo)
       else host.resume()
     }
+    if (!edit) showPins()
     if (pane === 'sub') captions.sync()
     if (pane === 'audio') mix.sync(edit)
     if (pane === 'color') showLooks()
@@ -914,7 +1109,7 @@ export function editor(host) {
   // particular shot to its original file only on an explicit request.
   async function matchSource() {
     const shot = targetVideo()
-    if (!shot) return
+    if (!shot || shot.gap) return
     const a = assets[shot.asset],
       file = a.original || a.file
     const from = shot.src + (a.original ? a.offset || 0 : 0)
@@ -931,11 +1126,12 @@ export function editor(host) {
     return {
       seq: structuredClone(seq),
       selected,
+      multi: [...multi],
       at,
       ...(withBin
         ? {
             visible: assets.filter((a) => a.visible).map((a) => a.id),
-            pins: [...pins],
+            pins: pins.map((p) => ({ ...p })),
             current
           }
         : {})
@@ -965,6 +1161,7 @@ export function editor(host) {
     }
     seq = state.seq
     selected = state.selected
+    multi = new Set(state.multi || [])
     dirty = true
     at = state.at
     if (!seq.clips.length && !current) {
@@ -1113,7 +1310,9 @@ export function editor(host) {
     if (!seq.clips.length && !(await add('V1'))) return
     stop()
     const options = lane ? [lane] : [preferredTrack, preferredTrack === 'A2' ? 'A3' : 'A2']
-    const slots = options.map((track) => ({ track, slot: layerPoint(track, a.duration) })).filter((o) => o.slot)
+    const slots = options
+      .map((track) => ({ track, slot: layerPoint(track, a.duration) }))
+      .filter((o) => o.slot)
     slots.sort((a, b) => a.slot.at - b.slot.at || b.slot.len - a.slot.len)
     if (!slots.length) return toast('此处没有空闲音轨，请先移动或裁短已有片段。')
     const {
@@ -1150,7 +1349,7 @@ export function editor(host) {
         else {
           past.length = future.length = 0
         }
-        for (let i = pins.length - 1; i >= 0; i--) if (pins[i].asset.demo) pins.splice(i, 1)
+        for (let i = pins.length - 1; i >= 0; i--) if (linkedPin(pins[i])?.demo) pins.splice(i, 1)
         showPins()
         startClean()
       }
@@ -1204,8 +1403,14 @@ export function editor(host) {
       if (e.target.files.length) imports(e.target.files, id === 'folderFiles')
       e.target.value = ''
     }
+  let audition = null,
+    preRoll = 1,
+    postRoll = 1,
+    originalOnly = false
   function stop() {
     run = false
+    audition = null
+    $('audition')?.setAttribute('aria-pressed', 'false')
     cancelAnimationFrame(raf)
     icon($('run'), 'play')
     players.forEach((v) => v.pause())
@@ -1301,20 +1506,54 @@ export function editor(host) {
         let box
         if (letters(c)) {
           const [w, h] = dimensions(seq)
-          const key = [w, h, c.text, c.face, c.color, c.look, c.align, c.size].join('|')
+          const key = JSON.stringify([w, h, c.text, c.face, c.color, c.look, c.fx, c.plate, c.align, c.size])
           if (layer.key !== key) {
             textSurface(c, w, h, layer)
             layer.key = key
           }
-          box = place(c, rect.width, rect.height, (rect.width * layer.width) / w, (rect.height * layer.height) / h)
+          box = place(
+            c,
+            rect.width,
+            rect.height,
+            (rect.width * layer.width) / w,
+            (rect.height * layer.height) / h
+          )
         } else {
           const a = assets[c.asset]
           box = layout(c, rect.width, rect.height, a.width, a.height)
         }
         const [x, y, width, height] = box
-        Object.assign(layer.style, { left: x + 'px', top: y + 'px', width: width + 'px', height: height + 'px' })
+        layer.bounds = box
+        Object.assign(layer.style, {
+          left: x + 'px',
+          top: y + 'px',
+          width: width + 'px',
+          height: height + 'px'
+        })
       }
       layer.style.opacity = alpha(c, at, seq.fps)
+    }
+    const bounds = layers.filter(letters).map((c) => pictureLayers.get(c.id).bounds)
+    const conflict = bounds.length > 1 && overlaps(bounds[0], bounds[1])
+    const guide =
+      !$('guides').hidden &&
+      bounds.some(
+        ([x, y, w, h]) =>
+          x < rect.width * 0.05 ||
+          y < rect.height * 0.05 ||
+          x + w > rect.width * 0.95 ||
+          y + h > rect.height * 0.95
+      )
+    const status = [
+      conflict && '字幕与文字可能重叠',
+      guide && '文字超出安全区',
+      $('screen').dataset.background && '明暗测试 · 仅监看'
+    ]
+      .filter(Boolean)
+      .join('  ·  ')
+    if ($('overlapNote').textContent !== status) {
+      $('overlapNote').textContent = status
+      $('overlapNote').hidden = !status
     }
   }
   function paintScope(v) {
@@ -1384,6 +1623,7 @@ export function editor(host) {
   }
   function sync(force = false) {
     const visible = active(seq, at)
+    const levels = audition?.solo ? { ...seq, solo: 'A1' } : seq
     for (const [id, v] of players) {
       if (!visible.some((c) => c.id === id)) {
         dispose(v)
@@ -1393,7 +1633,7 @@ export function editor(host) {
     const rect = $('screen').getBoundingClientRect()
     placeOverlays(visible, rect, force)
     for (const c of visible) {
-      if (overlay(c)) continue
+      if (c.gap || overlay(c)) continue
       const a = assets[c.asset]
       let v = players.get(c.id)
       const picture = c.track[0] === 'V',
@@ -1429,7 +1669,7 @@ export function editor(host) {
       if (picture && (fresh || force)) gradeVideo(v, c)
       else if (v.grade && !v.requestVideoFrameCallback && run) updateGrade(v)
       if (picture && run && !hasGrade(c)) paintScope(v)
-      volume(v, silent ? 0 : gain(seq, c, at), soundLane(c))
+      volume(v, silent ? 0 : gain(levels, c, at), soundLane(c))
       if (run && v.paused && !v.ended)
         v.play().catch((e) => {
           if (e.name !== 'AbortError') toast('预览播放失败')
@@ -1437,7 +1677,7 @@ export function editor(host) {
     }
     if (run) {
       const next = seq.clips
-        .filter((c) => !overlay(c) && c.at > at && c.at - at <= seq.fps * 0.7)
+        .filter((c) => !c.gap && !overlay(c) && c.at > at && c.at - at <= seq.fps * 0.7)
         .sort((a, b) => a.at - b.at)
         .slice(0, 2)
       for (const c of next) if (!warm.has(c.id)) warm.set(c.id, player(c, c.src))
@@ -1451,6 +1691,7 @@ export function editor(host) {
       c = seq.clips.find((c) => c.id === id),
       origin = { x: c.x, y: c.y }
     selected = id
+    multi.clear()
     if (letters(c)) document.body.classList.remove('collapsed')
     paintTracks()
     inspector()
@@ -1465,8 +1706,15 @@ export function editor(host) {
       }
       const dx = rect.width - size.width,
         dy = rect.height - size.height
-      if (Math.abs(dx) > 1) c.x = clamp(Math.round(origin.x + (100 * (move.clientX - e.clientX)) / dx), 0, 100)
-      if (Math.abs(dy) > 1) c.y = clamp(Math.round(origin.y + (100 * (move.clientY - e.clientY)) / dy), 0, 100)
+      if (Math.abs(dx) > 1)
+        c.x = clamp(Math.round(origin.x + (100 * (move.clientX - e.clientX)) / dx), 0, 100)
+      if (Math.abs(dy) > 1)
+        c.y = clamp(Math.round(origin.y + (100 * (move.clientY - e.clientY)) / dy), 0, 100)
+      if (letters(c))
+        protect(
+          c,
+          ['x', 'y'].filter((key) => c[key] !== origin[key])
+        )
       sync(true)
     }
     v.onlostpointercapture = () => {
@@ -1480,8 +1728,8 @@ export function editor(host) {
     $('shuttle').value = at
     $('shuttle').style.setProperty('--pct', (at / Math.max(1, duration() - 1)) * 100 + '%')
     $('needle').style.left = (at / Math.max(1, drag?.span || duration())) * 100 + '%'
-    const cut = atPlayhead()
-    $('split').disabled = !cut || cut.at >= at
+    const cut = splitTarget()
+    $('split').disabled = multi.size > 1 || !cut || cut.at >= at
   }
   function ensureVisible() {
     const box = $('scroll'),
@@ -1496,13 +1744,15 @@ export function editor(host) {
     sync(true)
     if (follow) ensureVisible()
   }
-  function play() {
+  function play(range) {
     if (run) {
       stop()
       return
     }
     if (!duration()) return
-    if (at >= duration() - 1) at = 0
+    audition = range?.bounds ? range : null
+    if (audition) $('audition')?.setAttribute('aria-pressed', 'true')
+    if (at >= duration() - 1 && !audition) at = 0
     const origin = at,
       start = performance.now()
     startMixer()
@@ -1512,6 +1762,12 @@ export function editor(host) {
     function step(now) {
       if (!run) return
       const target = origin + Math.floor((Math.max(0, now - start) * seq.fps) / 1000)
+      if (audition && target >= audition.bounds[1]) {
+        const range = audition
+        seek(repeat ? range.bounds[0] : range.bounds[1] - 1)
+        if (repeat) play(range)
+        return
+      }
       if (target >= duration()) {
         if (repeat) {
           seek(0)
@@ -1531,7 +1787,17 @@ export function editor(host) {
     }
     raf = requestAnimationFrame(step)
   }
-  $('stage').onclick = $('run').onclick = play
+  function reviewSelection() {
+    if (audition) return stop()
+    const items = chosenItems()
+    if (!items.length) return toast('请选择要试听的片段')
+    const bounds = previewBounds(seq, items, preRoll, postRoll)
+    seek(bounds[0])
+    if (silent || (originalOnly && seq.muted.A1)) toast('监听或原声已静音，请检查静音设置。')
+    play({ bounds, solo: originalOnly })
+  }
+  $('stage').onclick = $('run').onclick = () => play()
+  $('pc').onclick = () => host.jumpDialog(false, at, seq.fps, duration(), seek)
   $('listen').onclick = () => {
     silent = !silent
     icon($('listen'), silent ? 'mute' : 'volume')
@@ -1568,16 +1834,20 @@ export function editor(host) {
   function move(dir) {
     const c = chosen()
     if (!c) return
+    if (c.track !== 'V1')
+      return applyShift(
+        shiftPlan(
+          seq,
+          chosenItems().map((x) => x.id),
+          dir
+        )
+      )
     stop()
     checkpoint()
     if (c.track === 'V1') {
       reorder(c, mainCuts(seq).indexOf(c) + dir)
       followShots(seq, past.at(-1).seq)
-    } else {
-      const dest = c.at + dir
-      if (dest >= 0 && nextFree(seq, c.track, dest, c.len, c.id) === dest) c.at = dest
     }
-    anchorCaption(seq, c)
     if (!validLanes(seq)) {
       history(past, future)
       future.length = 0
@@ -1617,7 +1887,9 @@ export function editor(host) {
     if (!c) return
     stop()
     checkpoint()
-    seq.clips = seq.clips.filter((x) => x !== c)
+    const removed = new Set(chosenItems())
+    seq.clips = seq.clips.filter((x) => !removed.has(x))
+    multi.clear()
     pack(mainCuts(seq))
     if (c.track === 'V1') followShots(seq, past.at(-1).seq)
     if (!validLanes(seq)) {
@@ -1630,7 +1902,7 @@ export function editor(host) {
     refresh()
   }
   function divide() {
-    const c = atPlayhead()
+    const c = splitTarget()
     if (!c || at <= c.at || at >= end(c)) return toast('将播放头放在所选片段内部')
     stop()
     checkpoint()
@@ -1645,6 +1917,8 @@ export function editor(host) {
   $('snap').onclick = () => {
     snap = !snap
     $('snap').setAttribute('aria-pressed', snap)
+    $('snap').lastChild.textContent = snap ? '吸附开' : '吸附关'
+    if (!snap) $('snapLine').hidden = true
   }
   function detach(c) {
     const track = ['A2', 'A3'].find((t) => nextFree(seq, t, c.at, c.len) === c.at)
@@ -1656,16 +1930,24 @@ export function editor(host) {
     selected = d.id
     refresh()
   }
+  $('jumpTrim').onclick = () => {
+    const input = $('trim-left') || $('trim-length') || $('audition')
+    if (!input) return
+    input.focus({ preventScroll: true })
+    input.scrollIntoView({ block: 'nearest' })
+  }
   function inspector() {
     const c = chosen(),
       box = $('properties')
-    const marker = selected + '-' + section
+    const marker = selected + '-' + section + '-' + multi.size
+    if (!c || !letters(c)) $('screen').dataset.background = ''
     if (box.dataset.item !== marker) {
       box.scrollTop = 0
       box.dataset.item = marker
     }
     box.replaceChildren()
     $('laneName').textContent = c ? c.track : ''
+    $('jumpTrim').disabled = $('focusSelection').disabled = !c
     if (!c) {
       box.append(node('p', 'hint', '在时间线上选择一个片段。'))
       return
@@ -1673,11 +1955,16 @@ export function editor(host) {
     const text = letters(c),
       graphic = overlay(c),
       asset = assets[c.asset]
-    const title = text ? (c.track === 'CC' ? '字幕' : '文字') : asset.name
+    const items = chosenItems()
+    const many = items.length > 1
+    const title = c.gap ? '黑场 · 静音' : text ? (c.track === 'CC' ? '字幕' : '文字') : asset.name
     const picture = c.track.startsWith('V')
-    const name = node('b', 'propName', title)
+    const name = node('b', 'propName', many ? '已选 ' + items.length + ' 条字幕 · 批量修改' : title)
     name.title = title
-    icon(name, text ? (c.track === 'CC' ? 'cc' : 'type') : picture ? 'film' : asset.image ? 'picture' : 'music')
+    icon(
+      name,
+      text ? (c.track === 'CC' ? 'cc' : 'type') : picture ? 'film' : asset.image ? 'picture' : 'music'
+    )
     const change = () => {
       checkpoint()
       $('undo').disabled = false
@@ -1696,9 +1983,18 @@ export function editor(host) {
       }
       box.append(title)
     }
+    function assign(key, value) {
+      for (const item of items) {
+        item[key] = value
+        if (key === 'enter' || key === 'fadeIn') delete item.fadeHead
+        if (key === 'leave' || key === 'fadeOut') delete item.fadeTail
+        if (text) protect(item, [key])
+      }
+      updateOverrides()
+    }
     function set(key, value) {
       change()
-      c[key] = value
+      assign(key, value)
       refresh()
     }
     function row(label, ...children) {
@@ -1706,14 +2002,6 @@ export function editor(host) {
       line.append(node('span', '', label), ...children)
       box.append(line)
       return line
-    }
-    function select(label, key, opts) {
-      const input = node('select')
-      input.setAttribute('aria-label', label)
-      for (const [value, caption] of opts) input.append(new Option(caption, value))
-      input.value = c[key]
-      input.onchange = () => set(key, input.value)
-      row(label, input)
     }
     function slider(label, key, min, max, step, unit, initial = 0) {
       const line = node('div', 'property ' + key)
@@ -1732,7 +2020,7 @@ export function editor(host) {
           change()
           changed = true
         }
-        c[key] = Number(input.value)
+        assign(key, Number(input.value))
         value.value = input.value
         paint()
         sync(true)
@@ -1766,56 +2054,57 @@ export function editor(host) {
       const row = node('div', 'choices')
       for (const [value, label] of options) {
         const opt = button(label, label, () => fn(key, value))
-        opt.setAttribute('aria-pressed', c[key] === value || (!c[key] && !value))
+        opt.setAttribute(
+          'aria-pressed',
+          items.every((x) => x[key] === value || (!x[key] && !value))
+        )
         row.append(opt)
       }
       box.append(row)
       return row
     }
     function times() {
-      const timeRow = node('div', 'layerTimes')
-      for (const [label, side, n] of [
-        ['开始', 'left', c.at],
-        ['结束', 'right', end(c)]
-      ]) {
-        const input = node('input', 'mono')
-        input.value = tc(n)
-        input.setAttribute('aria-label', '图层' + label + '时间')
-        input.onfocus = () => input.select()
-        input.onkeydown = (e) => {
-          if (e.key === 'Enter') input.blur()
-        }
-        input.onchange = () => {
-          const f = parseTime(input.value, seq.fps)
-          if (
-            !Number.isFinite(f) ||
-            f > duration() ||
-            (side === 'left' && f >= end(c)) ||
-            (side === 'right' && f <= c.at)
-          ) {
-            toast('请输入合成范围内的有效时分秒帧。')
-            input.value = tc(n)
-            return
-          }
-          const copy = { ...c }
-          trim(copy, side, f - n, seq.fps, duration() / seq.fps)
-          if (nextFree(seq, c.track, copy.at, copy.len, c.id) !== copy.at) {
-            toast('同轨片段不能重叠。')
-            input.value = tc(n)
-            return
-          }
+      precisionPanel({
+        box,
+        p: seq,
+        c,
+        items,
+        asset,
+        notify: toast,
+        move,
+        shift: () => $('shiftCC').click(),
+        listen: reviewSelection,
+        audition: { before: preRoll, after: postRoll, solo: originalOnly, playing: audition },
+        changeRoll(options) {
+          preRoll = options.before
+          postRoll = options.after
+          originalOnly = options.solo
+        },
+        trim(draft, side) {
           stop()
-          change()
-          Object.assign(c, copy)
-          anchorCaption(seq, c)
-          at = c.at
+          checkpoint()
+          seq.clips = draft.clips
+          at = side === 'left' ? draft.clip.at : end(draft.clip) - 1
           refresh()
+          ensureVisible()
         }
-        const field = node('label', '', label)
-        field.append(input)
-        timeRow.append(field)
-      }
-      box.append(timeRow)
+      })
+    }
+    function commitOptions(update) {
+      stop()
+      change()
+      update()
+      $('modal').close()
+      refresh()
+    }
+    function updateOverrides() {
+      const label = $('overrides')
+      if (!label || c.track !== 'CC') return
+      const keys = new Set(items.flatMap((v) => v.overrides || []))
+      label.textContent = '单条保护 · ' + keys.size
+      label.title = keys.size
+        ? '已保护 ' + [...keys].map((k) => fields[k]).join('、')
+        : '编辑的属性会自动保护，可手动指定'
     }
     function order() {
       const row = node('div', 'actions')
@@ -1828,6 +2117,11 @@ export function editor(host) {
       box.append(row)
     }
     box.append(name)
+    if (c.gap) {
+      times()
+      order()
+      return
+    }
     if (picture) {
       if (section === 'audio' && !asset.audio) section = 'picture'
       const tabs = node('div', 'propTabs')
@@ -1873,28 +2167,33 @@ export function editor(host) {
       area.onkeydown = (e) => {
         if (e.key === 'Escape' || ((e.ctrlKey || e.metaKey) && e.key === 'Enter')) area.blur()
       }
-      box.append(area)
+      if (!many) box.append(area)
       times()
       const styles = c.track === 'T1' ? titleStyles : captionStyles
-      group('样式', () => applyStyle(c, styles[0]))
-      const presets = choices(
-        'look',
-        styles.map((s, i) => [i, s.name]),
-        (_, i) => {
-          change()
-          applyStyle(c, styles[i])
-          refresh()
+      function setStyle(s) {
+        for (const item of items) {
+          applyStyle(item, s)
+          protect(item, [...Object.keys(s), 'align'])
+          if (s.enter !== undefined) delete item.fadeHead
+          if (s.leave !== undefined) delete item.fadeTail
         }
-      )
-      ;[...presets.children].forEach((child, i) =>
-        child.setAttribute(
+      }
+      const swatches = node('div', 'swatches')
+      swatches.append(node('span', '', '颜色'))
+      for (const [name, value] of colors) {
+        const option = button('', name + ' · 应用到 ' + items.length + ' 项', () => set('color', value))
+        option.style.setProperty('--swatch', value)
+        option.dataset.color = value
+        option.setAttribute(
           'aria-pressed',
-          styles[i].look === c.look && styles[i].color === c.color && styles[i].face === c.face
+          items.every((x) => x.color.toLowerCase() === value)
         )
-      )
+        swatches.append(option)
+      }
       const color = node('input')
       color.type = 'color'
       color.value = c.color
+      color.title = '自定义颜色'
       color.setAttribute('aria-label', '文字颜色')
       let picking = false
       color.oninput = () => {
@@ -1902,12 +2201,77 @@ export function editor(host) {
           change()
           picking = true
         }
-        c.color = color.value
+        assign('color', color.value)
+        for (const b of swatches.querySelectorAll('button'))
+          b.setAttribute('aria-pressed', b.dataset.color === color.value)
         sync(true)
       }
       color.onchange = () => {
         picking = false
+        paintTracks()
+        if (pane === 'sub') captions.sync()
       }
+      swatches.append(color)
+      box.append(swatches)
+      const tools = node('div', 'actions styleTools')
+      if (c.track === 'CC') {
+        const propagate = button('同步样式', '选择同步属性与范围', () => {
+          stop()
+          styleDialog({
+            p: seq,
+            current: c,
+            selected: items,
+            dialog: host.dialog,
+            commit(changes) {
+              const byId = new Map(changes.map((v) => [v.id, v]))
+              commitOptions(() => {
+                seq.clips = seq.clips.map((v) => byId.get(v.id) || v)
+              })
+              toast('已同步 ' + changes.length + ' 条字幕，时间与文字保持不变。')
+            }
+          })
+        })
+        propagate.id = 'syncStyle'
+        const lock = button('', '单条覆盖保护', () => {
+          stop()
+          overrideDialog({ items, dialog: host.dialog, commit: commitOptions })
+        })
+        lock.id = 'overrides'
+        tools.append(propagate, lock)
+      }
+      const library = button('样式库', '保存和复用工程样式', () => {
+        stop()
+        presetDialog({
+          p: seq,
+          current: c,
+          count: items.length,
+          dialog: host.dialog,
+          commit: commitOptions,
+          apply: (s) => commitOptions(() => setStyle(s))
+        })
+      })
+      library.id = 'styleLibrary'
+      tools.append(library)
+      box.append(tools)
+      updateOverrides()
+      group('样式', () => setStyle(styles[0]))
+      const presets = choices(
+        'look',
+        styles.map((s, i) => [i, s.name]),
+        (_, i) => {
+          change()
+          setStyle(styles[i])
+          refresh()
+        }
+      )
+      ;[...presets.children].forEach((child, i) =>
+        child.setAttribute(
+          'aria-pressed',
+          items.every((v) =>
+            ['face', 'color', 'size', 'look', 'x', 'y'].every((k) => identical(v, styles[i], k))
+          )
+        )
+      )
       const font = node('select')
       font.setAttribute('aria-label', '字体')
       for (const [v, label] of [
@@ -1918,31 +2282,56 @@ export function editor(host) {
         font.append(new Option(label, v))
       font.value = c.face
       font.onchange = () => set('face', font.value)
-      row('字体', font, color)
-      select('效果', 'look', [
-        ['plain', '纯文字'],
-        ['stroke', '描边'],
-        ['box', '半透明底'],
-        ['shadow', '阴影'],
-        ['rule', '竖线']
-      ])
-      slider('字号', 'size', 1, 22, 0.1, '%', styles[0].size)
+      row('字体', font)
+      slider('字号', 'size', 1, 30, 0.1, '%', styles[0].size)
       choices('align', [
         ['left', '左对齐'],
         ['center', '居中'],
         ['right', '右对齐']
       ])
-      if (c.track === 'CC') {
-        box.append(
-          button('同步样式到全部字幕', '同步样式到全部字幕', () => {
-            change()
-            for (const other of seq.clips)
-              if (other.track === 'CC') for (const key of textKeys) other[key] = c[key]
-            refresh()
-            toast('已统一字幕样式，时间与文字保持不变。')
-          })
+      group('组合效果')
+      const fxRow = node('div', 'choices effects')
+      for (const [key, label] of [
+        ['rule', '竖线'],
+        ['stroke', '描边'],
+        ['shadow', '阴影'],
+        ['box', '底板']
+      ]) {
+        const on = items.every((v) => effects(v)[key])
+        const option = button(label, label, () => {
+          change()
+          for (const item of items) {
+            setEffect(item, key, !on)
+            protect(item, [key])
+          }
+          refresh()
+        })
+        option.dataset.effect = key
+        option.setAttribute(
+          'aria-pressed',
+          on ? 'true' : items.some((v) => effects(v)[key]) ? 'mixed' : 'false'
         )
+        fxRow.append(option)
       }
+      box.append(fxRow)
+      if (items.some((x) => effects(x).box)) slider('底板浓度', 'plate', 0, 100, 1, '%', 72)
+      const contrast = node('div', 'choices contrast')
+      for (const [key, label] of [
+        ['', '原画'],
+        ['dark', '暗底'],
+        ['light', '亮底']
+      ]) {
+        const option = button(label, label + '可读性预览（不影响导出）', () => {
+          stop()
+          if (at < c.at || at >= end(c)) seek(c.at + Math.floor(c.len / 2))
+          $('screen').dataset.background = key
+          sync(true)
+          for (const next of contrast.children) next.setAttribute('aria-pressed', next === option)
+        })
+        option.setAttribute('aria-pressed', ($('screen').dataset.background || '') === key)
+        contrast.append(option)
+      }
+      box.append(node('span', 'timingHint', '可读性预览 · 不影响导出'), contrast)
     }
     if (graphic || (picture && section === 'picture')) {
       const orig =
@@ -1957,9 +2346,9 @@ export function editor(host) {
               : { x: 50, y: 50, scale: 100 }
       if (graphic && !text) times()
       group('变换', () => {
-        c.x = orig.x
-        c.y = orig.y
-        c.opacity = 100
+        assign('x', orig.x)
+        assign('y', orig.y)
+        assign('opacity', 100)
         if (!text) c.scale = orig.scale
         if (picture) c.fill = false
       })
@@ -1974,7 +2363,8 @@ export function editor(host) {
       slider('不透明度', 'opacity', 0, 100, 1, '%', 100)
       if (graphic) {
         group('渐变', () => {
-          c.enter = c.leave = 0
+          assign('enter', 0)
+          assign('leave', 0)
         })
         slider('淡入', 'enter', 0, 5, 0.1, 's')
         slider('淡出', 'leave', 0, 5, 0.1, 's')
@@ -2010,9 +2400,11 @@ export function editor(host) {
       slider('淡出', 'fadeOut', 0, Math.min(10, Math.ceil(c.len / seq.fps)), 0.1, 's')
       if (picture) box.append(button('分离原声到独立音轨', '分离原声', () => detach(c)))
     }
-    group('时间线')
-    if (!graphic) box.append(node('div', 'spanTimes mono', tc(c.at) + '  →  ' + tc(end(c))))
-    order()
+    if (!graphic) {
+      group('精确时序')
+      times()
+      if (c.track === 'V1') order()
+    }
     if (picture && section === 'picture') {
       const match = button('定位原片', '定位原片选段 (Shift F)', matchSource)
       icon(match, 'film')
@@ -2057,14 +2449,21 @@ export function editor(host) {
     }
   }
   function ruler() {
+    // Render the visible ruler only. At 48x a full-width canvas either
+    // exceeds GPU limits or leaves timecodes blurry at the finest zoom.
     const canvas = $('ticks'),
-      w = canvas.clientWidth
-    if (!w) return
+      scroller = $('scroll')
+    const w = $('lines').clientWidth,
+      width = scroller.clientWidth,
+      left = scroller.scrollLeft
+    if (!w || !width) return
     const frames = Math.max(duration(), 1)
-    canvas.width = Math.min(16000, w * 2)
-    canvas.height = 52
+    canvas.style.width = width + 'px'
+    if (canvas.width !== width * 2) canvas.width = width * 2
+    if (canvas.height !== 54) canvas.height = 54
     const ctx = canvas.getContext('2d')
-    ctx.scale(canvas.width / w, 2)
+    ctx.setTransform(2, 0, 0, 2, 0, 0)
+    ctx.clearRect(0, 0, width, 27)
     ctx.font = '10px "IBM Plex Mono",monospace'
     const step =
       [
@@ -2074,13 +2473,23 @@ export function editor(host) {
         10,
         ...[1, 2, 5, 10, 20, 30, 60, 120, 300, 600, 900, 1800, 3600].map((n) => Math.round(seq.fps) * n)
       ].find((v) => (v * w) / frames > 100) || frames
-    for (let i = 0; i < frames; i += step) {
-      const x = (i * w) / frames
+    const first = Math.max(0, Math.floor((left * frames) / w / step) * step)
+    const last = Math.min(frames, ((left + width) * frames) / w)
+    for (let i = first; i < last; i += step) {
+      const x = (i * w) / frames - left
       ctx.fillStyle = '#a5abb6'
       ctx.fillText(tc(i), x + 4, 13)
       ctx.fillStyle = '#515764'
-      for (let j = 0; j < 10; j++) ctx.fillRect(x + (j * w * step) / frames / 10, 26, 1, j ? -4 : -9)
+      const minor = minorTick(step)
+      for (let j = 0; j < step; j += minor) ctx.fillRect(x + (j * w) / frames, 26, 1, j ? -4 : -9)
     }
+  }
+  let rulerRequest
+  $('scroll').onscroll = () => {
+    rulerRequest ??= requestAnimationFrame(() => {
+      rulerRequest = null
+      if (editing()) ruler()
+    })
   }
   function wave(el, c, a, width, span) {
     const cv = node('canvas')
@@ -2100,7 +2509,10 @@ export function editor(host) {
       const i = Math.floor((sec / (a.durationForCache || a.duration)) * levels.length)
       const t = (x * c.len) / seq.fps / w
       const fade = clamp(
-        Math.min(c.fadeIn ? t / c.fadeIn : 1, c.fadeOut ? (c.len / seq.fps - t) / c.fadeOut : 1),
+        Math.min(
+          c.fadeIn ? (t + (c.fadeHead || 0) / seq.fps) / c.fadeIn : 1,
+          c.fadeOut ? ((c.len + (c.fadeTail || 0)) / seq.fps - t) / c.fadeOut : 1
+        ),
         0,
         1
       )
@@ -2109,6 +2521,10 @@ export function editor(host) {
     }
   }
   function stripMedia(el, key, c, a, width, span) {
+    if (c.gap) {
+      el.classList.add('gapClip')
+      return
+    }
     if (key[0] === 'V' || key === 'G1') {
       const frames = node('div', 'frames')
       const images = a.image ? [a.url] : a.images.length ? a.images : a.demo ? [poster(a.name)] : []
@@ -2156,7 +2572,7 @@ export function editor(host) {
       line.replaceChildren()
       const key = line.dataset.lane
       const clips = seq.clips.filter((c) =>
-        key === 'A1' ? c.track === 'V1' && assets[c.asset].audio : c.track === key
+        key === 'A1' ? c.track === 'V1' && !c.gap && assets[c.asset].audio : c.track === key
       )
       if (!clips.length) {
         const prompt =
@@ -2188,11 +2604,15 @@ export function editor(host) {
       for (const c of clips) {
         const a = assets[c.asset],
           el = node('div', 'cut')
-        el.classList.toggle('tiny', (c.len / span) * width < 24)
+        el.classList.toggle('tiny', (c.len / span) * width < 32)
+        el.toggleAttribute('data-start', (c.at / span) * width < 13)
+        el.toggleAttribute('data-stop', ((span - end(c)) / span) * width < 13)
         el.dataset.id = c.id
-        const name = letters(c) ? c.text : a.name
+        const name = c.gap ? '黑场 · 静音' : letters(c) ? c.text : a.name
         el.title = name + ' · ' + tc(c.len)
-        el.classList.toggle('selected', c.id === selected)
+        el.classList.toggle('selected', inSelection(c.id))
+        el.classList.toggle('primaryCut', c.id === selected)
+        if (letters(c)) el.style.setProperty('--text-color', c.color)
         el.classList.toggle(
           'off',
           !!seq.muted[key] || (key[0] === 'A' && (c.muted || (!!seq.solo && seq.solo !== key)))
@@ -2204,6 +2624,7 @@ export function editor(host) {
         for (const side of ['left', 'right']) {
           const h = node('i', 'grip ' + side)
           h.dataset.side = side
+          h.title = (side === 'left' ? '裁入点' : '裁出点') + ' · 按住 Alt 暂停吸附'
           el.append(h)
         }
         line.append(el)
@@ -2211,6 +2632,14 @@ export function editor(host) {
     }
   }
   function refresh() {
+    if (!multi.has(selected)) multi.clear()
+    else if (multi.size)
+      multi = new Set(seq.clips.filter((c) => c.track === 'CC' && multi.has(c.id)).map((c) => c.id))
+    const count = subtitleSelection().length
+    $('batch').hidden = count < 2
+    $('batchCount').textContent = '已选 ' + count
+    $('copy').title = count > 1 ? '多选时可批量校时和修改样式' : '复制片段 (D)'
+    $('remove').title = count > 1 ? '删除所选 ' + count + ' 条字幕' : '移除片段 (Delete)'
     at = clamp(at, 0, Math.max(0, duration() - 1))
     const [width, height] = dimensions(seq)
     $('ratio').value = seq.ratio || 'source'
@@ -2223,7 +2652,9 @@ export function editor(host) {
     $('count').textContent = mainCuts(seq).length || ''
     $('undo').disabled = !past.length
     $('redo').disabled = !future.length
-    $('remove').disabled = $('copy').disabled = !chosen()
+    $('remove').disabled = !chosen()
+    $('copy').disabled = !chosen() || count > 1
+    $('addGap').disabled = $('markPoint').disabled = !mainCuts(seq).length
     $('deliver').disabled = !mainCuts(seq).length
     heading()
     for (const tile of $('assets').children)
@@ -2233,14 +2664,19 @@ export function editor(host) {
     if (pane === 'audio') mix.sync(true)
     inspector()
     trackControls()
+    markRuler()
     ruler()
     paintTracks()
     updateClock()
     resize()
   }
   function zoom(v) {
+    const scroller = $('scroll')
+    const ratio = at / Math.max(1, duration())
+    const screenX = $('lines').clientWidth * ratio - scroller.scrollLeft
     $('magnify').value = v
     $('lines').style.width = Number($('magnify').value) * 100 + '%'
+    scroller.scrollLeft = $('lines').clientWidth * ratio - clamp(screenX, 0, scroller.clientWidth - 1)
     ruler()
     paintTracks()
     ensureVisible()
@@ -2249,6 +2685,17 @@ export function editor(host) {
   $('less').onclick = () => zoom(+$('magnify').value / 1.5)
   $('more').onclick = () => zoom(+$('magnify').value * 1.5)
   $('fitAll').onclick = () => zoom(1)
+  $('focusSelection').onclick = () => {
+    const items = chosenItems()
+    if (!items.length) return
+    const start = Math.min(...items.map((v) => v.at)),
+      stop = Math.max(...items.map(end))
+    zoom(duration() / Math.max(1, (stop - start) * 1.5))
+    if (at < start || at >= stop) seek(start)
+    const view = $('scroll')
+    view.scrollLeft = ((start + stop) * $('lines').clientWidth) / (2 * duration()) - view.clientWidth / 2
+    ruler()
+  }
   new ResizeObserver(() => {
     if (editing() && !drag) {
       ruler()
@@ -2260,7 +2707,7 @@ export function editor(host) {
   function moveTiles(clip) {
     // Reuse the strip and waveform canvases while the pointer is moving.
     // Only redraw the cropped film and audio when the edit is committed.
-    const { span, orig, side, tiles } = drag
+    const { span, orig, side, tiles, mark, error } = drag
     const clips = new Map(seq.clips.map((c) => [c.id, c]))
     for (const tile of tiles) {
       const c = clips.get(tile.id)
@@ -2283,11 +2730,39 @@ export function editor(host) {
       }
     }
     const pos = side === 'right' ? end(clip) : clip.at
-    const diff = side ? clip.len - orig.len : clip.at - orig.at
-    dragTime.textContent = tc(side ? clip.len : pos) + '   ' + (diff > 0 ? '+' : '') + diff + ' f'
+    const start =
+      clip.track === 'V1' && !clip.gap
+        ? Math.round(((assets[clip.asset].offset || 0) + clip.src) * seq.fps)
+        : clip.at
+    for (const [key, frame] of [
+      ['left', start],
+      ['right', start + clip.len],
+      ['length', clip.len]
+    ]) {
+      const field = $('trim-' + key)
+      if (field) field.value = tc(frame)
+    }
+    const diff = side ? (side === 'left' ? orig.len - clip.len : clip.len - orig.len) : clip.at - orig.at
+    const op =
+      side === 'left'
+        ? '裁入点'
+        : side === 'right'
+          ? '裁出点'
+          : orig.track === 'V1'
+            ? '镜头排序'
+            : drag.ids.length > 1
+              ? '移动 ' + drag.ids.length + ' 条'
+              : '移动整段'
+    const target = mark ? '   吸附 ' + mark.name + ' ' + tc(mark.frame) : drag.bypass ? '   已暂停吸附' : ''
+    dragTime.textContent =
+      error || op + '   ' + tc(pos) + '   ' + (diff > 0 ? '+' : '') + diff + ' 帧' + target
+    dragTime.classList.toggle('blocked', !!error)
+    $('snapLine').hidden = !mark || !!error
+    if (mark) $('snapLine').style.left = (100 * mark.frame) / span + '%'
     const screen = $('scroll').getBoundingClientRect()
     const x = drag.rect.left + (pos / span) * drag.rect.width
-    dragTime.style.left = clamp(x, screen.left + 82, screen.right - 82) + 'px'
+    const pad = Math.min(170, screen.width * 0.5)
+    dragTime.style.left = clamp(x, screen.left + pad, screen.right - pad) + 'px'
     dragTime.style.top = screen.top - 33 + 'px'
     if (!dragTime.isConnected) document.body.append(dragTime)
   }
@@ -2298,22 +2773,34 @@ export function editor(host) {
       rect = $('lines').getBoundingClientRect()
     const frame = clamp(Math.floor(((e.clientX - rect.left) * duration()) / rect.width), 0, duration() - 1)
     if (el) {
-      selected = Number(el.dataset.id)
-      section = el.parentElement.dataset.lane.startsWith('A') ? 'audio' : pane === 'color' ? 'grade' : 'picture'
+      const id = Number(el.dataset.id)
+      if (el.parentElement.dataset.lane === 'CC' && (e.metaKey || e.ctrlKey || e.shiftKey))
+        return selectCue(id, e)
+      if (!multi.has(id) || e.target.dataset.side) multi.clear()
+      selected = id
+      section = el.parentElement.dataset.lane.startsWith('A')
+        ? 'audio'
+        : pane === 'color'
+          ? 'grade'
+          : 'picture'
     }
-    const c = el && chosen()
+    const c = el && chosen(),
+      side = e.target.dataset.side
     drag = {
       x: e.clientX,
       y: e.clientY,
+      pointer: e.pointerId,
       rect,
-      side: e.target.dataset.side,
-      orig: c && { ...c },
-      before: c ? seq : null,
+      side,
+      orig: c,
+      ids: c ? chosenItems().map((item) => item.id) : [],
+      before: seq,
       span: duration(),
-      frame
+      frame,
+      cursor: at
     }
     $('lines').setPointerCapture(e.pointerId)
-    if (!drag.side) seek(frame, false)
+    if (!side) seek(c ? clamp(frame, c.at, end(c) - 1) : frame, false)
     if (el) {
       inspector()
       paintTracks()
@@ -2322,73 +2809,77 @@ export function editor(host) {
   }
   function dragFrame(e) {
     if (!drag) return
-    const { x, rect, side, orig, before, span, frame } = drag
+    const { x, rect, side, orig, before, span, frame, ids } = drag
     const unit = span / rect.width
     const delta = Math.round((e.clientX - x) * unit)
-    if (!orig) {
-      seek(frame + delta, false)
-      return
-    }
+    if (!orig) return seek(frame + delta, false)
     const audioMove = !side && orig.track.startsWith('A')
-    if (!dragging && Math.abs(e.clientX - x) < 4 && (!audioMove || Math.abs(e.clientY - drag.y) < 5)) return
-    if (!dragging) {
-      checkpoint()
-      dragging = true
-      drag.tiles = [...$('clips').querySelectorAll('.cut')].map((el) => ({ el, id: +el.dataset.id }))
-      drag.marks = [0, frame, ...before.clips.filter((v) => v.id !== orig.id).flatMap((v) => [v.at, end(v)])]
-    }
-    const last = seq
-    seq = {
-      ...before,
-      clips: before.clips.map((c) => (c.track === orig.track || (orig.track === 'V1' && c.anchor) ? { ...c } : c))
-    }
-    const c = chosen()
-    const others = seq.clips.filter((v) => v.track === c.track && v.id !== c.id)
-    const marks = drag.marks
-    function near(n) {
-      if (!snap) return n
-      const target = marks.reduce((a, b) => (Math.abs(b - n) < Math.abs(a - n) ? b : a))
-      return Math.abs(target - n) < unit * 7 ? target : n
-    }
-    if (side) {
-      const list = mainCuts(seq)
-      const bound = side === 'left' ? orig.at : end(orig)
-      let by = near(bound + delta) - bound
-      if (c.track !== 'V1') {
-        const prev = Math.max(0, ...others.map(end).filter((n) => n <= orig.at))
-        const next = Math.min(Infinity, ...others.map((v) => v.at).filter((n) => n >= end(orig)))
-        by = clamp(by, prev - bound, next - bound)
-      }
-      trim(
-        c,
-        side,
-        by,
-        seq.fps,
-        overlay(c)
-          ? Math.max(
-              span,
-              mainCuts(seq).reduce((a, b) => a + b.len, 0)
-            ) / seq.fps
-          : assets[c.asset].duration
-      )
-      if (c.track === 'V1') pack(list)
-    } else if (c.track === 'V1') {
-      const center = orig.at + c.len / 2 + delta
-      reorder(c, others.filter((v) => center > v.at + v.len / 2).length)
-    } else {
-      const target = Math.max(0, near(orig.at + delta))
-      if (audioMove) {
-        const lane = document.elementFromPoint(e.clientX, e.clientY)?.closest('.lane')?.dataset.lane
-        if ((lane === 'A2' || lane === 'A3') && nextFree(seq, lane, target, c.len, c.id) === target) c.track = lane
-      }
-      c.at = nextFree(seq, c.track, target, c.len, c.id)
-    }
-    if (c.track === 'V1') followShots(seq, before)
-    anchorCaption(seq, c)
-    if (!validLanes(seq)) {
-      seq = last
+    if (
+      !dragging &&
+      Math.abs(e.clientX - x) < (side ? 1 : 2) &&
+      (!audioMove || Math.abs(e.clientY - drag.y) < 5)
+    )
       return
+    if (!dragging) {
+      dragging = true
+      const moving = new Set(ids)
+      drag.tiles = [...$('clips').querySelectorAll('.cut')].map((el) => ({ el, id: +el.dataset.id }))
+      drag.marks = [
+        ...(before.markers || []).map((m) => ({ frame: m.at, name: m.name })),
+        { frame: drag.cursor, name: '播放头' },
+        { frame: 0, name: '片头' },
+        ...before.clips
+          .filter((v) => !moving.has(v.id))
+          .flatMap((v) => [
+            { frame: v.at, name: v.track + ' 入点' },
+            { frame: end(v), name: v.track + ' 出点' }
+          ])
+      ]
+      const group = before.clips.filter((v) => moving.has(v.id))
+      drag.bounds = side
+        ? [side === 'left' ? orig.at : end(orig)]
+        : [Math.min(...group.map((c) => c.at)), Math.max(...group.map(end))]
+      $('lines').dataset.operation = side || 'move'
     }
+    drag.bypass = e.altKey
+    const snapped = snapDelta(
+      drag.bounds,
+      delta,
+      drag.marks,
+      unit,
+      snap && !e.altKey && (side || orig.track !== 'V1')
+    )
+    drag.mark = snapped.mark
+    let draft
+    if (side) {
+      draft = trimPlan(before, orig.id, side, snapped.delta, assets[orig.asset]?.duration)
+    } else if (orig.track === 'V1') {
+      const copy = {
+        ...before,
+        clips: before.clips.map((v) => (v.track === 'V1' || v.anchor ? { ...v } : v))
+      }
+      const list = mainCuts(copy).filter((v) => v.id !== orig.id)
+      const center = orig.at + orig.len / 2 + delta
+      list.splice(
+        list.filter((v) => center > v.at + v.len / 2).length,
+        0,
+        copy.clips.find((v) => v.id === orig.id)
+      )
+      pack(list)
+      followShots(copy, before)
+      draft = { clips: copy.clips, error: collisionMessage(copy.clips) }
+    } else {
+      let source = before
+      if (audioMove) {
+        const track = document.elementFromPoint(e.clientX, e.clientY)?.closest('.lane')?.dataset.lane
+        if (track === 'A2' || track === 'A3')
+          source = { ...before, clips: before.clips.map((v) => (v === orig ? { ...v, track } : v)) }
+      }
+      draft = shiftPlan(source, ids, snapped.delta)
+    }
+    drag.error = draft.error
+    seq = draft.error ? before : { ...before, clips: draft.clips }
+    const c = chosen()
     at = side === 'right' ? end(c) - 1 : c.at
     moveTiles(c)
     updateClock()
@@ -2405,6 +2896,9 @@ export function editor(host) {
     drag.event = e
     drag.request ??= requestAnimationFrame(flushDrag)
   }
+  $('lines').onpointercancel = () => {
+    if (drag) drag.cancelled = true
+  }
   $('lines').onlostpointercapture = () => {
     if (!drag) return
     if (drag.request) {
@@ -2412,14 +2906,44 @@ export function editor(host) {
       flushDrag()
     }
     dragTime.remove()
-    if (!drag.orig && atPlayhead()) selected = atPlayhead().id
+    delete $('lines').dataset.operation
+    $('snapLine').hidden = true
+    if (drag.cancelled || drag.error) {
+      seq = drag.before
+      at = drag.cursor
+      if (drag.error && !drag.cancelled) toast(drag.error)
+    } else if (dragging) {
+      const current = chosen()
+      const changed = ['at', 'len', 'track', 'src'].some((k) => current[k] !== drag.orig[k])
+      if (changed) {
+        const next = seq,
+          nextFrame = at
+        seq = drag.before
+        at = drag.cursor
+        checkpoint()
+        seq = next
+        at = nextFrame
+      } else seq = drag.before
+    } else if (drag.orig) multi.clear()
+    else if (atPlayhead() && !multi.size) selected = atPlayhead().id
     drag = null
     dragging = false
     refresh()
   }
+  const canSave = () => !!(mainCuts(seq).length || (!seq.clips.length && pins.length))
   function saveProject() {
-    if (!mainCuts(seq).length) return toast('将片段加入合成后即可保存工程。')
-    const json = serialize(seq, assets)
+    if (!canSave()) return toast('收藏候选选段或将片段加入合成后即可保存工程。')
+    const state = { ...seq }
+    if (pins.length)
+      state.selections = pins.map(({ name, size, label, from, to, fps }) => ({
+        name,
+        size,
+        label,
+        from,
+        to,
+        fps
+      }))
+    const json = serialize(state, assets)
     const a = node('a')
     a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }))
     a.download = outputName() + '.clip.json'
@@ -2443,7 +2967,7 @@ export function editor(host) {
     $('newProject').onclick = () => {
       const clear = () => {
         $('modal').close()
-        if (seq.clips.length || current) checkpoint(true)
+        if (seq.clips.length || current || pins.length) checkpoint(true)
         for (const a of assets) a.visible = false
         pins.length = 0
         showPins()
@@ -2456,15 +2980,16 @@ export function editor(host) {
       }
       host.dialog(
         '新建工程',
-        '<p>当前时间线有未保存的剪辑。新建后仍可返回剪辑面板撤销。</p><button id="keep" class="primary">保存当前工程并新建</button><button id="emptyProject">直接新建</button>'
+        '<p>当前工程有未保存的更改。新建后仍可返回剪辑面板撤销。</p><button id="keep" class="primary">保存当前工程并新建</button><button id="emptyProject">直接新建</button>'
       )
+      $('keep').disabled = !canSave()
       $('keep').onclick = () => {
         saveProject()
         clear()
       }
       $('emptyProject').onclick = clear
     }
-    $('saveProject').disabled = !mainCuts(seq).length
+    $('saveProject').disabled = !canSave()
     $('saveProject').onclick = () => {
       $('modal').close()
       saveProject()
@@ -2486,11 +3011,22 @@ export function editor(host) {
         const find = (a) => refs.find((f) => matches(a, f))
         function showMissing() {
           const missing = new Set(saved.assets.filter((a) => !a.demo && !find(a)).map((a) => a.name))
-          $('missing').textContent = missing.size
-            ? '请关联：' + [...missing].join('、')
-            : '素材已就绪。载入后可撤销以返回原时间线。'
+          const extra = new Set(
+            (saved.project.selections || [])
+              .filter((pin) => !find(pin) && !saved.assets.some((ref) => matches(pin, ref)))
+              .map((pin) => pin.name)
+          )
+          const hint = missing.size ? '请关联 ' + [...missing].join('、') + '。' : ''
+          $('missing').textContent =
+            hint +
+            (extra.size
+              ? '候选原片可稍后关联 · ' + [...extra].join('、')
+              : missing.size
+                ? ''
+                : '素材已就绪。载入后可撤销以返回原时间线。')
+          $('restore').textContent = saved.project.clips.length ? '载入时间线' : '载入选段夹'
           $('restore').disabled = missing.size > 0
-          $('pickRefs').hidden = !missing.size
+          $('pickRefs').hidden = !missing.size && !extra.size
         }
         showMissing()
         $('pickRefs').onclick = () => $('refs').click()
@@ -2546,16 +3082,26 @@ export function editor(host) {
               return item.id
             })
             seq = saved.project
+            multi.clear()
+            pins.splice(0, pins.length, ...(seq.selections || []))
+            delete seq.selections
+            for (const pin of pins) {
+              const source = find(pin)
+              if (source) assetFor(source, { visible: true })
+            }
+            showPins()
             const ids = new Map(seq.clips.map((c) => [c.id, ++uid]))
             for (const c of seq.clips) {
-              if (!letters(c)) c.asset = mapping[c.asset]
+              if (!letters(c) && !c.gap) c.asset = mapping[c.asset]
               if (c.anchor) c.anchor = ids.get(c.anchor)
               c.id = ids.get(c.id)
             }
-            selected = mainCuts(seq)[0].id
-            const first = assets[mainCuts(seq)[0].asset]
-            current = assetFor(first.original || first.file, { visible: true, demo: !!first.demo })
-            if (host.selection()?.file !== current.file) {
+            selected = mainCuts(seq)[0]?.id ?? null
+            const first = assets[mainCuts(seq).find((c) => !c.gap)?.asset]
+            current = first
+              ? assetFor(first.original || first.file, { visible: true, demo: !!first.demo })
+              : null
+            if (!current || host.selection()?.file !== current.file) {
               host.empty()
               captions.load(current)
             }
@@ -2564,8 +3110,15 @@ export function editor(host) {
             openPane('library')
             at = 0
             $('modal').close()
-            mode(true)
-            zoom(1)
+            if (seq.clips.length) {
+              mode(true)
+              zoom(1)
+            } else {
+              mode(false, false)
+              const pin = pins.find(linkedPin)
+              if (pin) await recall(pin)
+              else toast('选段夹已载入。点击候选选段即可关联原片。')
+            }
           } catch (e) {
             if (!abort.signal.aborted) {
               $('restoreStatus').textContent = '还原失败，请检查本地引擎与原素材。' + e.message
@@ -2583,6 +3136,13 @@ export function editor(host) {
 
   function shortcuts(e) {
     if (e.isComposing) return false
+    if (drag) {
+      if (e.key === 'Escape') {
+        drag.cancelled = true
+        $('lines').releasePointerCapture(drag.pointer)
+      }
+      return !['Alt', 'Shift', 'Control', 'Meta'].includes(e.key)
+    }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'e' && editing()) {
       $('deliver').click()
       return true
@@ -2591,7 +3151,12 @@ export function editor(host) {
       saveProject()
       return true
     }
-    if (e.target.matches('input:not([type=range]),select,textarea')) return false
+    if (
+      !$('modal').contains(e.target) &&
+      e.target.matches('input:not([type=range],[type=checkbox]),select,textarea')
+    )
+      return false
+    if (e.target.matches('input[type=checkbox]') && e.key === ' ') return false
     if (e.target.matches('input[type=range]') && e.key.startsWith('Arrow')) return false
     if (!e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'b' && !editing()) {
       $('pin').click()
@@ -2614,6 +3179,19 @@ export function editor(host) {
       return true
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return false
+    if (e.shiftKey && k === 'm') {
+      $('markPoint').click()
+      return true
+    }
+    if (k === 'escape' && multi.size) {
+      multi.clear()
+      refresh()
+      return true
+    }
+    if (k === ',' || k === '.' || e.code === 'Comma' || e.code === 'Period') {
+      if (chosen()?.track !== 'V1') move((e.code === 'Comma' || k === ',' ? -1 : 1) * (e.shiftKey ? 10 : 1))
+      return true
+    }
     if (e.shiftKey && k === 'f') {
       matchSource()
       return true
@@ -2623,6 +3201,11 @@ export function editor(host) {
       arrowleft: 'stepBack',
       arrowright: 'stepNext',
       s: 'split',
+      n: 'snap',
+      g: 'pc',
+      u: 'safeArea',
+      r: 'audition',
+      z: 'focusSelection',
       c: 'quickCC',
       t: 'quickText',
       delete: 'remove',
@@ -2636,7 +3219,7 @@ export function editor(host) {
       0: 'fitAll',
       '?': 'keys'
     }[k]
-    if (!id) return false
+    if (!id || !$(id)) return false
     $(id).click()
     return true
   }
@@ -2646,7 +3229,7 @@ export function editor(host) {
   function encode(params, project = seq) {
     const refs = {}
     for (const c of project.clips) {
-      if (letters(c) || refs[c.asset]) continue
+      if (letters(c) || c.gap || refs[c.asset]) continue
       const a = assets[c.asset]
       refs[c.asset] = { file: a.file, audio: a.audio }
     }
@@ -2670,19 +3253,48 @@ export function editor(host) {
     const disk = typeof window.showSaveFilePicker === 'function'
     $('streamOut').hidden = !disk
     function sizes() {
-      const [width, height] = dimensions(seq, +$('quality').value)
-      const quality = $('bitrate').value
-      const bitrate = bitRate(width, height, quality, seq.fps)
+      const cap = +$('quality').value,
+        quality = $('bitrate').value
+      const { width, height, bitrate, mb, tooLarge } = exportSpec(seq, outputFrames(), cap, quality)
+      const alternative = tooLarge && previewAlternative(seq, outputFrames(), cap, quality)
       $('summary').textContent =
         outputName() + '  ·  ' + tc(outputFrames()) + '  /  ' + Number(seq.fps.toFixed(3)) + ' fps'
-      const mb = Math.ceil(((bitrate + 192000) * outputFrames()) / seq.fps / 8e6)
-      $('estimate').textContent =
-        width + ' × ' + height + '   ·   ' + (bitrate / 1e6).toFixed(1) + ' Mbps   ·   约 ' + mb + ' MB'
-      $('limit').hidden = mb <= 350
-      $('limit').textContent = disk
-        ? '预计超过 350 MB，请直接写入本机文件。'
-        : '预计超过 350 MB，请降低码率或分辨率，或在 Chrome / Edge 中直接写入文件。'
-      $('bounce').disabled = mb > 350
+      $('actualSize').textContent = width + ' × ' + height
+      const [sourceW, sourceH] = dimensions(seq)
+      $('capHint').textContent =
+        (cap && sourceW === width && sourceH === height
+          ? '合成尺寸已在上限内，将按原尺寸导出。'
+          : '分辨率仅设上限。') + '不会自动放大。'
+      $('estimate').textContent = (bitrate / 1e6).toFixed(1) + ' Mbps   ·   预计 ' + mb + ' MB   ·   H.264'
+      $('limit').hidden = !tooLarge
+      $('limit').textContent =
+        '预览需要将成片暂存在内存中，预计超过 ' +
+        previewMB +
+        ' MB，已停用预览。' +
+        (disk ? '直接写入本机可保留当前画质。' : '请使用桌面 Chrome 或 Edge 直接写入，或减小成片。')
+      $('smaller').hidden = !alternative
+      if (alternative) {
+        const level = { fine: '精细', standard: '标准', compact: '轻量' }[alternative.quality]
+        $('smaller').textContent =
+          '改用 ' +
+          level +
+          ' · ' +
+          alternative.width +
+          ' × ' +
+          alternative.height +
+          ' · 约 ' +
+          alternative.mb +
+          ' MB 可预览'
+        $('smaller').onclick = () => {
+          $('quality').value = alternative.cap
+          $('bitrate').value = alternative.quality
+          sizes()
+        }
+      }
+      $('bounce').disabled = tooLarge
+      $('bounce').classList.toggle('primary', !tooLarge)
+      $('streamOut').classList.toggle('primary', tooLarge)
+      $('diskTip').hidden = !disk
       return { width, height, quality }
     }
     $('quality').onchange = $('bitrate').onchange = $('stopAtVideo').onchange = sizes
@@ -2704,7 +3316,10 @@ export function editor(host) {
             types: [{ description: 'MP4', accept: { 'video/mp4': ['.mp4'] } }]
           })
         } catch (err) {
-          if (err.name !== 'AbortError') $('estimate').textContent = err.message
+          if (err.name !== 'AbortError') {
+            $('limit').hidden = false
+            $('limit').textContent = '无法选择文件，请检查浏览器权限。' + err.message
+          }
           return
         }
       }
@@ -2712,7 +3327,7 @@ export function editor(host) {
     }
   }
   window.addEventListener('beforeunload', (e) => {
-    if (seq.clips.length && dirty) {
+    if ((seq.clips.length || pins.length) && dirty) {
       e.preventDefault()
       e.returnValue = ''
     }

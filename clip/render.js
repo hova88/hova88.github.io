@@ -15,6 +15,7 @@ import {
 } from '/assets/vendor/media.js'
 import { end, length, gain, layout, tracks } from './model.js'
 import { alpha, letters, overlay, place, textSurface, bitRate } from './art.js'
+import { previewMB } from './delivery.js'
 import { gradingSurface, hasGrade } from './color.js'
 
 const rate = 48000
@@ -194,11 +195,17 @@ async function render({ p, assets, width, height, handle, quality = 'standard', 
   const frames = length(p),
     fps = p.fps
   const hasSound = (c) =>
-    !snapshot && !overlay(c) && assets[c.asset].audio && !c.muted && c.gain > 0 && gain(p, c, c.at + c.len / 2) > 0
+    !snapshot &&
+    !c.gap &&
+    !overlay(c) &&
+    assets[c.asset].audio &&
+    !c.muted &&
+    c.gain > 0 &&
+    gain(p, c, c.at + c.len / 2) > 0
   const audio = p.clips.some(hasSound)
   const bitrate = bitRate(width, height, quality, fps)
-  if (!snapshot && !handle && ((frames / fps) * (bitrate + 192000)) / 8 > 350e6)
-    throw Error('合成预估超过 350 MB，请缩短选段或降低输出分辨率。')
+  if (!snapshot && !handle && ((frames / fps) * (bitrate + 192000)) / 8 > previewMB * 1e6)
+    throw Error('预览会占用超过 350 MB 内存，请直接写入本机文件或降低码率。')
   if (audio && !(await canEncodeAudio('aac'))) {
     const { registerAacEncoder } = await import('/assets/vendor/aac.js')
     registerAacEncoder()
@@ -228,7 +235,7 @@ async function render({ p, assets, width, height, handle, quality = 'standard', 
     // not add per-frame work while the first clip is encoding.
     while (cursor < layers.length && layers[cursor].at <= i) {
       const c = layers[cursor++]
-      if (end(c) <= i || (overlay(c) && p.muted[c.track])) continue
+      if (c.gap || end(c) <= i || (overlay(c) && p.muted[c.track])) continue
       const layer = overlay(c)
         ? await artwork(assets[c.asset], c, ctx, fps)
         : await stream(assets[c.asset], c, p, hasSound(c), i - c.at)

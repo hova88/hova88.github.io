@@ -1,4 +1,5 @@
 const paths = {
+  gap: 'M9 4v16M15 4v16M2 7h4v10H2M22 7h-4v10h4',
   down: 'M6 9l6 6 6-6',
   panel: 'M3 4h18v16H3zM15 4v16',
   grid: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',

@@ -11,11 +11,18 @@ export const soundLane = (c) => (c.track === 'V1' ? 'A1' : c.track)
 export function gain(p, c, frame) {
   const lane = soundLane(c)
   if (c.muted || p.muted[lane] || (p.solo && p.solo !== lane)) return 0
-  const pos = (frame - c.at) / p.fps
+  const pos = (frame - c.at + (c.fadeHead || 0)) / p.fps
   return (
     ((p.levels?.[lane] ?? 100) / 100) *
     (c.gain / 100) *
-    clamp(Math.min(c.fadeIn ? pos / c.fadeIn : 1, c.fadeOut ? (c.len / p.fps - pos) / c.fadeOut : 1), 0, 1)
+    clamp(
+      Math.min(
+        c.fadeIn ? pos / c.fadeIn : 1,
+        c.fadeOut ? (end(c) - frame + (c.fadeTail || 0)) / p.fps / c.fadeOut : 1
+      ),
+      0,
+      1
+    )
   )
 }
 export function layout(c, w, h, vw, vh) {
@@ -65,11 +72,13 @@ export function split(p, c, frame, id) {
     id,
     at: frame,
     len: end(c) - frame,
-    ...(overlay(c) ? { enter: 0 } : { src: c.src + (frame - c.at) / p.fps, fadeIn: 0 })
+    ...(c.gap ? {} : overlay(c) ? { enter: 0 } : { src: c.src + (frame - c.at) / p.fps, fadeIn: 0 })
   }
   c.len = frame - c.at
   if (overlay(c)) c.leave = 0
-  else c.fadeOut = 0
+  else if (!c.gap) c.fadeOut = 0
+  delete c.fadeTail
+  delete right.fadeHead
   p.clips.push(right)
   return right
 }
@@ -80,7 +89,7 @@ export function followShots(p, before) {
   const old = new Map(mainCuts(before).map((c) => [c.id, c]))
   const current = new Map(mainCuts(p).map((c) => [c.id, c]))
   p.clips = p.clips.filter((c) => {
-    if (c.track !== 'CC' || !c.anchor) return true
+    if (c.track !== 'CC' || !c.anchor || c.fixed) return true
     const prev = old.get(c.anchor),
       now = current.get(c.anchor)
     if (!prev) return true
@@ -101,7 +110,7 @@ export function divideCaptions(p, left, right, nextId) {
 }
 export function anchorCaption(p, c) {
   if (c.track !== 'CC') return
-  const parent = mainCuts(p).find((v) => v.at <= c.at && end(v) >= end(c))
+  const parent = !c.fixed && mainCuts(p).find((v) => !v.gap && v.at <= c.at && end(v) >= end(c))
   if (parent) c.anchor = parent.id
   else delete c.anchor
 }

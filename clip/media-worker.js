@@ -48,14 +48,16 @@ async function inspect(file) {
   }
 }
 
-async function thumbnails({ start, span, count, id }) {
+async function thumbnails({ start, span, framesInView, count, id }) {
   revision = id
   frames ??= new CanvasSink(video, { width: 384, poolSize: 1 })
   const meta = { metadataOnly: true }
   // Decode local windows in order. For long films, give every tile a
   // keyframe first, then fill the remaining positions at low resolution.
   // 24 tiles x 5 samples x 384x216 RGBA stays below 40 MB for 16:9.
-  const stride = span <= 30 || span > 60 ? 5 : 1
+  // At frame zoom every tile can already represent a distinct frame.
+  // Do not decode that frame five times for the hover cache.
+  const stride = (span <= 30 || span > 60) && framesInView >= count * 5 ? 5 : 1
   const n = count * stride
   const all = Array.from({ length: n }, (_, i) => i)
   let received = false
@@ -135,7 +137,9 @@ async function encode({ file, start, end, size, sound }) {
     tracks: 'primary',
     trim: { start: from, end: to },
     video: { codec: 'avc', width, height, fit: 'fill', bitrate, forceTranscode: true },
-    audio: sound ? { codec: 'aac', numberOfChannels: 2, bitrate: 192000, forceTranscode: true } : { discard: true }
+    audio: sound
+      ? { codec: 'aac', numberOfChannels: 2, bitrate: 192000, forceTranscode: true }
+      : { discard: true }
   })
   if (
     !conversion.isValid ||
@@ -156,10 +160,14 @@ onmessage = async ({ data }) => {
     }
     if (data.action === 'assisted') {
       const received = await thumbnails(data)
-      if (!received && revision === data.id) postMessage({ id: data.id, fallback: true })
+      if (revision === data.id)
+        postMessage(received ? { id: data.id, thumbnailsDone: true } : { id: data.id, fallback: true })
     }
     if (data.action === 'inspect') postMessage({ info: await inspect(data.file) })
-    if (data.action === 'view') await Promise.allSettled([thumbnails(data), waveform(data)])
+    if (data.action === 'view') {
+      await Promise.allSettled([thumbnails(data), waveform(data)])
+      if (revision === data.id) postMessage({ id: data.id, thumbnailsDone: true })
+    }
     if (data.action === 'encode') await encode(data)
   } catch (e) {
     postMessage({ id: data.id, error: e.message })

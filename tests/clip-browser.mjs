@@ -52,7 +52,12 @@ try {
       if (![new URL(url).origin, 'null'].includes(new URL(r.url()).origin)) unexpected.push(r.url())
     })
     p.on('pageerror', (e) => unexpected.push(e.message))
+    p.on('response', (res) => {
+      if (res.status() >= 400 && ['script', 'stylesheet'].includes(res.request().resourceType()))
+        unexpected.push(res.status() + ' ' + new URL(res.url()).pathname)
+    })
     await p.goto(url)
+    assert.deepEqual(unexpected, [])
     if (url === web) await p.setInputFiles('#file', input)
     await p.waitForFunction(() => document.querySelector('#spec').innerText.includes('3840'))
     await p.click('#play')

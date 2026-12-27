@@ -138,7 +138,7 @@ npm run test:media
 
 ## Clip Studio
 
-[打开 Clip](https://hova88.github.io/clip/) · [2.1 Windows x64](https://hova88.github.io/clip/install/v2.1/ClipStudio-windows-x64.exe) · [macOS Apple 芯片](https://hova88.github.io/clip/install/v2.1/ClipStudio-mac-arm64.zip) · [macOS Intel](https://hova88.github.io/clip/install/v2.1/ClipStudio-mac-x64.zip) · [Linux x64](https://hova88.github.io/clip/install/v2.1/ClipStudio-linux-x64.zip) · [Linux ARM64](https://hova88.github.io/clip/install/v2.1/ClipStudio-linux-arm64.zip) · [SHA-256](https://hova88.github.io/clip/install/v2.1/SHA256SUMS.txt) · [历史版本 2.0](https://github.com/hova88/hova88.github.io/releases/tag/clip-v2.0.0)
+[打开 Clip](https://hova88.github.io/clip/) · [2.2 Windows x64](https://hova88.github.io/clip/install/v2.2/ClipStudio-windows-x64.exe) · [macOS Apple 芯片](https://hova88.github.io/clip/install/v2.2/ClipStudio-mac-arm64.zip) · [macOS Intel](https://hova88.github.io/clip/install/v2.2/ClipStudio-mac-x64.zip) · [Linux x64](https://hova88.github.io/clip/install/v2.2/ClipStudio-linux-x64.zip) · [Linux ARM64](https://hova88.github.io/clip/install/v2.2/ClipStudio-linux-arm64.zip) · [SHA-256](https://hova88.github.io/clip/install/v2.2/SHA256SUMS.txt) · [历史版本 2.0](https://github.com/hova88/hova88.github.io/releases/tag/clip-v2.0.0)
 
 1. 点击「本地引擎」，按系统和处理器选择安装器。Windows 运行 exe，macOS 和 Linux 解压后打开 Clip Studio。安装器未经 Windows 签名及 Apple 公证，如设备策略限制运行，仍可使用网页模式。
 2. 在本机安装页点击「安装并启动」。首次需要联网从 GitHub 下载并校验约 38–60 MB 的 FFmpeg 和 ffprobe。可以勾选登录时启动。程序只监听本机 127.0.0.1:39761。
@@ -149,11 +149,21 @@ npm run test:media
 
 ### 从一部电影开始
 
-- 打开[网页版](https://hova88.github.io/clip/)会载入可直接编辑的原创示例工程《海风来信》。拖入本机电影会切换到自己的工程。点击左上角工程名可新建空白工程或打开已有工程。建议使用桌面版 Chrome 或 Edge，网页版兼容已安装的 2.0 引擎，若想将旧安装器的离线选片页升级到完整工作台，请先退出旧引擎，打开 2.1 安装器，点击「更新已安装的离线工作台」。启动偏好与媒体组件保持不变。
-- 「选片」里用 I 和 O 标记入点和出点，出点帧不计入片段。左右方向键逐帧移动，Z 聚焦选段，R 循环预览，B 暂存到选段夹。选段夹只在当前页面保留。「单独导出选段」仅处理原片音画。
+- 打开[网页版](https://hova88.github.io/clip/)会载入可直接编辑的原创示例工程《海风来信》。拖入本机电影会切换到自己的工程。点击左上角工程名可新建空白工程或打开已有工程。建议使用桌面版 Chrome 或 Edge，网页版兼容已安装的 2.0 和 2.1 引擎。如需升级离线工作台，请先退出旧引擎，打开 2.2 安装器，点击「更新已安装的离线工作台」。启动偏好与媒体组件保持不变。
+- 在「选片」里点击时间码或按 G。播放器时间可输入 `49:32.500`，四段时码 `00:49:32:12` 则按非丢帧帧号定位。23.976、29.97 等非整数帧率下，两者会有差异。缩放时会尽量保留播放头在窗口内的位置。
+- 按 N 从当前帧新建候选区间，I 和 O 设置入点与出点，出点帧不计入片段。左右方向键逐帧移动，Z 聚焦选段，R 循环预览，B 收藏。选段夹可以命名、回看，同一部影片只需关联一次。还没开始合成也能按 Ctrl / ⌘ + S 保存选段夹。「单独导出选段」仅处理原片音画。
 - 从媒体池打开文件夹，会在同一目录匹配同名外挂字幕，例如 `scene.mkv` 和 `scene.zh.srt`。可以一起拖入视频和字幕。支持 SRT、WebVTT、ASS 和 SSA 的时间与对白，ASS 特效、矢量图形、图片字幕和压缩字幕不在支持范围内。
 - 在「字幕」里读取 MKV 内封文本字幕，存在轨道索引时按需读取字幕包。若有遗漏，可以完整扫描。输入关键词后，Enter 定位第一条结果，Shift + Enter 或右侧选段按钮选取整句。「随片剪入」会根据偏移和选段边界裁剪台词，加入主画面时同步带入字幕。
 - 点「加入合成」或按 Enter 追加选段，或从剪辑页的媒体池拖至主轨，第一段决定合成的初始帧率与画幅。按 Shift + F 可回到所选镜头对应的原片范围。4K 长片拖动时用低分辨率预览，停下后再请求清晰画面。解码、跳转和编码速度取决于硬件、格式和关键帧间隔。
+
+### 字幕与时序
+
+- 在「剪辑」里单击短字幕，外侧手柄裁边，中间拖动整条。拖动时查看操作、帧差和吸附目标，按 Esc 取消。N 开关吸附，拖动时按住 Alt 临时关闭。Z 聚焦选中范围，0 返回全览。
+- 检查器的「时序」可以直接输入入点、出点和时长，例如 `12f` 表示 12 帧。输入框内用 ↑ / ↓ 增减一帧，Enter 确认，Esc 取消。对选中的字幕或图层用逗号和句号整体前移或后移一帧，同时按 Shift 移动十帧。
+- 字幕列表支持勾选、Ctrl / ⌘ 点选、Shift 连选和全选搜索结果。「校时」按帧或毫秒移动整组，也能对齐播放头、镜头边界或 Shift + M 创建的时间标记。选择跟随镜头或固定时码，检查越界、同轨冲突和同时出现的文字。想提前第二句时，可在提示中确认缩短上一句的出点。不会自动裁掉相邻字幕。
+- 按 R 带前后余量试听。在检查器展开试听设置，调节两侧秒数或选择「仅原声」，不改变成片混音。「插入空段」显示受影响的轨道和拆分数。勾选主画面时会插入黑场和原声静音，配乐等未勾选轨道保留原时码。
+- 多选字幕即可修改颜色、位置等属性。「同步样式」默认只同步位置，可按项勾选并展开查看每条的改动。竖线、描边、阴影、底板和底板浓度可分别同步或保护。单独修改的属性自动受保护，旧工程的少数颜色可单独保留。常用组合可以保存到工程样式库。
+- 竖线、描边、阴影与半透明底可以组合。用明暗背景检查可读性，按 U 显示安全区。监看器提示当前文字与字幕的框重叠，无法自动识别原片内的人物或已压制字幕。参考线与检查提示不进入导出文件。
 
 ### 剪辑和导出
 
@@ -161,8 +171,9 @@ npm run test:media
 - 按 C 添加字幕，T 添加文字。选择片名、章节、注解或角标模板，拖入 PNG、JPEG 或 WebP 图片，在监看器直接拖动图层。画中画从选片页加入。检查器可以调整变换、字号、颜色、效果、对齐和渐变。
 - 「调色」提供六种预览、RGB 直方图和曝光、对比度、饱和度、色温、锐化、暗角。按住对比查看原片，双击滑块复位。直方图按低分辨率画面估算。监看器相机按钮可保存合成帧 PNG。
 - 原声在 A1，检查器可将其分离。在「音频」中导入配乐和音效，混音台调整 A1、A2、A3 的整轨增益、静音和独听。选中音频后在检查器调节单段音量和淡入淡出。监听静音只影响预览。
-- Ctrl / ⌘ + S 下载本机工程 `.clip.json`，其中保存剪辑、字幕、图文、调色和混音参数以及素材引用。保留原始文件，重新打开时按名称与大小关联。支持读取旧版工程。
-- 在监看器切换横屏、竖屏、方形或宽银幕画幅。导出时可选分辨率与编码质量，勾选压制字幕或另存 SRT。若配乐或图层长于主画面，导出时可选截去超出的尾段。合成在本机重新编码为 H.264 MP4，有声音时混为立体声 AAC。预估超过 350 MB 时，使用支持「直接写入本机文件」的浏览器，或缩短合成、降低分辨率。
+- Ctrl / ⌘ + S 下载本机工程 `.clip.json`，其中保存剪辑、字幕、图文、调色和混音参数以及素材引用。保留原始文件，重新打开时按名称与大小关联。支持读取 clip/1、clip/2 工程。含主轨空段或只含选段夹的工程保存为 clip/3。建议另存新版并保留旧文件。
+- 在监看器切换横屏、竖屏、方形或宽银幕画幅。导出时选择分辨率上限和编码质量，勾选压制字幕或另存 SRT。上限不会放大画面，最终以「实际输出」的像素尺寸为准。若配乐或图层长于主画面，导出时可选截去超出的尾段。合成在本机重新编码为 H.264 MP4，有声音时混为立体声 AAC。
+- 预览需在内存暂存成片，预估超过 350 MB 时禁用。桌面 Chrome 或 Edge 可直接写入本机文件并保留当前质量，也可改用推荐的较小设置再预览。直接写入后可回放文件，或打开定位到保存目录的系统文件选择器。浏览器不会向页面提供完整路径。
 
 ### 开发和验证
 
@@ -170,4 +181,5 @@ npm run test:media
 - 媒体组件来自 [ffmpeg-static b6.1.1](https://github.com/eugeneware/ffmpeg-static/releases/tag/b6.1.1)，哈希固定在 engine/desktop/tools.go。安装器不内嵌 FFmpeg。网页依赖升级后用 `node scripts/clip-vendor.mjs` 刷新。
 - 保留 [旧版命令行模式](engine/README.txt) 供开发使用。更新后用 `bash scripts/clip-package.sh` 打包旧版并运行 `node tests/clip-browser.mjs`。使用 `node tests/compose-browser.mjs` 验证跨轨移动、工程关联、画中画、音频混合与写盘。
 - 运行 `npm test` 验证字幕解析、时间线、工程和画幅计算。运行 `node tests/clip-studio-browser.mjs` 验证拖拽、字幕检索、图文合成、调色、保存与重开，检查 PNG 和 MP4 的实际输出像素，以及所有素材始终在本地处理。
+- 运行 `node tests/clip-precision-browser.mjs` 验证 182 秒工程的短字幕、批量校时、保护与样式同步、约 50 分钟的非整数帧率选片、候选重新关联、逐帧黑场和原声、配乐导出。
 - 更换内置样片后运行 `node scripts/clip-peaks.mjs` 重新生成媒体池和时间线的预览波形。
