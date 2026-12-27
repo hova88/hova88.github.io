@@ -84,8 +84,15 @@ func install(auto bool) error {
 // media tools and startup preference, and never downgrade a newer version.
 func canRefresh() bool {
 	data, err := os.ReadFile(filepath.Join(home, "installed-v2"))
-	installed := strings.TrimSpace(string(data))
-	return err == nil && (installed == "2" || installed == "2.1.0" || installed == "2.2.0" || installed == "2.2.1" || installed == "2.3.0") && ready()
+	if err != nil {
+		return false
+	}
+	switch strings.TrimSpace(string(data)) {
+	case "2", "2.1.0", "2.2.0", "2.2.1", "2.3.0", "2.3.1":
+		return ready()
+	default:
+		return false
+	}
 }
 func markInstalled() error {
 	return writeFile(filepath.Join(home, "installed-v2"), strings.NewReader(version), 0600)

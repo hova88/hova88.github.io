@@ -16,7 +16,7 @@ import {
 import { end, length, gain, layout, pageLayout, tracks } from './model.js'
 import { alpha, letters, overlay, place, textSurface, bitRate } from './art.js'
 import { poseAt, maxZoom } from './motion.js'
-import { previewMB } from './delivery.js'
+import { previewMB, audibleSource } from './delivery.js'
 import { gradingSurface, hasGrade } from './color.js'
 import { readVoiceEnvelope } from './voice-wave.js'
 
@@ -233,7 +233,7 @@ async function stream(asset, c, p, audible, offset = 0) {
   }
 }
 
-async function render({ p, assets, width, height, handle, quality = 'standard', still }) {
+async function render({ p, assets, width, height, handle, quality = 'standard', still }, makeMaster) {
   const snapshot = Number.isInteger(still)
   const canvas = new OffscreenCanvas(width, height),
     ctx = canvas.getContext('2d', { alpha: false })
@@ -241,24 +241,18 @@ async function render({ p, assets, width, height, handle, quality = 'standard', 
   const grade = () => (filter ??= gradingSurface())
   const frames = length(p),
     fps = p.fps
-  const hasSound = (c) =>
-    !snapshot &&
-    !c.gap &&
-    !overlay(c) &&
-    assets[c.asset].audio &&
-    !c.muted &&
-    c.gain > 0 &&
-    gain(p, c, c.at + c.len / 2) > 0
+  const hasSound = (c) => !snapshot && audibleSource(p, assets, c)
   const audio = p.clips.some(hasSound)
+  const master = makeMaster?.({ width, height, fps, frames, audio, rate })
   const bitrate = bitRate(width, height, quality, fps)
   if (!snapshot && !handle && ((frames / fps) * (bitrate + 192000)) / 8 > previewMB * 1e6)
     throw Error('预览会占用超过 350 MB 内存，请直接写入本机文件或降低码率。')
-  if (audio && !(await canEncodeAudio('aac'))) {
+  if (!master && audio && !(await canEncodeAudio('aac'))) {
     const { registerAacEncoder } = await import('/assets/vendor/aac.js')
     registerAacEncoder()
   }
   let target, out, video, music
-  if (!snapshot) {
+  if (!snapshot && !master) {
     target = handle
       ? new StreamTarget(await handle.createWritable(), { chunked: true, chunkSize: 4194304 })
       : new BufferTarget()
@@ -321,6 +315,13 @@ async function render({ p, assets, width, height, handle, quality = 'standard', 
       postMessage({ image })
       return
     }
+    if (master) {
+      // RGB goes straight to the local master. Held frames re-use the last
+      // bitmap, while narration stays on the sample clock for every frame.
+      await master.add(redraw ? ctx.getImageData(0, 0, width, height).data : null, data)
+      if (i % 4 === 0) postMessage({ progress: (i + 1) / frames, bytes: master.size })
+      continue
+    }
     await video.add(i / fps, 1 / fps)
     if (audio) {
       for (let k = 0; k < data.length; k++) data[k] = Math.max(-1, Math.min(1, data[k]))
@@ -336,9 +337,10 @@ async function render({ p, assets, width, height, handle, quality = 'standard', 
     }
     if (i % 4 === 0) postMessage({ progress: (i + 1) / frames })
   }
-  await out.finalize()
+  if (master) await master.finish()
+  else await out.finalize()
   filter?.close()
-  if (handle) postMessage({ saved: true })
+  if (handle) postMessage({ saved: true, bytes: master?.size })
   else postMessage({ result: target.buffer }, [target.buffer])
 }
 onmessage = async ({ data }) => {
@@ -348,6 +350,7 @@ onmessage = async ({ data }) => {
     done?.(data.pageResult)
     return
   }
+  let masterStream
   try {
     if (data.poster) {
       await poster(data.poster)
@@ -355,8 +358,17 @@ onmessage = async ({ data }) => {
     } else if (data.asset) {
       await analyze(data)
       postMessage({ done: true })
+    } else if (data.master) {
+      if (!data.handle || data.still !== undefined) throw Error('无损母版需要直接写入本机文件。')
+      const { masterWriter } = await import('./master.js')
+      masterStream = await data.handle.createWritable()
+      await render(data, (options) => masterWriter(masterStream, options))
     } else await render(data)
   } catch (e) {
-    postMessage({ error: e.message })
+    await masterStream?.abort().catch(() => {})
+    const storageFailure = ['QuotaExceededError', 'NotAllowedError', 'NoModificationAllowedError'].includes(
+      e.name
+    )
+    postMessage({ error: (data.handle && storageFailure ? '请检查磁盘空间和写入权限。' : '') + e.message })
   }
 }

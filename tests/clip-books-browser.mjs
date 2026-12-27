@@ -561,6 +561,61 @@ try {
   for (const [i, c] of cuts.entries()) {
     for (const at of [c.at, end(c) - 1]) assert(rgb(at, 159, 8)[i] > 200, 'Wrong page at ' + at)
   }
+  // Exercise the actual direct-to-file path with a real OPFS writer. Require
+  // pixel and PCM identity after decoding in a separate implementation.
+  await p.evaluate(() => {
+    window.showSaveFilePicker = async (opts) => {
+      window.masterType = opts.types[0].accept
+      window.masterName = opts.suggestedName
+      return (await navigator.storage.getDirectory()).getFileHandle('proof.mov', { create: true })
+    }
+  })
+  await click('deliver')
+  assert.equal(await p.inputValue('#movieFormat'), 'mp4')
+  await select('movieFormat', 'mov')
+  assert.equal(await p.innerText('#movieType'), 'MOV')
+  assert(await p.isHidden('#bounce'))
+  assert(await p.isHidden('#bitrate'))
+  await select('movieFormat', 'mp4')
+  assert(await p.isVisible('#bounce'))
+  assert(await p.isVisible('#bitrate'))
+  await select('movieFormat', 'mov')
+  await click('streamOut')
+  await p.waitForSelector('#savedName', { timeout: 120000 })
+  assert(await p.isHidden('#viewSaved'))
+  assert.equal(await p.innerText('#savedName'), 'proof.mov')
+  assert.match(await p.evaluate(() => window.masterName), /\.mov$/)
+  assert.deepEqual(await p.evaluate(() => window.masterType), { 'video/quicktime': ['.mov'] })
+  const direct = p.waitForEvent('download')
+  await p.evaluate(async () => {
+    const root = await navigator.storage.getDirectory()
+    const file = await (await root.getFileHandle('proof.mov')).getFile()
+    const link = document.createElement('a')
+    link.download = file.name
+    link.href = URL.createObjectURL(file)
+    link.click()
+  })
+  const master = path('proof.mov')
+  await (await direct).saveAs(master)
+  await click('close')
+  const [rgbTrack, pcmTrack] = JSON.parse(
+    execFileSync('ffprobe', ['-v', 'error', '-show_streams', '-of', 'json', master])
+  ).streams
+  assert.equal(rgbTrack.codec_name, 'qtrle')
+  assert.equal(rgbTrack.pix_fmt, 'rgb24')
+  assert.equal(Number(rgbTrack.nb_frames), voiceFrames)
+  assert.equal(pcmTrack.codec_name, 'pcm_s16le')
+  assert.equal(Number(pcmTrack.nb_frames), voiceFrames * 2000)
+  const firstRGB = (input) =>
+    ff('-i', input, '-an', '-frames:v', '1', '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-')
+  assert(firstRGB(master).equals(firstRGB(path('preview.png'))), 'MOV lost composition pixels')
+  const unpacked = ff('-i', master, '-vn', '-ac', '1', '-f', 's16le', '-')
+  assert(
+    unpacked.subarray(0, wav.length - 44).equals(wav.subarray(44)),
+    'MOV changed voice samples across a split'
+  )
+  assert(!unpacked.subarray(wav.length - 44).some(Boolean), 'Expected silence to the end of the last frame')
+  console.log('Verified lossless MOV against composed RGB pixels and original split microphone PCM.')
   const inset = rgb(0, 270, 38)
   assert(inset[0] > 200 && inset[1] > 200 && inset[2] < 60)
   assert(Math.max(...rgb(8, 270, 38)) < 40)

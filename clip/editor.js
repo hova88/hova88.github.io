@@ -19,7 +19,15 @@ import {
   overrideDialog,
   presetDialog
 } from './edit-dialogs.js'
-import { exportSpec, previewAlternative, previewMB } from './delivery.js'
+import {
+  exportSpec,
+  previewAlternative,
+  previewMB,
+  masterSpace,
+  fileSize,
+  fileType,
+  audibleSource
+} from './delivery.js'
 import { shiftPlan, previewBounds, trimPlan, snapDelta, overlaps, collisionMessage } from './precision.js'
 import { fields, colors, identical, protect, setEffect } from './style-tools.js'
 import { waves } from './waves.js'
@@ -3962,11 +3970,20 @@ export function editor(host) {
     const outputFrames = () => ($('stopAtVideo').checked ? videoEnd : duration())
     const disk = typeof window.showSaveFilePicker === 'function'
     $('streamOut').hidden = !disk
+    const mp4Info = $('codecInfo').textContent
     function sizes() {
+      const master = $('movieFormat').value === 'mov'
+      $('movieType').textContent = master ? 'MOV' : 'MP4'
+      $('compressionRow').hidden = master
+      $('bounce').hidden = master
+      $('streamOut').textContent = master ? '保存无损 MOV 到本机' : '直接写入本机文件'
+      $('codecInfo').textContent = master
+        ? '适合留档和后期制作。请用 VLC 或支持 QuickTime Animation 的剪辑软件打开。网页预览和直接发布请选 MP4。'
+        : mp4Info
       const cap = +$('quality').value,
         quality = $('bitrate').value
       const { width, height, bitrate, mb, tooLarge } = exportSpec(seq, outputFrames(), cap, quality)
-      const alternative = tooLarge && previewAlternative(seq, outputFrames(), cap, quality)
+      const alternative = !master && tooLarge && previewAlternative(seq, outputFrames(), cap, quality)
       $('summary').textContent =
         outputName() + '  ·  ' + tc(outputFrames()) + '  /  ' + Number(seq.fps.toFixed(3)) + ' fps'
       $('actualSize').textContent = width + ' × ' + height
@@ -3976,9 +3993,26 @@ export function editor(host) {
           ? '合成尺寸已在上限内，将按原尺寸导出。'
           : '分辨率仅设上限。') +
         '不会自动放大。' +
-        (seq.clips.some((c) => c.still)
-          ? '书页按原文件渲染，MP4 会重新编码。需无损静帧可用监看器上的相机导出 PNG。'
-          : '')
+        (master
+          ? '按实际输出尺寸逐帧保存 8 位 RGB。放大扫描件不会增加原图细节。'
+          : seq.clips.some((c) => c.still)
+            ? '书页按原文件渲染，MP4 会重新编码。需无损静帧可用监看器上的相机导出 PNG。'
+            : '')
+      if (master) {
+        const frames = outputFrames()
+        const audio = seq.clips.some((c) => c.at < frames && audibleSource(seq, assets, c))
+        const bound = fileSize(masterSpace(seq, frames, width, height, audio))
+        $('estimate').textContent = audio ? '无损 RGB · 48 kHz / 16 位 PCM' : '无损 RGB · 无音轨'
+        $('limit').hidden = false
+        $('limit').textContent = disk
+          ? '空间上限约 ' + bound + '，按最坏情况计算。静帧占用较少，连续运镜或视频可能很大。'
+          : '无损母版需要直接写入本机文件，请使用桌面版 Chrome 或 Edge。'
+        $('smaller').hidden = true
+        $('bounce').disabled = true
+        $('streamOut').classList.add('primary')
+        $('diskTip').hidden = true
+        return { width, height, master, name: outputName() + '-无损.mov' }
+      }
       $('estimate').textContent = (bitrate / 1e6).toFixed(1) + ' Mbps   ·   预计 ' + mb + ' MB   ·   H.264'
       $('limit').hidden = !tooLarge
       $('limit').textContent =
@@ -4011,7 +4045,11 @@ export function editor(host) {
       $('diskTip').hidden = !disk
       return { width, height, quality }
     }
-    $('quality').onchange = $('bitrate').onchange = $('stopAtVideo').onchange = sizes
+    $('movieFormat').onchange =
+      $('quality').onchange =
+      $('bitrate').onchange =
+      $('stopAtVideo').onchange =
+        sizes
     $('saveSRT').onclick = () =>
       downloadText(
         outputName() + '.srt',
@@ -4026,8 +4064,8 @@ export function editor(host) {
       if (e.currentTarget.id === 'streamOut') {
         try {
           params.handle = await window.showSaveFilePicker({
-            suggestedName: outputName() + '.mp4',
-            types: [{ description: 'MP4', accept: { 'video/mp4': ['.mp4'] } }]
+            suggestedName: params.name || outputName() + '.mp4',
+            types: [fileType(params.master)]
           })
         } catch (err) {
           if (err.name !== 'AbortError') {

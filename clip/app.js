@@ -1,5 +1,6 @@
 import { clock as elapsed } from './subtitles.js'
 import { editor } from './editor.js'
+import { fileSize, fileType } from './delivery.js'
 import * as bridge from './bridge.js'
 import { icon } from './icons.js'
 import { clamp, timecode, parsePosition, windowStart, minorTick } from './time.js'
@@ -7,7 +8,7 @@ const $ = (id) => document.getElementById(id)
 const movie = document.querySelector('video'),
   modal = $('modal'),
   track = $('track')
-const worker = () => new Worker('./media-worker.js?v=2.3.1', { type: 'module' })
+const worker = () => new Worker('./media-worker.js?v=2.3.2', { type: 'module' })
 const token =
   location.hostname === '127.0.0.1' && /^#[a-f0-9]{48}$/.test(location.hash) ? location.hash.slice(1) : null
 const api = token ? '/api/' + token + '/' : bridge.base
@@ -160,7 +161,7 @@ function engineDialog() {
   if (/Linux/i.test(platform))
     dl.value = /arm64|aarch64/i.test(navigator.platform) ? 'linux-arm64.zip' : 'linux-x64.zip'
   const choose = () =>
-    ($('download').href = 'https://hova88.github.io/clip/install/v2.3/ClipStudio-' + dl.value + '?v=2.3.1')
+    ($('download').href = 'https://hova88.github.io/clip/install/v2.3/ClipStudio-' + dl.value + '?v=2.3.2')
   dl.onchange = choose
   choose()
   $('download').onclick = () => {
@@ -1161,7 +1162,7 @@ function selection() {
 function encode(params) {
   locked = true
   dialog(
-    params.still !== undefined ? '正在生成画面' : '正在合成',
+    params.still !== undefined ? '正在生成画面' : params.master ? '正在写入无损母版' : '正在合成',
     '<p>正在渲染画面并混合音轨</p><progress id="progress" max="1"></progress><output id="pct"></output><button id="cancel">取消</button>'
   )
   const w = new Worker('./render.js', { type: 'module' })
@@ -1218,7 +1219,15 @@ function encode(params) {
       )
       const handle = params.handle
       $('savedName').textContent = handle.name
-      $('savedInfo').textContent = params.width + ' × ' + params.height + ' · 已写入你选择的本机文件夹'
+      $('savedInfo').textContent =
+        params.width +
+        ' × ' +
+        params.height +
+        (params.master
+          ? ' · 无损 MOV · ' + fileSize(data.bytes) + '。请用 VLC 或支持 QuickTime Animation 的软件打开。'
+          : ' · 已写入你选择的本机文件夹')
+      $('viewSaved').hidden = !!params.master
+      $('locateSaved').classList.toggle('primary', !!params.master)
       $('locateSaved').hidden = typeof window.showOpenFilePicker !== 'function'
       $('savedHelp').textContent = $('locateSaved').hidden
         ? '浏览器不提供完整路径，请在刚才选择的文件夹中查找。'
@@ -1227,7 +1236,7 @@ function encode(params) {
         try {
           await window.showOpenFilePicker({
             startIn: handle,
-            types: [{ description: 'MP4', accept: { 'video/mp4': ['.mp4'] } }]
+            types: [fileType(params.master)]
           })
         } catch (e) {
           if (e.name !== 'AbortError' && $('savedHelp'))
@@ -1265,7 +1274,8 @@ function encode(params) {
       )
     } else {
       $('progress').value = data.progress
-      $('pct').textContent = Math.round(100 * data.progress) + '%'
+      $('pct').textContent =
+        Math.round(100 * data.progress) + '%' + (data.bytes ? '  ·  ' + fileSize(data.bytes) : '')
     }
   }
   w.postMessage(params)
