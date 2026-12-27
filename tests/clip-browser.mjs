@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { once } from 'node:events'
@@ -41,6 +41,14 @@ try {
   engine = spawn(process.execPath, [join(dir, 'engine.mjs'), input], { stdio: ['ignore', 'pipe', 'inherit'] })
   const [line] = await once(engine.stdout, 'data')
   const local = line.toString().trim().split(' ').at(-1)
+  // Check lazy imports as well as scripts exercised by the current test.
+  // Shipping a file in the archive alone does not add it to the server allowlist.
+  for (const name of await readdir(join(dir, 'clip'))) {
+    if (!/\.(js|css)$/.test(name)) continue
+    const response = await fetch(new URL(name, local))
+    await response.body?.cancel()
+    assert.equal(response.status, 200, 'Unavailable packaged module ' + name)
+  }
   site.listen(0, '127.0.0.1')
   await once(site, 'listening')
   const web = 'http://127.0.0.1:' + site.address().port + '/clip/'
