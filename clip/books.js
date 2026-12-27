@@ -307,7 +307,7 @@ export function pageShelf({ openPane, stop, host, project, canDrop, drag, dropEn
         $('paperBoard').style.setProperty('--paper-ratio', size.width / size.height)
         proof.hidden = $('paperBoard').hidden = false
         ready = true
-        panels.ready(desk.current)
+        panels.ready(desk.current, size.parts ? size.parts[1].x / size.width : 0)
         desk.ready(size)
         $('paperNote').textContent = ''
         $('paperSpec').textContent =
@@ -398,7 +398,7 @@ export function pageShelf({ openPane, stop, host, project, canDrop, drag, dropEn
           (desk.paired && !cuts && !shots.at(-1).m ? ' 最后一页单独剪入。' : '') +
           (replacement && voiceEnd > duration ? '\n口播超出画面，尾段会留黑。' : '')
         plan.classList.remove('error')
-        submit.disabled = working || !ready
+        submit.disabled = working || !ready || panels.scanning
         submit.textContent = '加入 ' + pages.length + ' ' + (cuts || desk.paired ? '个镜头' : '页')
         return {
           pages,
@@ -439,7 +439,7 @@ export function pageShelf({ openPane, stop, host, project, canDrop, drag, dropEn
     $('savePanelPng').onclick = () => download(panels.selected)
     $('commitPages').onclick = async () => {
       const config = preview()
-      if (!config || working || !ready) return
+      if (!config || working || !ready || panels.scanning) return
       if (edit) {
         edit.apply(desk.current)
         $('modal').close()

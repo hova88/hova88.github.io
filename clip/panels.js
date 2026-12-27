@@ -20,10 +20,102 @@ export function panelStrip({ group, ref, draw, preview }) {
     strip = $('panelQueue')
   const draft = (group.draft ??= { items: [], cursor: -1, enabled: false })
   const history = []
-  let page, drag
+  let page, drag, seam, worker
+  const scan = $('autoPanels'),
+    tools = $('scanTools'),
+    status = $('scanStatus')
+  const order = $('scanDirection'),
+    layout = $('scanLayout'),
+    confirm = $('scanConfirm')
+  icon(scan, 'grid')
+  const belongs = (item) => page && item && sheetKey(item) === sheetKey(page)
+  let applied = { direction: order.value, layout: layout.value }
+  function stopScan() {
+    order.value = applied.direction
+    layout.value = applied.layout
+    worker?.terminate()
+    worker = undefined
+    scan.disabled = !page
+    scan.removeAttribute('aria-busy')
+    order.disabled = layout.disabled = false
+    tools.hidden = true
+    confirm.hidden = true
+  }
+  function notice(message) {
+    tools.hidden = false
+    status.textContent = message
+    layout.hidden = !page.m
+  }
+  function requestScan() {
+    if (!page || worker || scan.disabled) return
+    const count = draft.items.filter(belongs).length
+    if (!count) return detect()
+    notice('将替换本页 ' + count + ' 格')
+    confirm.hidden = false
+  }
+  function detect() {
+    if (!page || worker || scan.disabled) return
+    confirm.hidden = true
+    notice('正在识别画格…')
+    scan.disabled = order.disabled = layout.disabled = true
+    scan.setAttribute('aria-busy', 'true')
+    const chosen = { direction: order.value, layout: layout.value }
+    const fail = () => {
+      stopScan()
+      notice('识别失败，可手动框选。')
+      preview()
+    }
+    try {
+      const job = (worker = new Worker(new URL('./panel-worker.js', import.meta.url), { type: 'module' }))
+      preview()
+      const active = () => worker === job && board.isConnected && $('modal').open
+      job.onerror = () => {
+        if (active()) fail()
+      }
+      job.onmessage = ({ data: boxes }) => {
+        if (!active()) return
+        stopScan()
+        const kept = draft.items.filter((item) => !belongs(item))
+        if (!boxes.length || boxes.length + kept.length > 6000) {
+          draft.enabled = true
+          show()
+          notice(boxes.length ? '超过 6000 格，请先剪入一部分。' : '未找到清晰分隔，可手动拖框。')
+          return
+        }
+        const first = draft.items.findIndex(belongs)
+        const insertAt = first < 0 ? kept.length : first
+        kept.splice(insertAt, 0, ...boxes.map((crop) => ({ ...page, crop })))
+        draft.enabled = true
+        replace(kept, insertAt)
+        applied = chosen
+        order.value = chosen.direction
+        layout.value = chosen.layout
+        notice('本页识别到 ' + boxes.length + ' 格')
+      }
+      const options = { seam, rtl: order.value === 'rtl', layout: layout.value }
+      createImageBitmap($('paper'))
+        .then((image) => {
+          if (!active()) return image.close()
+          job.postMessage({ image, options }, [image])
+        })
+        .catch(() => {
+          if (active()) fail()
+        })
+    } catch {
+      fail()
+    }
+  }
+  scan.onclick = order.onchange = layout.onchange = requestScan
+  confirm.onclick = detect
+  $('scanCancel').onclick = () => {
+    stopScan()
+    preview()
+  }
+  $('modal').addEventListener('close', stopScan, { once: true })
   icon($('panelUndo'), 'undo')
   function save() {
-    history.push({ items: draft.items, cursor: draft.cursor })
+    stopScan()
+    history.push({ items: draft.items, cursor: draft.cursor, applied })
     if (history.length > 50) history.shift()
   }
   function choose(i) {
@@ -32,10 +124,12 @@ export function panelStrip({ group, ref, draw, preview }) {
     show()
   }
   function replace(items, i, follow = false) {
+    const visible = !tools.hidden
     save()
     draft.items = items
     draft.cursor = clamp(i, 0, items.length - 1)
     if (!items.length) draft.cursor = -1
+    if (visible && page) notice('本页 ' + items.filter(belongs).length + ' 格')
     if (follow && draft.cursor >= 0) choose(draft.cursor)
     else show()
   }
@@ -98,6 +192,12 @@ export function panelStrip({ group, ref, draw, preview }) {
     $('panelMode').textContent = '框选分镜' + (!enabled && items.length ? ' · ' + items.length : '')
     $('panelEarlier').disabled = cursor < 1
     $('panelLater').disabled = cursor < 0 || cursor === items.length - 1
+    const next = items[cursor + 1]
+    $('panelMerge').disabled = !(
+      items[cursor]?.crop &&
+      next?.crop &&
+      sheetKey(items[cursor]) === sheetKey(next)
+    )
     $('panelClear').disabled = $('panelRemove').disabled = !items.length
     $('panelUndo').disabled = !history.length
     $('panelIndex').textContent = items.length ? cursor + 1 + ' / ' + items.length : '未框选'
@@ -131,7 +231,7 @@ export function panelStrip({ group, ref, draw, preview }) {
     return [clamp((e.clientX - r.left) / r.width, 0, 1), clamp((e.clientY - r.top) / r.height, 0, 1)]
   }
   board.onpointerdown = (e) => {
-    if (!e.isPrimary || e.button !== 0 || drag || !page) return
+    if (!e.isPrimary || e.button !== 0 || drag || !page || worker) return
     e.preventDefault()
     board.setPointerCapture(e.pointerId)
     const side = e.target.dataset.side,
@@ -144,7 +244,12 @@ export function panelStrip({ group, ref, draw, preview }) {
     }
     const el = node('div', 'panelBox proposed')
     board.append(el)
-    drag = { i, point, move: move !== undefined ? crop : undefined, el }
+    const hit = draft.items.findLastIndex((item) => {
+      if (!belongs(item) || !item.crop) return false
+      const [x, y, w, h] = item.crop
+      return point[0] >= x && point[0] <= x + w && point[1] >= y && point[1] <= y + h
+    })
+    drag = { i, hit, point, move: move !== undefined ? crop : undefined, el }
   }
   board.onpointermove = (e) => {
     if (!drag || !board.hasPointerCapture(e.pointerId)) return
@@ -153,11 +258,11 @@ export function panelStrip({ group, ref, draw, preview }) {
   }
   board.onpointerup = (e) => {
     if (!drag || !board.hasPointerCapture(e.pointerId)) return
-    const { box, i, el } = drag
+    const { box, i, el, hit } = drag
     el.remove()
     drag = null
     if (!box || box[2] < 0.01 || box[3] < 0.01) {
-      if (i >= 0) choose(i)
+      if (i >= 0 || hit >= 0) choose(i >= 0 ? i : hit)
       return
     }
     if (i < 0) add([box])
@@ -172,6 +277,7 @@ export function panelStrip({ group, ref, draw, preview }) {
     drag = null
   }
   $('wholeMode').onclick = () => {
+    stopScan()
     draft.enabled = false
     show()
   }
@@ -185,6 +291,20 @@ export function panelStrip({ group, ref, draw, preview }) {
   }
   $('panelEarlier').onclick = () => move(-1)
   $('panelLater').onclick = () => move(1)
+  $('panelMerge').onclick = () => {
+    const { items, cursor } = draft
+    const a = items[cursor],
+      b = items[cursor + 1]
+    if (!a?.crop || !b?.crop || sheetKey(a) !== sheetKey(b)) return
+    const [x, y, w, h] = a.crop,
+      [u, v, s, t] = b.crop
+    const left = Math.min(x, u),
+      top = Math.min(y, v)
+    const crop = [left, top, Math.max(x + w, u + s) - left, Math.max(y + h, v + t) - top]
+    const next = items.slice()
+    next.splice(cursor, 2, { ...a, crop })
+    replace(next, cursor, true)
+  }
   $('panelRemove').onclick = () =>
     replace(
       draft.items.filter((_, i) => i !== draft.cursor),
@@ -194,7 +314,14 @@ export function panelStrip({ group, ref, draw, preview }) {
   $('panelClear').onclick = () => replace([], -1)
   $('panelUndo').onclick = () => {
     if (!history.length) return
-    Object.assign(draft, history.pop())
+    const visible = !tools.hidden
+    stopScan()
+    const { items, cursor, applied: previous } = history.pop()
+    Object.assign(draft, { items, cursor })
+    applied = previous
+    order.value = applied.direction
+    layout.value = applied.layout
+    if (visible && page) notice('本页 ' + items.filter(belongs).length + ' 格')
     if (draft.cursor >= 0) choose(draft.cursor)
     else show()
   }
@@ -215,8 +342,13 @@ export function panelStrip({ group, ref, draw, preview }) {
       save()
       draft.items = draft.items.map((item) => (affected(item) ? { ...sheet, crop: item.crop } : item))
     },
-    ready(n) {
+    get scanning() {
+      return !!worker
+    },
+    ready(n, fold = 0) {
       page = n
+      seam = fold
+      stopScan()
       drag = null
       $('panelFull').textContent = n?.m ? '＋ 双页' : '＋ 整页'
       $('panelFull').disabled = $('panelGrid').disabled = !n

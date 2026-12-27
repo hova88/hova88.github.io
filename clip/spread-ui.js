@@ -106,12 +106,12 @@ export function spreadDesk({ group, ref, range, draw, panels, preview, edit, ini
     $('onlyPage').textContent = paired ? '当前双页' : '当前页'
     $('wholeMode').textContent = paired ? '按双页剪入' : '按整页剪入'
     $('panelHelp').textContent = paired
-      ? '可跨中缝拖框，也可单独框选左右页。拖序号移动，拖角调整。'
-      : '在预览上依次拖框，可跨页。拖序号平移，拖角调整。'
+      ? '点画格选中，拖角微调，拖序号移动。可跨中缝拖框补格。'
+      : '点画格选中，拖角微调，拖序号移动。拖框补格，可翻页继续。'
     $('rangeHelp').textContent = paired
       ? (reverse ? '每两页一组，先右后左。' : '每两页一组，先左后右。') + '奇数末页单独保留。'
       : help
-    $('pairInfo').textContent = paired ? (reverse ? '右 → 左' : '左 → 右') : ''
+    $('pairInfo').textContent = current.m ? '左 P' + current.n + '　右 P' + current.m : ''
     $('paperPrev').title = paired ? '上一组' : '上一页'
     $('paperNext').title = paired ? '下一组' : '下一页'
   }
@@ -308,7 +308,7 @@ export function spreadDesk({ group, ref, range, draw, panels, preview, edit, ini
   $('autoJoin').onclick = async () => {
     const ticket = serial
     const active = () => root.isConnected && ticket === serial
-    $('autoJoin').disabled = true
+    $('autoJoin').disabled = $('autoPanels').disabled = true
     hint('正在检查两侧白边…')
     try {
       const left = await edgeSample(ref(current.n), true)
@@ -321,7 +321,10 @@ export function spreadDesk({ group, ref, range, draw, panels, preview, edit, ini
     } catch (e) {
       if (active()) hint(e.message)
     } finally {
-      if (active()) $('autoJoin').disabled = false
+      if (active()) {
+        $('autoJoin').disabled = false
+        $('autoPanels').disabled = panels.scanning
+      }
     }
   }
   $('takeBand').onclick = () => {

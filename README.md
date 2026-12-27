@@ -138,7 +138,7 @@ npm run test:media
 
 ## Clip Studio
 
-[打开 Clip](https://hova88.github.io/clip/) · [漫画讲解空白工作台](https://hova88.github.io/clip/?source=comic) · [2.3.3 Windows x64](https://hova88.github.io/clip/install/v2.3/ClipStudio-windows-x64.exe) · [macOS Apple 芯片](https://hova88.github.io/clip/install/v2.3/ClipStudio-mac-arm64.zip) · [macOS Intel](https://hova88.github.io/clip/install/v2.3/ClipStudio-mac-x64.zip) · [Linux x64](https://hova88.github.io/clip/install/v2.3/ClipStudio-linux-x64.zip) · [Linux ARM64](https://hova88.github.io/clip/install/v2.3/ClipStudio-linux-arm64.zip) · [SHA-256](https://hova88.github.io/clip/install/v2.3/SHA256SUMS.txt) · [历史版本 2.0](https://github.com/hova88/hova88.github.io/releases/tag/clip-v2.0.0)
+[打开 Clip](https://hova88.github.io/clip/) · [漫画讲解空白工作台](https://hova88.github.io/clip/?source=comic) · [2.3.4 Windows x64](https://hova88.github.io/clip/install/v2.3/ClipStudio-windows-x64.exe) · [macOS Apple 芯片](https://hova88.github.io/clip/install/v2.3/ClipStudio-mac-arm64.zip) · [macOS Intel](https://hova88.github.io/clip/install/v2.3/ClipStudio-mac-x64.zip) · [Linux x64](https://hova88.github.io/clip/install/v2.3/ClipStudio-linux-x64.zip) · [Linux ARM64](https://hova88.github.io/clip/install/v2.3/ClipStudio-linux-arm64.zip) · [SHA-256](https://hova88.github.io/clip/install/v2.3/SHA256SUMS.txt) · [历史版本 2.0](https://github.com/hova88/hova88.github.io/releases/tag/clip-v2.0.0)
 
 1. 点击「本地引擎」，按系统和处理器选择安装器。Windows 运行 exe，macOS 和 Linux 解压后打开 Clip Studio。安装器未经 Windows 签名及 Apple 公证，如设备策略限制运行，仍可使用网页模式。
 2. 在本机安装页点击「安装并启动」。首次需要联网从 GitHub 下载并校验约 38–60 MB 的 FFmpeg 和 ffprobe。可以勾选登录时启动。程序只监听本机 127.0.0.1:39761。
@@ -149,14 +149,16 @@ npm run test:media
 
 ### 漫画讲解与口播
 
-在桌面 Chrome 或 Edge 打开 [漫画讲解工作台](https://hova88.github.io/clip/?source=comic)，从空白时间线开始。使用书页和麦克风无需安装引擎。网页会加载本站的程序和字体，书籍、图片、文稿、麦克风输入和成片只在本机处理。需要离线工作时可使用 2.3.3 安装器内的本机工作台。
+在桌面 Chrome 或 Edge 打开 [漫画讲解工作台](https://hova88.github.io/clip/?source=comic)，从空白时间线开始。使用书页和麦克风无需安装引擎。网页会加载本站的程序和字体，书籍、图片、文稿、麦克风输入和成片只在本机处理。需要离线工作时可使用 2.3.4 安装器内的本机工作台。
 
 **拼接双页与跨页分镜**
 
 1. 打开[拼页制作](https://hova88.github.io/clip/?source=comic&layout=spread)，同时选两张图片，或打开一卷书。也可在「书页」预览里切换到「双页拼接」。图片按文件名自然排序，可补选第二张。检查左右页码，点击「互换」调整方向。选「全卷」会按顺序两两配对，奇数末页单独保留。
 2. 点击「去中缝白边」检查当前两页靠中缝的白边。用「微调」分别内裁，右页位移填负数往上、正数往下，位图单位为像素，PDF 为点。「中缝放大」可沿接缝查看局部。默认保留原始比例和尺寸，需要统一高度时勾选「等高」。裁边和对齐只影响这一对页。
-3. 点「＋ 取顶部通栏」用横贯两页的白色分隔带定位第一格。拖角修正范围，继续框出其他分镜，也可以手动跨中缝拖框。选择「保存双页 PNG」或「保存当前分镜 PNG」即可在本地取图。位图在单次渲染上限内按原图取样，PDF 按长边 4320 像素渲染。
-4. 加入时间线后，选中镜头，在检查器点「调整拼页」可重新对齐原页。调整保留已有分镜的相对取景、时长和运镜，不移动其他轨道。工程只记录引用和参数，重开时请保留两张原图或原书。
+3. 点「自动分镜」在本机识别当前单页或双页。按日漫顺序先读上方的通栏，再读右页、左页。每页从上往下，同一行从右到左，遇到跨行长格时在同一栏内顺着读完。可切换「左到右」。跨页判断有误时选「顶部通栏」保留首幅横图，或选「左右分开」分开两页。重新识别已有分镜的页面时，点「确认替换」只替换当前页的草稿，其他页保留。
+4. 在预览图上点画格，拖角调整，拖序号平移。缺一格时直接拖框新增，选中缩略图用左右箭头调序。「合并」将当前格和同页下一格合成一个矩形，误操作可撤销。翻页后可继续识别并追加，确认编号和每格秒数后点「加入」剪到时间线。识别依据是浅色分隔和拼缝，斜格、无边框、重叠分格或深色底板请手动检查。分析仅使用预览图，剪辑和导出从原页取景。
+5. 只需要上方横格时，点「＋ 取顶部通栏」用横贯两页的白色分隔带定位第一格。拖角修正范围，继续框出其他分镜，也可以手动跨中缝拖框。选择「保存双页 PNG」或「保存当前分镜 PNG」即可在本地取图。位图在单次渲染上限内按原图取样，PDF 按长边 4320 像素渲染。
+6. 加入时间线后，选中镜头，在检查器点「调整拼页」可重新对齐原页。调整保留已有分镜的相对取景、时长和运镜，不移动其他轨道。工程只记录引用和参数，重开时请保留两张原图或原书。
 
 **先铺图，再录声音**
 
@@ -185,7 +187,7 @@ npm run test:media
 
 ### 从一部电影开始
 
-- 打开[网页版](https://hova88.github.io/clip/)会载入可直接编辑的原创示例工程《海风来信》。拖入本机电影会切换到自己的工程。点击左上角工程名可新建空白工程或打开已有工程。建议使用桌面版 Chrome 或 Edge，网页版兼容已安装的 2.0 和 2.1 引擎。如需升级离线工作台，请先退出旧引擎，打开 2.3.3 安装器，点击「更新已安装的离线工作台」。启动偏好与媒体组件保持不变。
+- 打开[网页版](https://hova88.github.io/clip/)会载入可直接编辑的原创示例工程《海风来信》。拖入本机电影会切换到自己的工程。点击左上角工程名可新建空白工程或打开已有工程。建议使用桌面版 Chrome 或 Edge，网页版兼容已安装的 2.0 和 2.1 引擎。如需升级离线工作台，请先退出旧引擎，打开 2.3.4 安装器，点击「更新已安装的离线工作台」。启动偏好与媒体组件保持不变。
 - 在「选片」里点击时间码或按 G。播放器时间可输入 `49:32.500`，四段时码 `00:49:32:12` 则按非丢帧帧号定位。23.976、29.97 等非整数帧率下，两者会有差异。缩放时会尽量保留播放头在窗口内的位置。
 - 按 N 从当前帧新建候选区间，I 和 O 设置入点与出点，出点帧不计入片段。左右方向键逐帧移动，Z 聚焦选段，R 循环预览，B 收藏。选段夹可以命名、回看，同一部影片只需关联一次。还没开始合成也能按 Ctrl / ⌘ + S 保存选段夹。「单独导出选段」仅处理原片音画。
 - 从媒体池打开文件夹，会在同一目录匹配同名外挂字幕，例如 `scene.mkv` 和 `scene.zh.srt`。可以一起拖入视频和字幕。支持 SRT、WebVTT、ASS 和 SSA 的时间与对白，ASS 特效、矢量图形、图片字幕和压缩字幕不在支持范围内。

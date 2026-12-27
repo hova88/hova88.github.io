@@ -32,7 +32,7 @@ export function makeMobi({
   }
   return Buffer.concat([db, ...records])
 }
-export function makePdf(colors = ['1 0 0', '0 1 0', '0 0 1']) {
+export function makePdf(colors = ['1 0 0', '0 1 0', '0 0 1'], draw) {
   const kids = colors.map((_, i) => 3 + i * 2 + ' 0 R')
   const objects = [
     '<< /Type /Catalog /Pages 2 0 R >>',
@@ -44,11 +44,12 @@ export function makePdf(colors = ['1 0 0', '0 1 0', '0 0 1']) {
         (objects.length + 2) +
         ' 0 R >>'
     )
-    const content =
-      color +
-      ' rg 0 0 600 900 re f\n1 1 1 rg 60 450 480 300 re f\n0 0 0 rg 95 490 410 220 re f\n' +
-      color +
-      ' rg 150 540 300 120 re f\n'
+    const content = draw
+      ? draw(color)
+      : color +
+        ' rg 0 0 600 900 re f\n1 1 1 rg 60 450 480 300 re f\n0 0 0 rg 95 490 410 220 re f\n' +
+        color +
+        ' rg 150 540 300 120 re f\n'
     objects.push('<< /Length ' + content.length + ' >>\nstream\n' + content + 'endstream')
   }
   let out = '%PDF-1.4\n'

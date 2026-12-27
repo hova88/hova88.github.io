@@ -10,8 +10,8 @@
 <link rel="stylesheet" href="/assets/fonts.css">
 <link rel="stylesheet" href="./style.css">
 <link rel="stylesheet" href="./edit.css">
-<link rel="stylesheet" href="./precision.css?v=2.3.3">
-<link rel="stylesheet" href="./publishing.css?v=2.3.3">
+<link rel="stylesheet" href="./precision.css?v=2.3.4">
+<link rel="stylesheet" href="./publishing.css?v=2.3.4">
 <link rel="icon" href="./mark.svg">
 </head>
 <body>
@@ -319,7 +319,19 @@
        </div>
        <button id="addMate" hidden>补选一张图片</button>
        <span id="pairInfo"></span>
-       <button id="takeBand" title="查找上方横跨左右两页的画格并加入分镜" hidden>＋ 取顶部通栏</button>
+       <button id="takeBand" title="只取横跨两页的第一个画格" hidden>＋ 取顶部通栏</button>
+       <button id="autoPanels" title="识别当前预览的画格，按日漫顺序生成可编辑分镜" disabled>自动分镜</button>
+     </div>
+     <div id="scanTools" hidden>
+       <span id="scanStatus" role="status"></span>
+       <select id="scanDirection" aria-label="分镜阅读方向" title="同一行内的阅读方向">
+         <option value="rtl">日漫 · 右到左</option><option value="ltr">左到右</option>
+       </select>
+       <select id="scanLayout" aria-label="跨页画格处理" title="跨页画格处理">
+         <option value="auto">自动判断跨页</option><option value="top">顶部通栏</option><option value="pages">左右分开</option>
+       </select>
+       <button id="scanConfirm" hidden>确认替换</button>
+       <button id="scanCancel" aria-label="关闭分镜设置" title="关闭分镜设置">×</button>
      </div>
      <div class="paperView">
       <div id="paperBoard" hidden><canvas id="paper"></canvas><div id="panelInk" hidden aria-label="在书页上拖框选取分镜"></div></div>
@@ -365,7 +377,7 @@
       </select><button id="panelFull">＋ 整页</button><button id="panelUndo" aria-label="撤销上一步分镜" title="撤销上一步分镜" disabled></button></div>
       <small id="panelHelp">在预览上依次拖框，可跨页。拖序号平移，拖角调整。</small>
       <div id="panelQueue" aria-label="分镜顺序"></div>
-      <div id="panelReorder"><span id="panelIndex" class="mono"></span><button id="panelEarlier" title="上移一格" aria-label="上移一格">←</button><button id="panelLater" title="下移一格" aria-label="下移一格">→</button><button id="panelRemove">删除</button><button id="panelClear">清空</button></div>
+      <div id="panelReorder"><span id="panelIndex" class="mono"></span><button id="panelEarlier" title="上移一格" aria-label="上移一格">←</button><button id="panelLater" title="下移一格" aria-label="下移一格">→</button><button id="panelMerge" title="将当前格与同页的下一格合成一个取景框">合并</button><button id="panelRemove">删除</button><button id="panelClear">清空</button></div>
     </div>
     <div id="wholePages">
     <div class="sheetHeading"><label id="rangeLabel" for="pageRange">加入页码</label><button id="onlyPage">当前页</button><button id="everyPage">全卷</button></div>
@@ -457,7 +469,7 @@
 </template>
 <template id="install">
   <p>下载后打开安装器，点击「安装并启动」。首次安装会自动下载约 38–60 MB 媒体组件，无需手动安装依赖。</p>
-  <small>2.3.3 支持 PDF、MOBI、双页拼接、跨页分镜、图页运镜、提词录音和无损 MOV 导出。网页版可直接使用，兼容 2.x 引擎。更新离线版时，请先退出旧引擎再启动新版。</small>
+  <small>2.3.4 支持 PDF、MOBI、双页拼接、自动分镜、图页运镜、提词录音和无损 MOV 导出。网页版可直接使用，兼容 2.x 引擎。更新离线版时，请先退出旧引擎再启动新版。</small>
   <select id="platform" aria-label="操作系统">
     <option value="windows-x64.exe">Windows · x64</option>
     <option value="mac-arm64.zip">macOS · Apple 芯片</option>
@@ -470,5 +482,5 @@
   <p>可勾选「登录电脑时启动」。浏览器首次询问时允许访问本地网络。若浏览器限制连接，可在安装器内打开本机工作台。</p>
   <small>安装器未签名，macOS 及 Windows 可能提示验证。原片和导出文件始终留在本机。</small>
 </template>
-<script type="module" src="./app.js?v=2.3.3"></script>
+<script type="module" src="./app.js?v=2.3.4"></script>
 </body></html>
