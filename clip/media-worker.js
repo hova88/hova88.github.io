@@ -19,13 +19,16 @@ let source,
   packets,
   first,
   revision = 0
-async function inspect(file) {
+async function openSource(file) {
   source = new Input({ source: new BlobSource(file), formats: ALL_FORMATS })
   video = await source.getPrimaryVideoTrack()
   if (!video) throw Error('找不到视频轨道')
-  audio = await source.getPrimaryAudioTrack()
   first = await video.getFirstTimestamp()
   packets = new EncodedPacketSink(video)
+}
+async function inspect(file) {
+  await openSource(file)
+  audio = await source.getPrimaryAudioTrack()
   const stats = await video.computePacketStats(120)
   // Millisecond timebases (notably Matroska) round individual frame durations.
   const raw = stats.averagePacketRate
@@ -49,23 +52,38 @@ async function thumbnails({ start, span, count, id }) {
   revision = id
   frames ??= new CanvasSink(video, { width: 384, poolSize: 1 })
   const meta = { metadataOnly: true }
-  // Reuse decoded GOPs for nearby frames. Cap the dense scrub cache at
-  // 120 thumbnails and only generate it for a short, visible window.
-  const stride = span <= 30 ? 5 : 1
-  const times = []
-  for (let i = 0; i < count * stride && revision === id; i++) {
-    let t = first + start + (span * (i + 0.5)) / (count * stride)
-    if (span > 60) t = (await packets.getKeyPacket(t, meta))?.timestamp ?? t
-    times.push(t)
+  // Decode local windows in order. For long films, give every tile a
+  // keyframe first, then fill the remaining positions at low resolution.
+  // 24 tiles x 5 samples x 384x216 RGBA stays below 40 MB for 16:9.
+  const stride = span <= 30 || span > 60 ? 5 : 1
+  const n = count * stride
+  const all = Array.from({ length: n }, (_, i) => i)
+  let received = false
+  async function draw(indices) {
+    const times = []
+    for (const i of indices) {
+      if (revision !== id) return
+      let time = first + start + (span * (i + 0.5)) / n
+      if (span > 60) time = (await packets.getKeyPacket(time, meta))?.timestamp ?? time
+      times.push(time)
+    }
+    let cursor = 0
+    for await (const item of frames.canvasesAtTimestamps(times)) {
+      if (id !== revision) return
+      const i = indices[cursor++]
+      if (!item) continue
+      const bitmap = await createImageBitmap(item.canvas)
+      received = true
+      postMessage({ id, i, bitmap, stride }, [bitmap])
+    }
   }
-  let idx = 0
-  for await (const item of frames.canvasesAtTimestamps(times)) {
-    if (id !== revision) return
-    const i = idx++
-    if (!item) continue
-    const bitmap = await createImageBitmap(item.canvas)
-    postMessage({ id, i, bitmap, stride }, [bitmap])
-  }
+  const mid = Math.floor(stride / 2)
+  if (span > 60) {
+    await draw(all.filter((i) => i % stride === mid))
+    const rest = all.filter((i) => i % stride !== mid)
+    for (let i = 0; i < rest.length && id === revision; i += 12) await draw(rest.slice(i, i + 12))
+  } else await draw(all)
+  return received
 }
 
 // Decode audio only for short visible windows, never scan a whole feature film.
@@ -132,10 +150,18 @@ async function encode({ file, start, end, size, sound }) {
 
 onmessage = async ({ data }) => {
   try {
+    if (data.action === 'decoder') {
+      await openSource(data.file)
+      postMessage({ supported: await video.canDecode() })
+    }
+    if (data.action === 'assisted') {
+      const received = await thumbnails(data)
+      if (!received && revision === data.id) postMessage({ id: data.id, fallback: true })
+    }
     if (data.action === 'inspect') postMessage({ info: await inspect(data.file) })
     if (data.action === 'view') await Promise.allSettled([thumbnails(data), waveform(data)])
     if (data.action === 'encode') await encode(data)
   } catch (e) {
-    postMessage({ error: e.message })
+    postMessage({ id: data.id, error: e.message })
   }
 }

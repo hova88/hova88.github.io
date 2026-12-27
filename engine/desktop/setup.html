@@ -1,36 +1,284 @@
-<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Clip Studio · 本地引擎</title>
-<style>
-body{background:#111215;color:#e9eaef;font:15px/1.75 system-ui;margin:0;padding:8vh 20px}main{max-width:510px;margin:auto;background:#191b1f;border:1px solid #303238;border-radius:14px;padding:32px}b{color:#ffbd54;font-size:17px}h1{font-size:24px;margin:22px 0 0}p,small,details{color:#b5b8c1}button,a{display:block;border:0;border-radius:6px;text-align:center;cursor:pointer;padding:12px 16px;background:#303239;color:white;text-decoration:none;font:inherit;font-weight:600;margin:12px 0}button{width:100%}a:first-of-type,#install{background:#ffbd54;color:#171717}button:disabled{opacity:.65;cursor:wait}summary{cursor:pointer}small{overflow-wrap:anywhere}input{accent-color:#ffbd54}#state{color:#ffbd54}
-</style>
-<main><b>◩　Clip Studio</b>　<small>本地引擎</small>
-<h1 id="title">正在检查组件…</h1>
-<div id="start" hidden><p>自动从 GitHub 下载并校验 FFmpeg 与 ffprobe（约 38–60 MB）。无需管理员权限。原片和成片都留在你的电脑上。</p>
-<label><input type="checkbox" id="auto"> 登录电脑时启动，打开网页即可连接</label>
-<button id="install">安装并启动</button></div>
-<div id="done" hidden><p>网页首次连接时，请允许访问本地网络。如果浏览器不支持，可以直接使用离线工作台。</p>
-<a href="https://hova88.github.io/clip/#engine" id="web">打开 Clip Studio 网页</a>
-<a href="/clip/">打开本机工作台</a>
-<details><summary>启动与卸载</summary>
-<button id="on">允许登录时启动</button><button id="off">取消登录时启动</button>
-<p>卸载时，先取消登录时启动，退出引擎，再删除以下目录及原安装文件。</p>
-<small id="path"></small><button id="quit">退出本地引擎</button></details></div>
-<p id="state"></p></main>
-<script>
-const $=id=>document.getElementById(id)
-const post=async path=>{const r=await fetch('/'+path,{method:'POST',headers:{'X-Clip-Setup':'1'}});if(!r.ok)throw Error(await r.text())}
-let started=false
-async function status(){
- const s=await (await fetch('/status')).json()
- $('start').hidden=s.ready;$('done').hidden=!s.ready;$('path').textContent=s.path
- $('title').textContent=s.ready?'本地引擎已启动':s.busy?'正在安装':'安装本地引擎'
- $('state').textContent=s.message
- $('install').disabled=$('auto').disabled=s.busy
- if(s.busy)setTimeout(()=>status().catch(fail),650)
- else if(s.ready&&started)location.replace($('web').href)
-}
-function fail(e){$('state').textContent='操作未完成，请重新打开安装器。'+e.message}
-$('install').onclick=async()=>{started=true;$('install').disabled=true;try{await post('install?auto='+Number($('auto').checked));await status()}catch(e){fail(e)}}
-for(const id of ['on','off'])$(id).onclick=()=>post('startup?auto='+Number(id==='on')).then(()=>$('state').textContent=id==='on'?'已允许登录时启动':'已取消登录时启动').catch(fail)
-$('quit').onclick=()=>post('quit').then(()=>{$('done').hidden=true;$('title').textContent='引擎已退出';$('state').textContent='可以关闭此页。'}).catch(fail)
-status().catch(fail)
-</script></html>
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Clip Studio · 本地引擎</title>
+    <link rel="icon" href="/clip/mark.svg" />
+    <link rel="stylesheet" href="/assets/fonts.css" />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      body {
+        color-scheme: dark;
+        margin: 0;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        background: #0d0e11;
+        color: #f7f7fb;
+        padding: 25px 16px;
+        font:
+          14px/1.65 'DM Sans',
+          'PingFang SC',
+          'Microsoft YaHei',
+          system-ui,
+          sans-serif;
+      }
+      main {
+        width: min(464px, 100%);
+        min-width: 0;
+        background: #191a20;
+        border: 1px solid #31323b;
+        border-radius: 13px;
+        overflow: hidden;
+        box-shadow: 0 16px 65px #0005;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        background: #1e1f26;
+        padding: 16px 22px;
+        border-bottom: 1px solid #31323b;
+        font:
+          620 20px 'Space Grotesk',
+          sans-serif;
+        letter-spacing: -0.8px;
+      }
+      header span {
+        color: #c8c9d3;
+        font-weight: 400;
+      }
+      #version {
+        font:
+          11px 'IBM Plex Mono',
+          monospace;
+        color: #b9aaff;
+        background: #302c47;
+        margin-left: auto;
+        border-radius: 4px;
+        padding: 4px 7px;
+        letter-spacing: 0;
+      }
+      section {
+        padding: 26px;
+      }
+      h1 {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        font-size: 19px;
+        font-weight: 600;
+        margin: 0 0 10px;
+      }
+      h1:before {
+        content: '';
+        width: 8px;
+        height: 8px;
+        background: #ad9bff;
+        border-radius: 100%;
+        box-shadow: 0 0 0 4px #af99ff14;
+      }
+      .ready h1:before {
+        background: #61d5b4;
+        box-shadow: 0 0 0 4px #61d5b41c;
+      }
+      p {
+        margin: 0 0 21px;
+        color: #acafbd;
+      }
+      small {
+        font:
+          11px/1.6 'IBM Plex Mono',
+          monospace;
+        overflow-wrap: anywhere;
+        color: #a5a9b6;
+      }
+      a,
+      button {
+        display: block;
+        width: 100%;
+        margin-top: 10px;
+        padding: 10px 14px;
+        border: 1px solid #3b3d47;
+        border-radius: 6px;
+        background: #2a2b34;
+        color: #e4e4ee;
+        cursor: pointer;
+        font: inherit;
+        line-height: 1.4;
+        text-decoration: none;
+        text-align: center;
+      }
+      a:hover,
+      button:hover {
+        filter: brightness(1.16);
+      }
+      #web,
+      #install {
+        background: #8572ff;
+        border-color: #9786ff;
+        color: white;
+        font-weight: 600;
+      }
+      #web span {
+        margin-left: 6px;
+      }
+      label {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        margin: 22px 0 16px;
+        font-size: 13px;
+        color: #cecfd8;
+      }
+      input {
+        accent-color: #8872ff;
+        width: 16px;
+        height: 16px;
+        margin: 0;
+      }
+      button:disabled {
+        opacity: 0.55;
+        cursor: wait;
+      }
+      summary {
+        cursor: pointer;
+        color: #bec0cb;
+        font-size: 13px;
+      }
+      details {
+        border-top: 1px solid #353640;
+        margin-top: 22px;
+        padding-top: 15px;
+      }
+      details p {
+        margin: 13px 0 7px;
+        font-size: 13px;
+      }
+      #quit {
+        background: transparent;
+        color: #f5b7ad;
+      }
+      #refresh {
+        background: #332e49;
+        color: #cfc5ff;
+        border-color: #50466e;
+      }
+      #state {
+        color: #c7bbff;
+        margin: 14px 0 0;
+        overflow-wrap: anywhere;
+      }
+      #state:empty {
+        display: none;
+      }
+      footer {
+        padding: 12px 24px;
+        background: #14151a;
+        color: #9ea1ae;
+        font-size: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <img src="/clip/mark.svg" width="25" height="25" alt="" />
+        <div>Clip <span>Studio</span></div>
+        <small id="version">引擎</small>
+      </header>
+      <section>
+        <h1 id="title">正在检查组件…</h1>
+        <div id="start" hidden>
+          <p>首次安装会从 GitHub 下载并校验约 38–60 MB 的 FFmpeg 和 ffprobe。无需手动配置依赖。</p>
+          <label><input type="checkbox" id="auto" />登录时自动启动，打开网页即可连接</label>
+          <button id="install">安装并启动</button>
+        </div>
+        <div id="done" hidden>
+          <p>首次连接时，请允许浏览器访问本地网络。离线时可以直接打开本机工作台。</p>
+          <a href="https://hova88.github.io/clip/#engine" id="web">打开网页版 <span>↗</span></a>
+          <a href="/clip/">打开本机工作台</a>
+          <button id="refresh" hidden>更新已安装的离线工作台</button>
+          <details>
+            <summary>启动、退出与卸载</summary>
+            <button id="on">允许登录时启动</button>
+            <button id="off">取消登录时启动</button>
+            <p>卸载前请取消登录启动并退出引擎，再删除下方目录和原安装文件。</p>
+            <small id="path"></small>
+            <button id="quit">退出本地引擎</button>
+          </details>
+        </div>
+        <p id="state" role="status"></p>
+      </section>
+      <footer>本机处理 · 影片与导出文件保留在这台电脑</footer>
+    </main>
+    <script>
+      const $ = (id) => document.getElementById(id)
+      const post = async (path) => {
+        const r = await fetch('/' + path, { method: 'POST', headers: { 'X-Clip-Setup': '1' } })
+        if (!r.ok) throw Error(await r.text())
+      }
+      let started = false
+      async function status() {
+        const s = await (await fetch('/status')).json()
+        document.body.classList.toggle('ready', s.ready)
+        $('version').textContent = 'v' + s.version
+        $('start').hidden = s.ready
+        $('done').hidden = !s.ready
+        $('refresh').hidden = !s.refresh
+        $('path').textContent = s.path
+        $('title').textContent = s.ready ? '本地引擎已启动' : s.busy ? '正在安装' : '安装本地引擎'
+        $('state').textContent = s.message
+        $('install').disabled = $('auto').disabled = s.busy
+        if (s.busy) setTimeout(() => status().catch(fail), 650)
+        else if (s.ready && started) location.replace($('web').href)
+      }
+      function fail(e) {
+        $('state').textContent = '操作未完成，请重新打开安装器。' + e.message
+      }
+      $('install').onclick = async () => {
+        started = true
+        $('install').disabled = true
+        try {
+          await post('install?auto=' + Number($('auto').checked))
+          await status()
+        } catch (e) {
+          $('install').disabled = false
+          fail(e)
+        }
+      }
+      $('refresh').onclick = async () => {
+        $('refresh').disabled = true
+        try {
+          await post('refresh')
+          $('refresh').hidden = true
+          $('state').textContent = '离线工作台已更新，保留原来的启动设置。'
+        } catch (e) {
+          $('refresh').disabled = false
+          fail(e)
+        }
+      }
+      for (const id of ['on', 'off'])
+        $(id).onclick = () =>
+          post('startup?auto=' + Number(id === 'on'))
+            .then(() => ($('state').textContent = id === 'on' ? '已允许登录时启动' : '已取消登录时启动'))
+            .catch(fail)
+      $('quit').onclick = () =>
+        post('quit')
+          .then(() => {
+            document.body.classList.remove('ready')
+            $('done').hidden = true
+            $('title').textContent = '引擎已退出'
+            $('state').textContent = '可以关闭此页。'
+          })
+          .catch(fail)
+      status().catch(fail)
+    </script>
+  </body>
+</html>

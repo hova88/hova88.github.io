@@ -20,6 +20,7 @@ const types = {
   '.txt': 'text/plain; charset=utf-8',
   '.md': 'text/plain; charset=utf-8',
   '.mp4': 'video/mp4',
+  '.m4a': 'audio/mp4',
   '.zip': 'application/zip',
   '.mp3': 'audio/mpeg',
   '.bin': 'application/octet-stream'

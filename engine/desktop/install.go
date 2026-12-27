@@ -71,6 +71,25 @@ func install(auto bool) error {
 			return e
 		}
 	}
+	if err := copyEngine(); err != nil {
+		return err
+	}
+	if e := shortcut(auto); e != nil {
+		return fmt.Errorf("登录启动设置失败，请取消勾选重试：%v", e)
+	}
+	return markInstalled()
+}
+
+// The original installer wrote "2" here. Keep its verified media tools
+// and startup preference when the user chooses to refresh the offline UI.
+func canRefresh() bool {
+	data, err := os.ReadFile(filepath.Join(home, "installed-v2"))
+	return err == nil && strings.TrimSpace(string(data)) == "2" && ready()
+}
+func markInstalled() error {
+	return writeFile(filepath.Join(home, "installed-v2"), strings.NewReader(version), 0600)
+}
+func copyEngine() error {
 	src, e := os.Executable()
 	if e != nil {
 		return e
@@ -85,10 +104,7 @@ func install(auto bool) error {
 			return e
 		}
 	}
-	if e = shortcut(auto); e != nil {
-		return fmt.Errorf("登录启动设置失败，请取消勾选重试：%v", e)
-	}
-	return writeFile(filepath.Join(home, "installed-v2"), strings.NewReader("2"), 0600)
+	return nil
 }
 func management(w http.ResponseWriter, r *http.Request) {
 	if r.Header.Get("Origin") != "" && r.Header.Get("Origin") != local {
@@ -104,7 +120,7 @@ func management(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/status" {
 		installMu.Lock()
 		defer installMu.Unlock()
-		json.NewEncoder(w).Encode(map[string]any{"ready": ready(), "busy": installing, "message": state, "version": version, "path": home})
+		json.NewEncoder(w).Encode(map[string]any{"ready": ready(), "refresh": canRefresh(), "busy": installing, "message": state, "version": version, "path": home})
 		return
 	}
 	if r.Method != "POST" || r.Header.Get("Origin") != local || r.Header.Get("X-Clip-Setup") != "1" {
@@ -131,6 +147,20 @@ func management(w http.ResponseWriter, r *http.Request) {
 				state = err.Error()
 			}
 		}()
+	case "/refresh":
+		installMu.Lock()
+		defer installMu.Unlock()
+		if installing || !canRefresh() {
+			w.WriteHeader(http.StatusConflict)
+			return
+		}
+		if err := copyEngine(); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		if err := markInstalled(); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		}
 	case "/startup":
 		if e := shortcut(r.URL.Query().Get("auto") == "1"); e != nil {
 			http.Error(w, e.Error(), 500)

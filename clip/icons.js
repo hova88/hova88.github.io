@@ -1,4 +1,30 @@
 const paths = {
+  down: 'M6 9l6 6 6-6',
+  panel: 'M3 4h18v16H3zM15 4v16',
+  grid: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+  list: 'M3 5h2M9 5h12M3 12h2M9 12h12M3 19h2M9 19h12',
+  layers: 'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
+  pointer: 'M5 3l15 10-7 1-3 7z',
+  frame: 'M5 3v18M19 3v18M2 6h20M2 18h20M9 9h6v6H9z',
+  check: 'M4 12l5 5L20 6',
+  expand: 'M4 10V4h6M14 4h6v6M20 14v6h-6M10 20H4v-6',
+
+  cc: 'M4 4h16q2 0 2 2v12q0 2-2 2H4q-2 0-2-2V6q0-2 2-2M10 10a2.5 3 0 1 0 0 4m8-4a2.5 3 0 1 0 0 4',
+  type: 'M4 8V4h16v4M12 4v16m-4 0h8',
+  search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6',
+  color:
+    'M18 9A6 6 0 1 1 6 9a6 6 0 1 1 12 0M14 15a6 6 0 1 1-12 0 6 6 0 1 1 12 0M22 15a6 6 0 1 1-12 0 6 6 0 1 1 12 0',
+  folder: 'M2 19V5q0-1 1-1h7l2 3h8v3M2 19l3-8h17l-3 9H3z',
+  bookmark: 'M5 21V5q0-2 2-2h10q2 0 2 2v16l-7-5z',
+  picture:
+    'M4 3h16q1 0 1 1v16q0 1-1 1H4q-1 0-1-1V4q0-1 1-1zM3 18l6-6 4 4 3-3 5 5M17 8a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
+  compare: 'M12 2v20M8 5H4q-1 0-1 1v12q0 1 1 1h4M16 5h4q1 0 1 1v12q0 1-1 1h-4',
+  camera: 'M2 7h5l2-3h6l2 3h5v13H2zM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
+  guides: 'M2 7h20M2 17h20M7 2v20M17 2v20',
+  range: 'M8 4H4v16h4M16 4h4v16h-4M8 12h8',
+  eye: 'M2 12Q12-3 22 12Q12 27 2 12M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+  hide: 'M3 3l18 18M9 5Q16 3 22 12l-3 4M5 8l-3 4q6 9 13 6',
+
   film: 'M3 5h18v14H3zM8 5v14M16 5v14M3 10h5m-5 4h5m8-4h5m-5 4h5',
   cut: 'M10 7a3 3 0 1 1-6 0 3 3 0 1 1 6 0M10 17a3 3 0 1 1-6 0 3 3 0 1 1 6 0M9 9l11 11M9 15 20 4',
   keys: 'M2 5h20v14H2zM6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M8 15h8',

@@ -84,3 +84,46 @@ func TestStartupOptIn(t *testing.T) {
 		return nil
 	})
 }
+
+func TestOfflineRefreshRequiresLocalAction(t *testing.T) {
+	old := home
+	home = t.TempDir()
+	defer func() { home = old }()
+	write := func(path, data string) {
+		if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(home, "installed-v2"), "2")
+	for _, toolName := range []string{"ffmpeg", "ffprobe", "ClipStudio"} {
+		write(tool(toolName), "old")
+	}
+	api := routes(http.NotFoundHandler())
+	if !canRefresh() {
+		t.Fatal("expected refresh for original installer")
+	}
+	for _, test := range []struct {
+		origin, header string
+		want           int
+	}{
+		{site, "1", 403}, {local, "", 403}, {local, "1", 200}, {local, "1", 409},
+	} {
+		req := httptest.NewRequest("POST", local+"/refresh", nil)
+		req.Header.Set("Origin", test.origin)
+		req.Header.Set("X-Clip-Setup", test.header)
+		rec := httptest.NewRecorder()
+		api.ServeHTTP(rec, req)
+		if rec.Code != test.want {
+			t.Fatalf("refresh received %d instead of %d: %s", rec.Code, test.want, rec.Body.String())
+		}
+	}
+	if canRefresh() || !ready() {
+		t.Fatal("post-upgrade state")
+	}
+	for _, toolName := range []string{"ffmpeg", "ffprobe"} {
+		data, err := os.ReadFile(tool(toolName))
+		if err != nil || string(data) != "old" {
+			t.Fatal("replaced media tools")
+		}
+	}
+}

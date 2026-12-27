@@ -41,6 +41,7 @@ let looping = false,
   session = 0
 let skimCache = [],
   lastImage
+const nativeCache = new Map()
 let skimRequest,
   skimTime = 0,
   dragDelta = 0
@@ -74,11 +75,6 @@ function help() {
   pause()
   studio.stop()
   dialog('快捷键', $('help').innerHTML)
-  $('example').onclick = () => {
-    modal.close()
-    studio.source()
-    sample()
-  }
 }
 $('keys').onclick = help
 function engineStatus() {
@@ -122,7 +118,7 @@ function engineDialog() {
   if (/Mac/i.test(platform)) dl.value = 'mac-arm64.zip'
   if (/Linux/i.test(platform))
     dl.value = /arm64|aarch64/i.test(navigator.platform) ? 'linux-arm64.zip' : 'linux-x64.zip'
-  const choose = () => ($('download').href = 'https://hova88.github.io/clip/install/v2/ClipStudio-' + dl.value)
+  const choose = () => ($('download').href = 'https://hova88.github.io/clip/install/v2.1/ClipStudio-' + dl.value)
   dl.onchange = choose
   choose()
   $('download').onclick = () => {
@@ -178,13 +174,18 @@ async function importFile(blob) {
   await openFile(blob)
   notice('本地引擎未能读取，已尝试浏览器模式。', 4800)
 }
+let awaitingSource, assisted
 function resetSource() {
+  awaitingSource?.()
+  awaitingSource = null
   session++
   link?.abort()
   link = null
   pause()
   media = null
   reader?.terminate()
+  assisted?.cancel()
+  assisted = null
   stillRequest?.abort()
   skimRequest?.abort()
   $('quick').hidden = true
@@ -197,6 +198,11 @@ function resetSource() {
   if (url) URL.revokeObjectURL(url)
   url = file = null
   $('skim').hidden = true
+  $('skim').removeAttribute('src')
+  if (previewURL) URL.revokeObjectURL(previewURL)
+  previewURL = null
+  for (const image of nativeCache.values()) image.close()
+  nativeCache.clear()
   if (skimCache.length) skimCache.forEach((img) => img.close())
   else grid.forEach((img) => img.close())
   skimCache = []
@@ -208,6 +214,8 @@ function resetSource() {
   at = 0
   offset = 0
   drag = null
+  $('noMedia').hidden = true
+  $('sourceCC').hidden = true
   $('zoom').value = 0
   $('export').disabled = true
   notice('正在读取本地索引…', 0)
@@ -215,12 +223,16 @@ function resetSource() {
 }
 function setup(info, name, demo = false) {
   media = info
+  setSourceControls(true)
+  if (info.id && file && typeof VideoDecoder !== 'undefined') assisted = previewDecoder(file)
   fps = info.fps
   total = Math.max(1, Math.round(info.seconds * fps))
   span = total
-  a = demo ? 72 : 0
-  b = demo ? 288 : Math.min(total, Math.round(15 * fps))
-  at = demo ? 120 : 0
+  demo = !!demo
+  const legacy = demo && name === 'Afterglow.mp4'
+  a = legacy ? 72 : 0
+  b = legacy ? 288 : Math.min(total, Math.round(15 * fps))
+  at = legacy ? 120 : 0
   const range = studio.loadSource(file, info, demo)
   autoOut = !demo
   if (range) {
@@ -244,43 +256,109 @@ function setup(info, name, demo = false) {
   loadGrid()
   seek(at)
 }
+function setSourceControls(ready) {
+  for (const id of ['controls', 'trimPanel', 'timeline']) $(id).inert = !ready
+  $('trim').classList.toggle('emptySource', !ready)
+}
 function failed(reason) {
   notice(reason + '。请检查文件或使用本地引擎。', 0)
+}
+function acceptPreview(data) {
+  if (data.id !== revision) {
+    data.bitmap?.close()
+    return
+  }
+  if (data.bitmap) {
+    studio.thumb(data.bitmap)
+    if (!skimCache.length) skimCache = new Array(grid.length * data.stride)
+    skimCache[data.i] = data.bitmap
+    if (data.i % data.stride === Math.floor(data.stride / 2)) {
+      grid[Math.floor(data.i / data.stride)] = data.bitmap
+      drawFilm()
+    }
+  }
+  if (data.peaks) {
+    peaks = data.peaks
+    drawWave()
+  }
+}
+// When the browser supports the codec, let WebCodecs populate the scrub
+// cache. FFmpeg still handles accurate stills, playback and native exports.
+function previewDecoder(file) {
+  const decoder = worker()
+  const source = session
+  let settle,
+    closed = false
+  const ready = new Promise((resolve) => {
+    settle = resolve
+  })
+  function cancel() {
+    closed = true
+    clearTimeout(timer)
+    decoder.terminate()
+    settle(false)
+  }
+  function fallback() {
+    if (closed) return
+    const loaded = assisted?.started
+    cancel()
+    if (source === session) {
+      assisted = null
+      if (loaded) loadGrid()
+    }
+  }
+  const timer = setTimeout(fallback, 1800)
+  decoder.onerror = fallback
+  decoder.onmessage = ({ data }) => {
+    if (closed || source !== session) {
+      data.bitmap?.close()
+      return
+    }
+    if (data.supported !== undefined) {
+      if (!data.supported) {
+        fallback()
+        return
+      }
+      clearTimeout(timer)
+      settle(true)
+    } else if (data.fallback || data.error) {
+      if (data.id === undefined || data.id === revision) fallback()
+    } else acceptPreview(data)
+  }
+  decoder.postMessage({ action: 'decoder', file })
+  return { ready, decoder, cancel, started: false }
 }
 async function openFile(blob, demo = false) {
   if (locked) return
   const id = resetSource()
   file = blob
   reader = worker()
-  reader.onerror = () => failed('当前浏览器不支持媒体处理')
+  const ready = new Promise((resolve) => {
+    awaitingSource = resolve
+  })
+  reader.onerror = () => {
+    if (id === session) {
+      failed('当前浏览器不支持媒体处理')
+      awaitingSource?.()
+    }
+  }
   reader.onmessage = ({ data }) => {
     if (id !== session) return
-    if (data.error) return failed(data.error)
+    if (data.error) {
+      awaitingSource?.()
+      return failed(data.error)
+    }
     if (data.info) {
+      awaitingSource?.()
       if (!(data.info.seconds > 0 && Number.isFinite(data.info.seconds))) return failed('无法读取时长')
       setup(data.info, blob.name, demo)
       return
     }
-    if (data.id !== revision) {
-      data.bitmap?.close()
-      return
-    }
-    if (data.bitmap) {
-      studio.thumb(data.bitmap)
-      if (!skimCache.length) skimCache = new Array(grid.length * data.stride)
-      skimCache[data.i] = data.bitmap
-      if (data.i % data.stride === Math.floor(data.stride / 2)) {
-        grid[Math.floor(data.i / data.stride)] = data.bitmap
-        drawFilm()
-      }
-    }
-    if (data.peaks) {
-      peaks = data.peaks
-      drawWave()
-    }
+    acceptPreview(data)
   }
   movie.src = url = URL.createObjectURL(blob)
   reader.postMessage({ action: 'inspect', file })
+  await ready
 }
 async function sample() {
   const id = session
@@ -312,6 +390,7 @@ $('file').onchange = (e) => {
   e.target.value = ''
 }
 document.ondragover = (e) => {
+  if (!e.dataTransfer.types.includes('Files')) return
   e.preventDefault()
   if (!modal.open) $('drop').hidden = false
 }
@@ -328,6 +407,31 @@ document.ondrop = (e) => {
 
 // During rapid scrubbing show the nearest cached still immediately. Only the
 // last seek reaches the full-resolution decoder once the pointer settles.
+function cachedPreview(frame) {
+  const f = fraction(frame)
+  const index = clamp(Math.floor(f * grid.length), 0, grid.length - 1)
+  let image = skimCache[Math.floor(f * skimCache.length)] || grid[index]
+  if (!media.id || (assisted?.started && image)) return image
+  let distance = image ? Math.abs((index + 0.5) / grid.length - f) * span : span * 0.16
+  for (const [n, bitmap] of nativeCache) {
+    if (Math.abs(n - frame) < distance) {
+      distance = Math.abs(n - frame)
+      image = bitmap
+    }
+  }
+  return image
+}
+function displayPreview(image) {
+  if (!image || (lastImage === image && !$('quick').hidden)) return
+  lastImage = image
+  const canvas = $('quick')
+  if (canvas.width !== image.width || canvas.height !== image.height) {
+    canvas.width = image.width
+    canvas.height = image.height
+  }
+  canvas.getContext('2d').drawImage(image, 0, 0)
+  canvas.hidden = false
+}
 function seek(n, fast = false) {
   if (!media) return
   at = clamp(Math.round(n), 0, total - 1)
@@ -336,25 +440,14 @@ function seek(n, fast = false) {
   clearTimeout(seekTimer)
   stillRequest?.abort()
   if (fast) {
-    const img =
-      skimCache[Math.floor(fraction(at) * skimCache.length)] ??
-      grid[clamp(Math.floor(fraction(at) * grid.length), 0, grid.length - 1)]
-    if (img && (lastImage !== img || $('quick').hidden)) {
-      lastImage = img
-      const canvas = $('quick')
-      if (canvas.width !== img.width || canvas.height !== img.height) {
-        canvas.width = img.width
-        canvas.height = img.height
-      }
-      canvas.getContext('2d').drawImage(img, 0, 0)
-      canvas.hidden = false
-    }
-    if (performance.now() - skimTime > 85) {
+    const img = cachedPreview(at)
+    displayPreview(img)
+    if (performance.now() - skimTime > 120) {
       skimTime = performance.now()
-      if (media.id && !skimRequest) skimNative(at)
+      if (media.id && !skimRequest && (!assisted?.started || !img)) skimNative(at)
       else if (!media.id && !movie.seeking && !img && movie.fastSeek) movie.fastSeek(at / fps)
     }
-    seekTimer = setTimeout(() => seek(at), 110)
+    seekTimer = setTimeout(() => seek(at), media.id ? 260 : 110)
     return
   }
   skimRequest?.abort()
@@ -370,28 +463,33 @@ movie.onseeked = () => {
     $('quick').hidden = true
 }
 async function skimNative(frame) {
+  if (nativeCache.has(frame)) return
   const req = (skimRequest = new AbortController())
   try {
     const response = await fetch(sourceURL('thumb', frame / fps), { signal: req.signal })
     if (!response.ok) return
     const img = await createImageBitmap(await response.blob())
-    if (!req.signal.aborted && drag) {
-      const canvas = $('quick')
-      canvas.width = img.width
-      canvas.height = img.height
-      canvas.getContext('2d').drawImage(img, 0, 0)
-      canvas.hidden = false
+    if (req.signal.aborted) {
+      img.close()
+      return
     }
-    img.close()
+    nativeCache.set(frame, img)
+    if (nativeCache.size > 48) {
+      const key = nativeCache.keys().next().value
+      nativeCache.get(key).close()
+      nativeCache.delete(key)
+    }
+    if (drag) displayPreview(cachedPreview(at))
   } catch {
   } finally {
-    skimRequest = null
+    if (skimRequest === req) skimRequest = null
   }
 }
 movie.onerror = () => {
   if (media && movie.hasAttribute('src')) failed('无法播放此编码')
 }
 async function nativeStill() {
+  stillRequest?.abort()
   const req = (stillRequest = new AbortController())
   try {
     const r = await fetch(sourceURL('still', at / fps), { signal: req.signal })
@@ -405,6 +503,8 @@ async function nativeStill() {
     $('quick').hidden = true
   } catch {
     if (!req.signal.aborted) failed('读取预览失败')
+  } finally {
+    if (stillRequest === req) stillRequest = null
   }
 }
 function pause() {
@@ -500,6 +600,7 @@ movie.onvolumechange = () => {
 }
 $('sound').onchange = () => ($('format').textContent = $('sound').checked ? 'MP4 / H.264 / AAC' : 'MP4 / H.264')
 function update(cursorOnly = false) {
+  studio.tick(at / fps)
   $('clock').textContent = tc(at)
   $('head').style.left = fraction(at) * 100 + '%'
   $('overview').lastChild.style.left = (at / total) * 100 + '%'
@@ -638,6 +739,18 @@ function paint() {
   drawFilm()
   drawWave()
 }
+let resumeGrid
+function waitUntilSource(signal) {
+  return new Promise((resolve) => {
+    function wake() {
+      signal.removeEventListener('abort', wake)
+      resumeGrid = null
+      resolve()
+    }
+    resumeGrid = wake
+    signal.addEventListener('abort', wake, { once: true })
+  })
+}
 async function loadGrid() {
   if (!media) return
   const count = clamp(Math.ceil(track.clientWidth / 105), 6, 24),
@@ -670,7 +783,25 @@ async function loadGrid() {
       })
       .catch(() => {})
   }
-  for (let i = 0; i < count && id === revision; i++) {
+  const assist = assisted
+  if (assist && (await assist.ready)) {
+    if (id !== revision || signal.aborted || assist !== assisted) return
+    assist.started = true
+    assist.decoder.postMessage({ action: 'assisted', start: offset / fps, span: span / fps, count, id })
+    return
+  }
+  // Fill the whole ruler progressively. Leave decoder and range requests
+  // to the playhead while it is moving or seeking to an exact frame.
+  const order = [0, count - 1]
+  for (let stride = 2; stride < count * 2; stride *= 2) {
+    for (let i = 1; i < stride; i += 2) order.push(Math.round((i * (count - 1)) / stride))
+  }
+  for (const i of new Set(order)) {
+    while (id === revision && !signal.aborted && (drag || playing || stillRequest || studio.editing())) {
+      if (studio.editing()) await waitUntilSource(signal)
+      else await new Promise((resolve) => setTimeout(resolve, 75))
+    }
+    if (id !== revision || signal.aborted) return
     try {
       const res = await fetch(sourceURL('thumb', (offset + (span * (i + 0.5)) / count) / fps), { signal })
       if (!res.ok) break
@@ -751,7 +882,7 @@ document.onkeydown = (e) => {
     e.preventDefault()
     return
   }
-  if (studio.editing() || e.ctrlKey || e.metaKey || e.altKey || e.target.matches('input,select')) return
+  if (studio.editing() || e.ctrlKey || e.metaKey || e.altKey || e.target.matches('input,select,textarea')) return
   const id = {
     ' ': 'play',
     ArrowLeft: 'back',
@@ -875,7 +1006,7 @@ function selection() {
 function encode(params) {
   locked = true
   dialog(
-    '正在合成',
+    params.still !== undefined ? '正在生成画面' : '正在合成',
     '<p>正在渲染画面并混合音轨</p><progress id="progress" max="1"></progress><output id="pct"></output><button id="cancel">取消</button>'
   )
   const w = new Worker('./render.js', { type: 'module' })
@@ -892,6 +1023,18 @@ function encode(params) {
   w.onerror = () => fail('浏览器编码失败，请尝试最新版 Chrome 或 Edge。')
   w.onmessage = ({ data }) => {
     if (data.error) return fail(data.error)
+    if (data.image) {
+      w.terminate()
+      const link = URL.createObjectURL(data.image)
+      cleanup = () => {
+        URL.revokeObjectURL(link)
+        locked = false
+      }
+      dialog('当前帧 · PNG', '<img id="framePreview" alt="合成帧"><a class="primary" id="save">保存图片到本机</a>')
+      $('framePreview').src = $('save').href = link
+      $('save').download = 'Frame-' + params.still + '.png'
+      return
+    }
     if (data.saved) {
       w.terminate()
       dialog('合成已保存', '<p></p>')
@@ -900,7 +1043,7 @@ function encode(params) {
     }
     if (data.result) {
       w.terminate()
-      result(new Blob([data.result], { type: 'video/mp4' }), 'Clip-Studio-' + Date.now() + '.mp4')
+      result(new Blob([data.result], { type: 'video/mp4' }), params.name || 'Clip-Studio-' + Date.now() + '.mp4')
     } else {
       $('progress').value = data.progress
       $('pct').textContent = Math.round(100 * data.progress) + '%'
@@ -910,14 +1053,54 @@ function encode(params) {
 }
 const studio = editor({
   pause,
+  empty: () => {
+    resetSource()
+    setSourceControls(false)
+    $('filename').lastChild.textContent = '原片监看'
+    $('filename').title = ''
+    $('sample').hidden = true
+    $('spec').textContent = ''
+    $('sourceCC').hidden = true
+    $('noMedia').hidden = false
+    notice('')
+    a = b = at = 0
+    total = span = 1
+    $('duration').textContent = tc(0)
+    update()
+    paint()
+  },
   load: (file, demo) => (demo ? openFile(file, true) : importFile(file)),
+  sourceRange(from, to, cursor = from) {
+    if (!media) return
+    resumeGrid?.()
+    if (from >= total / fps || (to !== undefined && to <= 0))
+      return notice('这句台词不在影片时间内，请检查字幕偏移。')
+    pause()
+    const start = clamp(Math.round(from * fps), 0, total - 1)
+    if (to !== undefined) {
+      a = start
+      b = clamp(Math.round(to * fps), a + 1, total)
+      autoOut = false
+      update()
+    }
+    seek(clamp(Math.round(cursor * fps), start, total - 1))
+  },
   selection,
   encode,
   dialog,
   resume: () => {
+    resumeGrid?.()
     if (media) seek(at)
   }
 })
 $('export').disabled = true
+setSourceControls(false)
 if (token) nativeOpen(false)
-else sample()
+else if (new URLSearchParams(location.search).get('source') === 'afterglow') sample()
+else {
+  movie.poster = './coast1.jpg'
+  $('filename').lastChild.textContent = '海风来信'
+  $('sample').hidden = false
+  notice('正在载入样片 · 可直接拖入本地影片', 0)
+  studio.startDemo()
+}

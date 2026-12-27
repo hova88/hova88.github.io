@@ -1,6 +1,9 @@
 import { clamp } from './time.js'
-export const tracks = ['V2', 'V1', 'A1', 'A2', 'A3']
+import { overlay } from './art.js'
+export const tracks = ['CC', 'T1', 'G1', 'V2', 'V1', 'A1', 'A2', 'A3']
 export const end = (c) => c.at + c.len
+export const limitClips = (clips, stop) =>
+  clips.filter((c) => c.at < stop).map((c) => ({ ...c, len: Math.min(c.len, stop - c.at) }))
 export const length = (project) => Math.max(0, ...project.clips.map(end))
 export const mainCuts = (p) => p.clips.filter((c) => c.track === 'V1').sort((a, b) => a.at - b.at)
 export const active = (p, t) => p.clips.filter((c) => c.at <= t && t < end(c))
@@ -10,12 +13,13 @@ export function gain(p, c, frame) {
   if (c.muted || p.muted[lane] || (p.solo && p.solo !== lane)) return 0
   const pos = (frame - c.at) / p.fps
   return (
+    ((p.levels?.[lane] ?? 100) / 100) *
     (c.gain / 100) *
     clamp(Math.min(c.fadeIn ? pos / c.fadeIn : 1, c.fadeOut ? (c.len / p.fps - pos) / c.fadeOut : 1), 0, 1)
   )
 }
 export function layout(c, w, h, vw, vh) {
-  const scale = (Math.min(w / vw, h / vh) * c.scale) / 100
+  const scale = ((c.fill ? Math.max : Math.min)(w / vw, h / vh) * c.scale) / 100
   const width = vw * scale,
     height = vh * scale
   return [((w - width) * c.x) / 100, ((h - height) * c.y) / 100, width, height]
@@ -35,6 +39,14 @@ export function nextFree(p, track, at, len, exclude) {
   return at
 }
 export function trim(c, side, frames, fps, max) {
+  if (overlay(c)) {
+    if (side === 'left') {
+      const delta = clamp(frames, -c.at, c.len - 1)
+      c.at += delta
+      c.len -= delta
+    } else c.len = clamp(c.len + frames, 1, Math.max(1, Math.round(max * fps) - c.at))
+    return
+  }
   if (side === 'left') {
     const delta = clamp(
       frames,
@@ -48,9 +60,56 @@ export function trim(c, side, frames, fps, max) {
 }
 export function split(p, c, frame, id) {
   if (!c || frame <= c.at || frame >= end(c)) return
-  const right = { ...c, id, at: frame, len: end(c) - frame, src: c.src + (frame - c.at) / p.fps, fadeIn: 0 }
+  const right = {
+    ...c,
+    id,
+    at: frame,
+    len: end(c) - frame,
+    ...(overlay(c) ? { enter: 0 } : { src: c.src + (frame - c.at) / p.fps, fadeIn: 0 })
+  }
   c.len = frame - c.at
-  c.fadeOut = 0
+  if (overlay(c)) c.leave = 0
+  else c.fadeOut = 0
   p.clips.push(right)
   return right
+}
+
+// Linked captions follow the source time inside their parent shot. A trim
+// clips each boundary instead of shifting the dialogue out of sync.
+export function followShots(p, before) {
+  const old = new Map(mainCuts(before).map((c) => [c.id, c]))
+  const current = new Map(mainCuts(p).map((c) => [c.id, c]))
+  p.clips = p.clips.filter((c) => {
+    if (c.track !== 'CC' || !c.anchor) return true
+    const prev = old.get(c.anchor),
+      now = current.get(c.anchor)
+    if (!prev) return true
+    if (!now) return false
+    const a = c.at + now.at - prev.at - Math.round((now.src - prev.src) * p.fps)
+    const last = Math.min(a + c.len, end(now))
+    c.at = Math.max(a, now.at)
+    c.len = last - c.at
+    return c.len > 0
+  })
+}
+export function divideCaptions(p, left, right, nextId) {
+  for (const c of [...p.clips]) {
+    if (c.track !== 'CC' || c.anchor !== left.id) continue
+    if (c.at >= right.at) c.anchor = right.id
+    else if (end(c) > right.at) split(p, c, right.at, nextId()).anchor = right.id
+  }
+}
+export function anchorCaption(p, c) {
+  if (c.track !== 'CC') return
+  const parent = mainCuts(p).find((v) => v.at <= c.at && end(v) >= end(c))
+  if (parent) c.anchor = parent.id
+  else delete c.anchor
+}
+export function validLanes(p) {
+  const last = {}
+  for (const c of [...p.clips].sort((a, b) => a.at - b.at)) {
+    if (c.at < (last[c.track] || 0) || (c.track === 'V1' && c.at !== (last.V1 || 0))) return false
+    last[c.track] = end(c)
+  }
+  return true
 }

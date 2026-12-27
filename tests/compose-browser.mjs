@@ -35,7 +35,7 @@ try {
       if (!['null', new URL(url).origin].includes(new URL(r.url()).origin) || r.method() !== 'GET')
         errors.push(r.url())
     })
-    await p.goto(url)
+    await p.goto(new URL('?source=afterglow', url).href)
     await p.waitForSelector('#export:enabled')
     return p
   }
@@ -117,11 +117,11 @@ try {
   const blue = (frame, x) => frames[(frame * 384 * 162 + 50 * 384 + x) * 3 + 2] > 190
   assert(!blue(0, 306) && blue(2, 306) && !blue(2, 170) && blue(4, 170))
   const pcm = ff('-i', output, '-ac', '1', '-ar', '48000', '-f', 'f32le', '-')
-  function level(time, freq) {
+  function level(time, freq, samples = pcm) {
     let a = 0,
       b = 0
     for (let i = 0; i < 4800; i++) {
-      const value = pcm.readFloatLE(4 * (time * 48000 + i))
+      const value = samples.readFloatLE(4 * (time * 48000 + i))
       a += value * Math.cos((i * 2 * Math.PI * freq) / 48000)
       b += value * Math.sin((i * 2 * Math.PI * freq) / 48000)
     }
@@ -136,6 +136,9 @@ try {
   )
   // Exercise the bounded-memory writer using a real sandboxed file handle.
   await click('close')
+  await p.click('[data-pane=audio]')
+  await p.locator('input[aria-label="A2 轨道音量"]').fill('50')
+  assert.equal(await p.innerText('.strip[data-lane=A2] output'), '-6.0')
   await p.evaluate(() => {
     window.showSaveFilePicker = async () =>
       (await navigator.storage.getDirectory()).getFileHandle('test.mp4', { create: true })
@@ -146,13 +149,26 @@ try {
   await p.waitForFunction(() => document.querySelector('#title').innerText === '合成已保存', null, {
     timeout: 60000
   })
-  assert(
-    await p.evaluate(async () => {
-      const f = await (await (await navigator.storage.getDirectory()).getFileHandle('test.mp4')).getFile()
-      return f.size > 5000
-    })
+  const written = p.waitForEvent('download')
+  await p.evaluate(async () => {
+    const f = await (await (await navigator.storage.getDirectory()).getFileHandle('test.mp4')).getFile()
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(f)
+    a.download = 'test.mp4'
+    a.click()
+  })
+  const path = join(dir, 'written.mp4')
+  await (await written).saveAs(path)
+  const second = ff('-i', path, '-ac', '1', '-ar', '48000', '-f', 'f32le', '-')
+  const ratio = level(3, 997, second) / level(3, 997)
+  assert(Math.abs(ratio - 0.5) < 0.035)
+  assert(Math.abs(level(3, 431, second) / level(3, 431) - 1) < 0.035)
+  console.log(
+    'Verified direct file writing and independent fader gain at',
+    (20 * Math.log10(ratio)).toFixed(2),
+    'dB.'
   )
-  console.log('Verified direct file writing.')
+  assert.deepEqual(errors, [])
 } finally {
   await browser?.close()
   site.close()

@@ -1,0 +1,141 @@
+import { clamp } from './time.js'
+export const letters = (c) => c.track === 'CC' || c.track === 'T1'
+export const overlay = (c) => letters(c) || c.track === 'G1'
+export const captionStyles = [
+  { name: '对白', face: 'sans', look: 'stroke', color: '#ffffff', size: 5.2, x: 50, y: 92 },
+  { name: '暖黄', face: 'sans', look: 'stroke', color: '#ffdd78', size: 5.3, x: 50, y: 92 },
+  { name: '底衬', face: 'sans', look: 'box', color: '#ffffff', size: 4.8, x: 50, y: 93 },
+  { name: '电影', face: 'serif', look: 'shadow', color: '#fff8ea', size: 5.5, x: 50, y: 90 }
+]
+export const titleStyles = [
+  { name: '片名', face: 'serif', look: 'shadow', color: '#ffffff', size: 10, x: 50, y: 47 },
+  { name: '章节', face: 'sans', look: 'rule', color: '#ffffff', size: 7, x: 8, y: 72 },
+  { name: '注解', face: 'sans', look: 'box', color: '#ffffff', size: 5, x: 8, y: 14 },
+  { name: '角标', face: 'mono', look: 'shadow', color: '#fffffa', size: 3.8, x: 95, y: 6 }
+]
+export const textKeys = ['face', 'look', 'color', 'size', 'x', 'y', 'opacity', 'enter', 'leave', 'align']
+export function applyStyle(c, style) {
+  const { name, ...fields } = style
+  Object.assign(c, fields)
+  c.align = style.x < 40 ? 'left' : style.x > 60 ? 'right' : 'center'
+}
+export function textEntry(id, track, at, len, text, style = 0) {
+  const c = {
+    id,
+    track,
+    at,
+    len,
+    text,
+    opacity: 100,
+    enter: track === 'T1' ? 0.3 : 0,
+    leave: track === 'T1' ? 0.3 : 0
+  }
+  applyStyle(c, (track === 'T1' ? titleStyles : captionStyles)[style])
+  return c
+}
+export function alpha(c, at, fps) {
+  return (
+    (c.opacity / 100) *
+    clamp(
+      Math.min(
+        c.enter ? (at - c.at + 1) / (c.enter * fps) : 1,
+        c.leave ? (c.at + c.len - at) / (c.leave * fps) : 1
+      ),
+      0,
+      1
+    )
+  )
+}
+export function place(c, w, h, width, height) {
+  return [((w - width) * c.x) / 100, ((h - height) * c.y) / 100, width, height]
+}
+const families = {
+  sans: '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif',
+  serif: 'Georgia, "Songti SC", "SimSun", "Noto Serif CJK SC", serif',
+  mono: '"SFMono-Regular", Consolas, "Noto Sans Mono CJK SC", monospace'
+}
+// Lay out every line at output resolution in both preview and render workers.
+// Each layer is rasterized once per edit, never once per video frame.
+export function textSurface(c, w, h, canvas) {
+  const surface = canvas || new OffscreenCanvas(1, 1)
+  const ctx = surface.getContext('2d')
+  const size = Math.max(2, (Math.min(w, h) * c.size) / 100)
+  const font = (c.face === 'serif' ? '600 ' : 'bold ') + size + 'px ' + families[c.face]
+  ctx.font = font
+  const pad = Math.ceil(size * 0.37),
+    bar = c.look === 'rule' ? Math.ceil(size * 0.42) : 0
+  const maxWidth = Math.max(2, w * 0.94 - pad * 2 - bar)
+  const rows = []
+  const maxLines = Math.min(10, Math.max(1, Math.floor((h * 0.97 - 2 * pad) / (size * 1.26))))
+  for (const line of (c.text || '').split('\n')) {
+    let row = ''
+    for (const token of line.match(/[a-zA-Z0-9_'’-]{1,12}\s?|./gu) || []) {
+      if (row && ctx.measureText(row + token).width > maxWidth) {
+        rows.push(row.trim())
+        if (rows.length >= maxLines) break
+        row = ''
+      }
+      row += token
+    }
+    if (rows.length >= maxLines) break
+    rows.push(row.trim())
+    if (rows.length >= maxLines) break
+  }
+  const width = Math.min(maxWidth, Math.max(1, ...rows.map((r) => ctx.measureText(r).width)))
+  surface.width = Math.ceil(width + 2 * pad + bar)
+  surface.height = Math.ceil(size * 1.26 * rows.length + 2 * pad)
+  ctx.font = font
+  ctx.textBaseline = 'middle'
+  ctx.lineJoin = 'round'
+  ctx.textAlign = c.align
+  if (c.look === 'box') {
+    ctx.fillStyle = 'rgba(5,8,12,.72)'
+    ctx.beginPath()
+    ctx.roundRect(0, 0, surface.width, surface.height, size * 0.16)
+    ctx.fill()
+  }
+  if (c.look === 'rule') {
+    ctx.fillStyle = '#ffc15b'
+    ctx.fillRect(pad * 0.65, pad, Math.max(2, size * 0.09), surface.height - pad * 2)
+  }
+  const x = pad + bar + (c.align === 'center' ? width / 2 : c.align === 'right' ? width : 0)
+  if (c.look !== 'plain' && c.look !== 'box') {
+    ctx.shadowColor = 'rgba(0,0,0,.9)'
+    ctx.shadowBlur = size * (c.look === 'stroke' ? 0.07 : 0.18)
+    ctx.shadowOffsetY = size * 0.05
+  }
+  ctx.strokeStyle = 'rgba(7,8,12,.96)'
+  ctx.lineWidth = size * 0.12
+  ctx.fillStyle = c.color
+  rows.forEach((row, i) => {
+    const y = pad + size * (0.64 + i * 1.26)
+    if (c.look === 'stroke') ctx.strokeText(row, x, y, maxWidth)
+    ctx.fillText(row, x, y, maxWidth)
+  })
+  return surface
+}
+export const ratios = [
+  ['source', '原画幅'],
+  ['16:9', '16:9 横屏'],
+  ['9:16', '9:16 竖屏'],
+  ['1:1', '1:1 方形'],
+  ['4:5', '4:5 竖幅'],
+  ['2.39:1', '2.39:1 宽银幕']
+]
+export function dimensions(p, cap = 0) {
+  let w = p.width,
+    h = p.height
+  if (p.ratio && p.ratio !== 'source') {
+    const [a, b] = p.ratio.split(':').map(Number)
+    const long = Math.max(w, h)
+    w = (long * a) / Math.max(a, b)
+    h = (long * b) / Math.max(a, b)
+  }
+  const s = cap ? Math.min(1, cap / Math.min(w, h), (cap * 16) / 9 / Math.max(w, h)) : 1
+  const even = (n) => Math.max(2, 2 * Math.round((n * s) / 2))
+  return [even(w), even(h)]
+}
+export function bitRate(width, height, quality, fps) {
+  const bits = { compact: 2.8, standard: 5, fine: 8 }[quality] || 5
+  return Math.round(clamp(width * height * bits * Math.min(1.6, Math.max(1, fps / 30)), 1.6e6, 85e6))
+}

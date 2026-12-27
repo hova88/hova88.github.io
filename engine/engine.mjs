@@ -20,10 +20,11 @@ const types = {
   '.svg': 'image/svg+xml',
   '.woff2': 'font/woff2',
   '.mp4': 'video/mp4',
+  '.m4a': 'audio/mp4',
   '.jpg': 'image/jpeg'
 }
 const allowed =
-  /^\/(clip\/(index.html|app.js|bridge.js|editor.js|model.js|project.js|render.js|edit.css|icons.js|time.js|media-worker.js|mark.svg|style.css|afterglow\.(jpg|mp4))|assets\/(fonts\.css|fonts\/[a-z-]+\.woff2|vendor\/(media|aac)\.js))$/
+  /^\/(clip\/(index.html|app.js|bridge.js|editor.js|model.js|project.js|render.js|art.js|color.js|reel.js|waves.js|transcript.js|mkv-text.js|mixer.js|monitor.js|subtitles.js|coast[0-3]\.(jpg|mp4)|shore.m4a|icons.js|time.js|media-worker.js|mark.svg|style.css|edit.css|afterglow\.(jpg|mp4))|assets\/(fonts\.css|fonts\/[a-z-]+\.woff2|vendor\/(media|aac)\.js))$/
 const inputFlags = [
   '-protocol_whitelist',
   'file,pipe',

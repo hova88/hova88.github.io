@@ -1,10 +1,50 @@
+import { waves } from './waves.js'
+import { shots, sampleFile, poster } from './reel.js'
 import { serialize, parseProject, matches, extract } from './project.js'
+import { transcript, downloadText } from './transcript.js'
+import { inRange, sidecarMatches, isSidecar, asSrt } from './subtitles.js'
+import {
+  letters,
+  overlay,
+  alpha,
+  place,
+  textSurface,
+  textEntry,
+  applyStyle,
+  captionStyles,
+  titleStyles,
+  textKeys,
+  ratios,
+  dimensions,
+  bitRate
+} from './art.js'
+import { previewSurface } from './monitor.js'
+import { adjustments, looks, hasGrade, setLook, scopes } from './color.js'
 import { icon } from './icons.js'
-import { timecode, clamp } from './time.js'
-import { tracks, end, length, mainCuts, active, gain, layout, pack, nextFree, trim, split } from './model.js'
+import { audioPanel, createMixer } from './mixer.js'
+import { timecode, parseTime, clamp } from './time.js'
+import {
+  soundLane,
+  limitClips,
+  tracks,
+  end,
+  length,
+  mainCuts,
+  active,
+  gain,
+  layout,
+  pack,
+  nextFree,
+  trim,
+  split,
+  followShots,
+  anchorCaption,
+  divideCaptions,
+  validLanes
+} from './model.js'
 
 const $ = (id) => document.getElementById(id)
-const labels = ['画中画', '主画面', '原声', '配乐', '音效']
+const labels = ['字幕', '文字', '图片', '画中画', '主画面', '原声', '配乐', '音效']
 const node = (tag, cls = '', text = '') => {
   const el = document.createElement(tag)
   el.className = cls
@@ -41,14 +81,372 @@ export function editor(host) {
     dragging = false
   let snap = true,
     adding = false,
-    preferredTrack = 'A2',
-    scrub = false
+    preferredTrack = 'A2'
   const editing = () => !$('compose').hidden
   const tc = (n) => timecode(n, seq.fps)
   const chosen = () => seq.clips.find((c) => c.id === selected)
   const sourceKeys = $('footKeys').innerHTML
   const duration = () => length(seq)
   const players = new Map()
+  let pane = 'library',
+    section = 'picture',
+    comparing = false
+  const pins = []
+  const captions = transcript({
+    project: () => seq,
+    editing,
+    toast,
+    openPane,
+    select: selectLayer,
+    sourceRange: host.sourceRange,
+    importCues
+  })
+  const videoAt = () => active(seq, at).find((c) => c.track === 'V1')
+  function atPlayhead() {
+    const c = chosen()
+    if (c && c.at <= at && at < end(c)) return c
+    return (
+      (c && seq.clips.find((other) => other.track === c.track && other.at <= at && at < end(other))) || videoAt()
+    )
+  }
+  const targetVideo = () => (chosen()?.track.startsWith('V') ? chosen() : videoAt())
+  const displayTracks = () =>
+    tracks.filter(
+      (t) =>
+        ['CC', 'V1', 'A1', 'A2'].includes(t) ||
+        allTracks ||
+        (t === 'A3' && !seq.demo && seq.clips.some((c) => c.track === 'A2')) ||
+        seq.clips.some((c) => c.track === t)
+    )
+  const pictureLayers = new Map()
+  const drawScope = scopes()
+  const mix = audioPanel({
+    project: () => seq,
+    checkpoint,
+    refresh,
+    choose: () => $('audioFile').click(),
+    update() {
+      $('undo').disabled = false
+      $('redo').disabled = true
+      for (const c of active(seq, at)) {
+        const v = players.get(c.id)
+        if (v) volume(v, silent ? 0 : gain(seq, c, at), soundLane(c))
+      }
+    }
+  })
+  function openPane(key) {
+    pane = key
+    for (const tab of document.querySelectorAll('#toolbox [data-pane]')) {
+      const match = tab.dataset.pane === key
+      tab.setAttribute('aria-pressed', match)
+      $(tab.dataset.pane + 'Pane').hidden = !match
+    }
+    if (key === 'sub') captions.sync()
+    if (key === 'audio') mix.sync(editing())
+    if (key === 'color') {
+      document.body.classList.remove('collapsed')
+      $('layout').setAttribute('aria-pressed', true)
+      showLooks()
+      if (editing() && targetVideo()) {
+        selected = targetVideo().id
+        section = 'grade'
+        inspector()
+        paintTracks()
+      }
+    }
+    if (key === 'library') bin()
+  }
+  for (const tab of document.querySelectorAll('#toolbox [data-pane]'))
+    tab.onclick = () => openPane(tab.dataset.pane)
+  function selectLayer(id, jump = true) {
+    const c = seq.clips.find((v) => v.id === id)
+    if (!c) return
+    selected = id
+    section = c.track.startsWith('A') ? 'audio' : pane === 'color' ? 'grade' : 'picture'
+    if (jump) seek(c.at)
+    inspector()
+    paintTracks()
+    updateClock()
+  }
+  function showPins() {
+    const box = $('pins')
+    $('libraryPane').classList.toggle('hasPins', !!pins.length)
+    box.replaceChildren()
+    $('pinCount').textContent = pins.length
+    if (!pins.length) {
+      const hint = node('p', 'note')
+      hint.append('选好入点和出点，按 ', node('kbd', '', 'B'), ' 暂存到这里。')
+      box.append(hint)
+    }
+    for (const pin of pins) {
+      const row = node('div', 'pinRow')
+      const launch = button('', pin.asset.name, () => {
+        const a = pin.asset
+        a.range = [pin.from, pin.to, false]
+        mode(false, false)
+        if (host.selection()?.file !== a.file) host.load(a.file, a.demo)
+        else host.sourceRange(pin.from / pin.fps, pin.to / pin.fps)
+      })
+      launch.append(
+        node('strong', '', pin.asset.name),
+        node('span', 'mono', timecode(pin.from, pin.fps) + ' → ' + timecode(pin.to, pin.fps))
+      )
+      const remove = button('', '移除收藏', () => {
+        pins.splice(pins.indexOf(pin), 1)
+        showPins()
+      })
+      icon(remove, 'close')
+      row.append(launch, remove)
+      box.append(row)
+    }
+  }
+  $('pinHere').onclick = $('pin').onclick = () => {
+    const data = host.selection()
+    if (!data || !current?.range) return toast('先选择一部本地影片')
+    const [from, to] = current.range
+    if (pins.some((p) => p.asset === current && p.from === from && p.to === to)) return toast('已收藏这个选段')
+    pins.unshift({ asset: current, from, to, fps: data.info.fps })
+    openPane('library')
+    showPins()
+    $('pins').scrollTop = 0
+    toast('选段已暂存到本页，关闭前请将需要的镜头加入合成。')
+  }
+  showPins()
+  function layerPoint(track, seconds) {
+    const limit = duration()
+    let pos = at
+    const n = Math.max(1, Math.round(seq.fps * seconds))
+    const neighbors = seq.clips.filter((c) => c.track === track).sort((a, b) => a.at - b.at)
+    for (const other of neighbors) {
+      if (end(other) <= pos) continue
+      if (other.at > pos) return { at: pos, len: Math.min(n, other.at - pos) }
+      pos = end(other)
+    }
+    if (pos >= limit) return null
+    return { at: pos, len: Math.min(n, limit - pos) }
+  }
+  async function ready() {
+    if (editing() && mainCuts(seq).length) {
+      stop()
+      return true
+    }
+    return await add('V1')
+  }
+  async function addText(track, style = 0) {
+    if (!(await ready())) return
+    const place = layerPoint(track, track === 'CC' ? 2.5 : 3)
+    if (!place) {
+      const c = active(seq, at).find((v) => v.track === track)
+      if (c) selectLayer(c.id)
+      toast('当前轨道已占用，可缩短已有片段或移动播放头。')
+      return
+    }
+    document.body.classList.remove('collapsed')
+    $('layout').setAttribute('aria-pressed', true)
+    const c = textEntry(
+      ++uid,
+      track,
+      place.at,
+      place.len,
+      track === 'CC' ? '输入字幕' : ['片名', '第一章', '文字说明', 'CLIP STUDIO'][style],
+      style
+    )
+    checkpoint()
+    anchorCaption(seq, c)
+    seq.clips.push(c)
+    selected = c.id
+    at = c.at
+    openPane(track === 'CC' ? 'sub' : 'art')
+    refresh()
+    ensureVisible()
+    $('layerText').focus({ preventScroll: true })
+    $('layerText').select()
+  }
+  $('quickCC').onclick = $('addCC').onclick = () => addText('CC')
+  $('quickText').onclick = () => addText('T1')
+  titleStyles.forEach((s, i) => {
+    const el = button('', '添加' + s.name, () => addText('T1', i))
+    el.append(node('span', '', s.name), node('em', '', ['TITLE', 'CHAPTER', 'NOTE', 'CREDIT'][i]))
+    $('titleForms').append(el)
+  })
+  async function addImage(a) {
+    if (!(await ready())) return
+    const place = layerPoint('G1', 4)
+    if (!place) return toast('图片轨已占用，请先移动播放头。')
+    checkpoint()
+    document.body.classList.remove('collapsed')
+    $('layout').setAttribute('aria-pressed', true)
+    const c = {
+      id: ++uid,
+      track: 'G1',
+      asset: a.id,
+      ...place,
+      scale: 28,
+      opacity: 100,
+      x: 94,
+      y: 8,
+      enter: 0,
+      leave: 0
+    }
+    seq.clips.push(c)
+    selected = c.id
+    at = c.at
+    openPane('art')
+    refresh()
+    ensureVisible()
+  }
+  $('openPicture').onclick = $('addPicture').onclick = () => $('pictureFile').click()
+  function showLooks() {
+    const v = targetVideo(),
+      asset = editing() && v ? assets[v.asset] : current
+    const img = asset?.images[0] || (asset?.demo ? 'afterglow.jpg' : '')
+    const box = $('looks')
+    delete box.dataset.src
+    box.replaceChildren()
+    for (const [i, [title, params]] of looks.entries()) {
+      const el = button('', '应用' + title, () => applyLook(i))
+      const swatch = node('span')
+      if (img) swatch.style.backgroundImage = 'url("' + img + '")'
+      el.append(swatch, node('b', '', title))
+      box.append(el)
+    }
+    updateLook()
+  }
+  function updateLook() {
+    const v = targetVideo()
+    ;[...$('looks').children].forEach((el, i) => {
+      const style = looks[i][1]
+      el.setAttribute(
+        'aria-pressed',
+        !!(v && editing() && adjustments.every(([k]) => (v[k] || 0) === (style[k] || 0)))
+      )
+    })
+    $('matchLook').hidden = !editing() || mainCuts(seq).length < 2
+    $('original').disabled = !editing() || !v || !hasGrade(v)
+  }
+  async function applyLook(i) {
+    if (!(await ready())) return
+    const v = targetVideo()
+    if (!v) return toast('请选择一个画面片段')
+    if (i !== undefined) {
+      checkpoint()
+      setLook(v, looks[i][1])
+    }
+    selected = v.id
+    if (at < v.at || at >= end(v)) at = v.at
+    section = 'grade'
+    openPane('color')
+    refresh()
+  }
+  $('adjust').onclick = () => applyLook()
+  $('matchLook').onclick = () => {
+    const v = targetVideo()
+    if (!v) return
+    checkpoint()
+    mainCuts(seq).forEach((c) => setLook(c, v))
+    refresh()
+    toast('已同步到全部主镜头')
+  }
+  $('original').onpointerdown = (e) => {
+    e.currentTarget.setPointerCapture(e.pointerId)
+    comparing = true
+    sync(true)
+  }
+  $('original').onlostpointercapture = () => {
+    comparing = false
+    sync(true)
+  }
+  for (const [value, label] of ratios) $('ratio').append(new Option(label, value))
+  $('ratio').onchange = (e) => {
+    stop()
+    checkpoint()
+    seq.ratio = e.target.value
+    // A social frame should start filled. The shot inspector can letterbox it.
+    for (const c of mainCuts(seq)) c.fill = seq.ratio !== 'source'
+    refresh()
+  }
+  $('safeArea').onclick = () => {
+    $('guides').hidden = !$('guides').hidden
+    $('safeArea').setAttribute('aria-pressed', !$('guides').hidden)
+  }
+  function importCues(track) {
+    stop()
+    const shot = targetVideo()?.track === 'V1' ? targetVideo() : videoAt()
+    const asset = shot && assets[shot.asset]
+    host.dialog(
+      '导入合成字幕',
+      '<p id="subName"></p><label class="row">对齐方式<select id="syncMode"><option value="timeline">合成时间码</option><option value="source">选中镜头的原片时间码</option></select></label><p id="subReport"></p><button id="putCues" class="primary">导入字幕</button>'
+    )
+    $('subName').textContent = track.name + ' · ' + track.cues.length + ' 句'
+    $('syncMode').options[1].disabled = !shot
+    let list, existing
+    function preview() {
+      const source = $('syncMode').value === 'source'
+      const start = source ? shot.at : 0,
+        span = source ? shot.len : duration()
+      list = inRange(track, source ? (asset.offset || 0) + shot.src : 0, span, seq.fps, start)
+      existing = seq.clips.filter((c) => c.track === 'CC' && end(c) > start && c.at < start + span)
+      const valid = list.length > 0 && seq.clips.length - existing.length + list.length <= 6000
+      $('subReport').textContent = !list.length
+        ? '没有落在这段时间内的字幕，请更换对齐方式。'
+        : !valid
+          ? '字幕数量过多，请缩短选段。'
+          : '将剪入 ' +
+            list.length +
+            ' 句。' +
+            (existing.length ? '该范围内 ' + existing.length + ' 条旧字幕将被替换，可撤销。' : '')
+      $('putCues').disabled = !valid
+    }
+    $('syncMode').onchange = preview
+    preview()
+    $('putCues').onclick = () => {
+      checkpoint()
+      const removed = new Set(existing)
+      seq.clips = seq.clips.filter((c) => !removed.has(c))
+      const additions = list.map((cue) => textEntry(++uid, 'CC', cue.at, cue.len, cue.text))
+      for (const c of additions) anchorCaption(seq, c)
+      seq.clips.push(...additions)
+      at = additions[0].at
+      selected = additions[0].id
+      $('modal').close()
+      captions.resetSearch()
+      openPane('sub')
+      refresh()
+      ensureVisible()
+    }
+  }
+  $('shiftCC').onclick = () => {
+    const items = seq.clips.filter((c) => c.track === 'CC')
+    if (!items.length) return toast('请先添加字幕')
+    stop()
+    host.dialog(
+      '字幕整体校时',
+      '<label class="row">偏移量（毫秒）<input type="number" id="shiftMs" value="0" step="100" min="-600000" max="600000"></label><p>正数延后，负数提前。将按帧对齐并裁去超出合成边界的部分。</p><p id="shiftReport"></p><button id="doShift" class="primary">应用偏移</button>'
+    )
+    const limit = duration()
+    let delta
+    function preview() {
+      delta = Math.round((+$('shiftMs').value * seq.fps) / 1000)
+      const remaining = items.filter((c) => end(c) + delta > 0 && c.at + delta < limit).length
+      $('shiftReport').textContent = delta + ' 帧 · 保留 ' + remaining + ' / ' + items.length + ' 句'
+      $('doShift').disabled = !remaining || !delta || !$('shiftMs').validity.valid
+    }
+    $('shiftMs').oninput = preview
+    preview()
+    $('doShift').onclick = () => {
+      checkpoint()
+      for (const c of items) {
+        const last = Math.min(limit, end(c) + delta)
+        c.at = Math.max(0, c.at + delta)
+        c.len = last - c.at
+        anchorCaption(seq, c)
+      }
+      seq.clips = seq.clips.filter((c) => c.len > 0)
+      $('modal').close()
+      refresh()
+    }
+  }
+
   const analysis = []
   let analyzing = false
   function pump() {
@@ -67,9 +465,12 @@ export function editor(host) {
         a.images.push(URL.createObjectURL(data.thumbnail))
         if (a.images.length === 1) bin()
       }
-      if (data.peaks) a.peaks = data.peaks
+      if (data.peaks) {
+        a.peaks = data.peaks
+        if (a.music) bin()
+      }
       if (data.done || data.error) {
-        if (editing() && !dragging) paintTracks()
+        if (editing() && !drag) refreshAsset(a)
         finish()
       }
     }
@@ -77,7 +478,7 @@ export function editor(host) {
       asset: { file: a.file },
       start: a.start,
       duration: a.durationForCache || a.duration,
-      images: !a.music
+      images: !a.music && !a.demo
     })
   }
   function cache(asset) {
@@ -101,50 +502,358 @@ export function editor(host) {
       assets.push(item)
     }
     Object.assign(item, info)
+    if (item.demo && !item.analyzed && waves.has(item.name)) {
+      item.peaks = Uint8Array.from(atob(waves.get(item.name)), (byte) => byte.charCodeAt(0))
+      item.durationForCache = item.duration
+      item.analyzed = true
+      if (!item.music) item.images = [poster(item.name)]
+    }
     return item
   }
-  function bin() {
-    $('assets').replaceChildren()
-    const items = assets.filter((a) => a.visible)
-    $('assetCount').textContent = items.length
-    for (const a of items) {
-      const el = button('', a.music ? '加入独立音轨：' + a.name : '打开素材：' + a.name, () => {
+  let startup,
+    allTracks = false,
+    repeat = false,
+    dirty = false
+  const blank = () => ({
+    name: '未命名工程',
+    fps: 24,
+    width: 1920,
+    height: 1080,
+    clips: [],
+    muted: {},
+    solo: null
+  })
+  function heading() {
+    $('projectName').textContent = seq.name || '未命名工程'
+    $('demoTag').hidden = !seq.demo
+    $('pinHere').disabled = $('pin').disabled = !current
+    $('project').title = (seq.name || '未命名工程') + ' · 工程管理'
+  }
+  function startClean() {
+    startup?.abort()
+    stop()
+    seq = blank()
+    at = 0
+    selected = null
+    current = null
+    preferredTrack = 'A2'
+    captions.load(null)
+    $('findAsset').value = ''
+    $('magnify').value = 1
+    $('lines').style.width = '100%'
+    $('noMedia').hidden = false
+    host.empty()
+    mode(false)
+    openPane('library')
+  }
+  async function startDemo() {
+    startup?.abort()
+    const ctrl = (startup = new AbortController())
+    try {
+      const files = await Promise.all(shots.map(([name]) => sampleFile(name, ctrl.signal)))
+      if (ctrl.signal.aborted) return
+      seq = { ...blank(), name: '海风来信', demo: true, width: 1280, height: 720 }
+      const bins = files.map((file, i) => {
+        const music = i === 4
+        const item = assetFor(file, {
+          demo: true,
+          audio: true,
+          music,
+          duration: music ? 22 : 6,
+          width: music ? 0 : 1280,
+          height: music ? 0 : 720
+        })
+        if (!music) {
+          item.subtitles = [
+            { name: '原片台词 · 简体中文', offset: 0, cues: [{ start: 1, end: 4.6, text: shots[i][2] }] }
+          ]
+          item.useCaptions = true
+        }
+        return item
+      })
+      for (const [i, len] of [108, 144, 112, 128].entries()) {
+        const shot = entry(bins[i], 'V1', length(seq), len)
+        shot.fadeIn = 0.18
+        shot.fadeOut = 0.25
+        const cue = textEntry(
+          ++uid,
+          'CC',
+          shot.at + (i === 0 ? 52 : 24),
+          i === 0 ? 50 : Math.min(86, len - 30),
+          shots[i][2]
+        )
+        cue.anchor = shot.id
+        seq.clips.push(shot, cue)
+      }
+      const ambiance = entry(bins[4], 'A2', 0, length(seq))
+      ambiance.gain = 72
+      ambiance.fadeIn = 0.45
+      ambiance.fadeOut = 1
+      seq.clips.push(ambiance)
+      const title = textEntry(++uid, 'T1', 0, 50, '海风来信', 1)
+      seq.clips.push(title)
+      selected = mainCuts(seq)[1].id
+      at = 167
+      preferredTrack = 'A3'
+      current = bins[1]
+      mode(true)
+    } catch (e) {
+      if (!ctrl.signal.aborted) {
+        toast('样片载入失败，请导入本地素材。')
+        startClean()
+      }
+    }
+  }
+  function isAvailable(a) {
+    return (
+      a.visible && (!a.demo || a.name === 'Afterglow.mp4' || seq.demo || seq.clips.some((c) => c.asset === a.id))
+    )
+  }
+  let draggedAsset = null,
+    pendingDrop = false
+  const targetLine = node('div', 'dropPoint')
+  function stopAsset() {
+    draggedAsset = null
+    targetLine.remove()
+    $('lines').querySelector('.dropTarget')?.classList.remove('dropTarget')
+  }
+  function placeAsset(e) {
+    const a = draggedAsset
+    const rect = $('lines').getBoundingClientRect()
+    const point = clamp(
+      Math.round(((e.clientX - rect.left) * duration()) / rect.width),
+      0,
+      Math.max(0, duration() - 1)
+    )
+    const key = e.target.closest('.lane')?.dataset.lane
+    const lane = a.image
+      ? 'G1'
+      : a.music
+        ? key === 'A2' || key === 'A3'
+          ? key
+          : preferredTrack
+        : key === 'V2'
+          ? 'V2'
+          : 'V1'
+    const cuts = mainCuts(seq)
+    const index = cuts.filter((c) => c.at + c.len / 2 < point).length
+    const start = lane === 'V1' ? (cuts[index]?.at ?? (cuts.length ? end(cuts.at(-1)) : 0)) : point
+    const y = $('lines').querySelector('.lane.' + lane)
+    $('lines').querySelector('.dropTarget')?.classList.remove('dropTarget')
+    y?.classList.add('dropTarget')
+    targetLine.style.left = (start / Math.max(1, duration())) * 100 + '%'
+    if (!targetLine.isConnected) $('lines').append(targetLine)
+    return { index, start, lane }
+  }
+  $('sequence').ondragover = (e) => {
+    if (!draggedAsset) return
+    e.preventDefault()
+    e.stopPropagation()
+    e.dataTransfer.dropEffect = 'copy'
+    placeAsset(e)
+  }
+  $('sequence').ondrop = async (e) => {
+    if (!draggedAsset || pendingDrop) return
+    e.preventDefault()
+    e.stopPropagation()
+    const a = draggedAsset
+    const { index, start, lane } = placeAsset(e)
+    stopAsset()
+    seek(start)
+    pendingDrop = true
+    try {
+      if (a.music) {
+        await insertAudio(a, lane)
+        return
+      }
+      if (a.image) {
+        await addImage(a)
+        return
+      }
+      if (host.selection()?.file !== a.file) {
+        toast('正在准备选段…')
+        await host.load(a.file, a.demo)
+        if (host.selection()?.file !== a.file) {
+          toast('请在选片页检查影片或连接本地引擎。')
+          return
+        }
+        await a.pendingSubs
+      }
+      await add(lane, index)
+    } finally {
+      pendingDrop = false
+    }
+  }
+  const pendingPosters = new Set()
+  let makingPoster = false
+  const observePosters = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        const a = assets[entry.target.dataset.asset]
+        if (entry.isIntersecting && entry.target.isConnected && !a.probed) pendingPosters.add(a)
+        else pendingPosters.delete(a)
+      }
+      nextPoster()
+    },
+    { root: $('assets'), rootMargin: '90px' }
+  )
+  function nextPoster() {
+    if (makingPoster) return
+    for (const a of pendingPosters) {
+      pendingPosters.delete(a)
+      if (a === current || a.probed || a.images.length || !isAvailable(a)) continue
+      a.probed = true
+      makingPoster = true
+      const worker = makeWorker()
+      const timer = setTimeout(done, 9000)
+      function done() {
+        clearTimeout(timer)
+        worker.terminate()
+        makingPoster = false
+        const old = $('assets').querySelector('[data-asset="' + a.id + '"]')
+        if (old && a !== draggedAsset && a !== current) old.replaceWith(tile(a))
+        nextPoster()
+      }
+      worker.onmessage = ({ data }) => {
+        if (data.info && !a.width) Object.assign(a, data.info)
+        if (data.poster) a.poster = URL.createObjectURL(data.poster)
+        if (data.done || data.error) done()
+      }
+      worker.onerror = done
+      worker.postMessage({ poster: a.file })
+      break
+    }
+  }
+  function tile(a) {
+    const el = button(
+      '',
+      a.music ? '添加音频：' + a.name : a.image ? '添加图片：' + a.name : '打开素材：' + a.name,
+      () => {
         if (a.music) {
           insertAudio(a)
           return
         }
-        mode(false)
-        if (a !== current) host.load(a.file, a.demo)
-      })
-      el.className = 'asset'
-      el.classList.toggle('current', a === current && !editing())
-      const img = node('span', 'thumb')
-      if (a.music) icon(img, 'music')
-      else if (a.images.length || a.demo)
-        img.style.backgroundImage = 'url("' + (a.images[0] || 'afterglow.jpg') + '")'
-      else icon(img, 'film')
-      const desc = node('span')
-      desc.append(
-        node('strong', '', a.name),
+        if (a.image) {
+          addImage(a)
+          return
+        }
+        mode(false, false)
+        if (host.selection()?.file !== a.file) host.load(a.file, a.demo)
+        else host.resume()
+      }
+    )
+    el.className = 'asset'
+    el.dataset.asset = a.id
+    el.draggable = editing()
+    el.ondragstart = (e) => {
+      if (pendingDrop || !editing()) {
+        e.preventDefault()
+        return
+      }
+      stop()
+      draggedAsset = a
+      e.dataTransfer.effectAllowed = 'copy'
+      e.dataTransfer.setData('application/x-clip-asset', String(a.id))
+    }
+    el.ondragend = stopAsset
+    el.classList.toggle(
+      'current',
+      editing() ? a.id === chosen()?.asset || a.file === assets[chosen()?.asset]?.original : a === current
+    )
+    const img = node('span', 'thumb')
+    if (a.music) {
+      icon(img, 'music')
+      const cv = node('canvas')
+      img.append(cv)
+      cv.width = 200
+      cv.height = 90
+      const ctx = cv.getContext('2d')
+      ctx.fillStyle = '#67ceb4'
+      if (a.peaks) {
+        const max = Math.max(0.01, ...a.peaks)
+        for (let x = 0; x < 200; x += 3) {
+          const h = Math.max(2, (a.peaks[x * 9] * 84) / max)
+          ctx.fillRect(x, (90 - h) / 2, 2, h)
+        }
+      }
+    } else if (a.image || a.images.length || a.demo || a.poster)
+      img.style.backgroundImage = 'url("' + (a.image ? a.url : a.images[0] || a.poster || poster(a.name)) + '")'
+    else {
+      icon(img, 'film')
+      if (!a.probed && a !== current) observePosters.observe(el)
+    }
+    if (a.duration && !a.image) {
+      const n = Math.floor(a.duration)
+      const pair = (n) => String(n).padStart(2, '0')
+      img.append(
         node(
-          'em',
-          '',
-          a.music
-            ? '音频 · ' + a.duration.toFixed(1) + ' s'
-            : a.width
-              ? a.width + ' × ' + a.height + (a.demo ? ' · 样片' : '')
-              : '视频 · 选取片段'
+          'time',
+          'mono',
+          (n >= 3600 ? Math.floor(n / 3600) + ':' : '') + pair(Math.floor(n / 60) % 60) + ':' + pair(n % 60)
         )
       )
-      el.append(img, desc)
-      $('assets').append(el)
     }
+    if (a.subtitles?.length || a.sidecars?.length) img.append(node('i', 'mediaTag', 'CC'))
+    const desc = node('span', 'description')
+    const info = a.music ? '音频' : a.image ? '图片' : a.width ? a.width + ' × ' + a.height : '视频'
+    const label = node('strong', '', a.name)
+    icon(label, a.music ? 'music' : a.image ? 'picture' : 'film')
+    desc.append(label, node('em', '', info))
+    el.append(img, desc)
+    return el
+  }
+  function bin() {
+    if (draggedAsset) return
+    observePosters.disconnect()
+    pendingPosters.clear()
+    const items = assets.filter(isAvailable)
+    $('assetCount').textContent = items.length
+    $('findAsset').hidden = items.length < 7
+    const q = $('findAsset').hidden ? '' : $('findAsset').value.toLowerCase()
+    $('assets').replaceChildren(...items.filter((a) => a.name.toLowerCase().includes(q)).map(tile))
+    $('graphics').replaceChildren(...items.filter((a) => a.image).map(tile))
+    if (!items.length) $('assets').append(node('p', 'note', '在本机打开影片，或导入文件夹匹配同名字幕。'))
+    else if (!$('assets').children.length) $('assets').append(node('p', 'note', '没有匹配的素材'))
+    heading()
+  }
+  $('findAsset').oninput = bin
+  $('gridView').onclick = () => {
+    const list = $('assets').classList.toggle('list')
+    icon($('gridView'), list ? 'grid' : 'list')
+  }
+  $('showTracks').onclick = () => {
+    allTracks = !allTracks
+    $('showTracks').setAttribute('aria-pressed', allTracks)
+    refresh()
+  }
+  $('layout').onclick = () => {
+    const hide = document.body.classList.toggle('collapsed')
+    $('layout').setAttribute('aria-pressed', !hide)
+  }
+  $('resizeTracks').onpointerdown = (e) => {
+    const origin = $('sequence').offsetHeight
+    const line = e.currentTarget
+    line.setPointerCapture(e.pointerId)
+    line.onpointermove = (m) => {
+      const height = clamp(origin + e.clientY - m.clientY, 230, $('compose').clientHeight - 245)
+      $('compose').style.setProperty('--trackHeight', height + 'px')
+    }
+    line.onlostpointercapture = () => (line.onpointermove = null)
+  }
+  $('resizeTracks').ondblclick = () => $('compose').style.removeProperty('--trackHeight')
+  $('shuttle').oninput = (e) => seek(+e.target.value)
+  $('repeat').onclick = () => {
+    repeat = !repeat
+    $('repeat').setAttribute('aria-pressed', repeat)
   }
   function loadSource(file, info, demo) {
     current = file
       ? assetFor(file, { audio: info.audio, width: info.width, height: info.height, demo, duration: info.seconds })
       : null
     bin()
+    $('noMedia').hidden = true
+    const pending = captions.load(current)
+    if (current) current.pendingSubs = pending
     const saved = current?.range
     return saved
   }
@@ -165,16 +874,25 @@ export function editor(host) {
       }
     }, 'image/jpeg')
   }
-  function mode(edit) {
+  function mode(edit, auto = true) {
     host.pause()
     stop()
     if (!edit) {
       players.forEach(dispose)
       players.clear()
+      for (const layer of pictureLayers.values()) layer.remove()
+      pictureLayers.clear()
     }
     $('trim').hidden = edit
+    const changed = editing() !== edit
+    document.body.classList.toggle('cutting', edit)
+    $('deliver').hidden = !edit
+    $('open').classList.toggle('primary', !edit)
+    $('open').classList.toggle('secondary', edit)
+    if (changed) captions.resetSearch()
     $('compose').hidden = !edit
     $(edit ? 'compose' : 'trim').prepend($('pool'))
+    $('fileStats').hidden = !edit
     $('trimTab').setAttribute('aria-pressed', !edit)
     $('editTab').setAttribute('aria-pressed', edit)
     $('footKeys').innerHTML = edit
@@ -182,26 +900,82 @@ export function editor(host) {
       : sourceKeys
     bin()
     if (edit) refresh()
-    else host.resume()
+    else if (auto) {
+      if (current && host.selection()?.file !== current.file) host.load(current.file, current.demo)
+      else host.resume()
+    }
+    if (pane === 'sub') captions.sync()
+    if (pane === 'audio') mix.sync(edit)
+    if (pane === 'color') showLooks()
+    for (const label of document.querySelectorAll('.insertNote')) label.hidden = edit
   }
   $('trimTab').onclick = () => mode(false)
+  // Keep the source viewer independent of the program playhead. Match a
+  // particular shot to its original file only on an explicit request.
+  async function matchSource() {
+    const shot = targetVideo()
+    if (!shot) return
+    const a = assets[shot.asset],
+      file = a.original || a.file
+    const from = shot.src + (a.original ? a.offset || 0 : 0)
+    const to = from + shot.len / seq.fps
+    const cursor = from + clamp(at - shot.at, 0, shot.len - 1) / seq.fps
+    mode(false, false)
+    if (host.selection()?.file !== file) await host.load(file, a.demo)
+    if (host.selection()?.file === file && !editing()) host.sourceRange(from, to, cursor)
+  }
   $('editTab').onclick = () => (seq.clips.length ? mode(true) : add('V1'))
   $('addCut').onclick = () => add('V1')
   $('overlay').onclick = () => add('V2')
-  function checkpoint() {
-    past.push({ seq: structuredClone(seq), selected, at })
+  function snapshot(withBin = false) {
+    return {
+      seq: structuredClone(seq),
+      selected,
+      at,
+      ...(withBin
+        ? {
+            visible: assets.filter((a) => a.visible).map((a) => a.id),
+            pins: [...pins],
+            current
+          }
+        : {})
+    }
+  }
+  function checkpoint(withBin = false) {
+    past.push(snapshot(withBin))
     if (past.length > 80) past.shift()
     future.length = 0
+    dirty = true
   }
   function history(from, to) {
     if (!from.length) return
     stop()
-    to.push({ seq: structuredClone(seq), selected, at })
     const state = from.pop()
+    to.push(snapshot(!!state.visible))
+    if (state.visible) {
+      const ids = new Set(state.visible)
+      for (const a of assets) a.visible = ids.has(a.id)
+      pins.splice(0, pins.length, ...state.pins)
+      showPins()
+      current = state.current
+      if (host.selection()?.file !== current?.file) {
+        host.empty()
+        captions.load(current)
+      }
+    }
     seq = state.seq
     selected = state.selected
+    dirty = true
     at = state.at
-    refresh()
+    if (!seq.clips.length && !current) {
+      mode(false)
+      return
+    }
+    if (!editing()) mode(true)
+    else {
+      bin()
+      refresh()
+    }
   }
   $('undo').onclick = () => history(past, future)
   $('redo').onclick = () => history(future, past)
@@ -224,7 +998,7 @@ export function editor(host) {
       opacity: 100
     }
   }
-  async function add(track) {
+  async function add(track, index) {
     if (adding) return false
     const data = host.selection()
     if (!data) {
@@ -275,9 +1049,41 @@ export function editor(host) {
       const pos = track === 'V1' ? (cuts.length ? end(cuts.at(-1)) : 0) : nextFree(seq, track, at, frames)
       const clip = entry(a, track, pos, frames, src)
       clip.muted = !sound || track === 'V2'
+      clip.fill = track === 'V1' && !!seq.ratio && seq.ratio !== 'source'
       seq.clips.push(clip)
+      if (track === 'V1' && index !== undefined && index < cuts.length) {
+        reorder(clip, index)
+        followShots(seq, past.at(-1).seq)
+        if (!validLanes(seq)) {
+          history(past, future)
+          future.length = 0
+          refresh()
+          toast('字幕位置冲突，请先移动字幕。')
+          return false
+        }
+      }
+      const sub = captions.on()
+      if (track === 'V1' && sub) {
+        const cues = inRange(sub, data.src, frames, seq.fps, clip.at)
+        const occupied = seq.clips.filter((c) => c.track === 'CC').sort((a, b) => a.at - b.at)
+        let skipped = 0,
+          i = 0
+        for (const { at: point, len, text } of cues) {
+          while (occupied[i] && end(occupied[i]) <= point) i++
+          if (seq.clips.length >= 6000 || occupied[i]?.at < point + len) {
+            skipped++
+            continue
+          }
+          const cue = textEntry(++uid, 'CC', point, len, text)
+          cue.anchor = clip.id
+          seq.clips.push(cue)
+        }
+        if (skipped) toast('字幕轨重叠或已满，跳过 ' + skipped + ' 句。')
+      }
+      section = 'picture'
       selected = clip.id
-      at = pos
+      at = clip.at
+      if (index !== undefined) $('toast').hidden = true
       mode(true)
       ensureVisible()
       return true
@@ -303,11 +1109,17 @@ export function editor(host) {
     })
   }
   async function insertAudio(a, lane) {
+    if (!a.analyzed) cache(a)
     if (!seq.clips.length && !(await add('V1'))) return
     stop()
-    const track = lane || preferredTrack
-    const len = Math.max(1, Math.min(Math.round(a.duration * seq.fps), duration() - at))
-    const pos = nextFree(seq, track, at, len)
+    const options = lane ? [lane] : [preferredTrack, preferredTrack === 'A2' ? 'A3' : 'A2']
+    const slots = options.map((track) => ({ track, slot: layerPoint(track, a.duration) })).filter((o) => o.slot)
+    slots.sort((a, b) => a.slot.at - b.slot.at || b.slot.len - a.slot.len)
+    if (!slots.length) return toast('此处没有空闲音轨，请先移动或裁短已有片段。')
+    const {
+      track,
+      slot: { at: pos, len }
+    } = slots[0]
     checkpoint()
     const c = entry(a, track, pos, len)
     seq.clips.push(c)
@@ -317,41 +1129,79 @@ export function editor(host) {
     mode(true)
     ensureVisible()
   }
-  async function imports(list) {
+  async function imports(list, folder = false) {
     const files = [...list]
     const audio = files.filter(
       (f) => f.type.startsWith('audio/') || /\.(wav|mp3|flac|ogg|aac|m4a|opus)$/i.test(f.name)
     )
+    const images = files.filter((f) => /\.(png|jpe?g|webp)$/i.test(f.name))
+    const subs = files.filter(isSidecar)
     const video = files.filter(
       (f) =>
-        !audio.includes(f) && (f.type.startsWith('video/') || /\.(mkv|mov|mp4|webm|m4v|ts|avi)$/i.test(f.name))
+        !audio.includes(f) &&
+        !subs.includes(f) &&
+        !images.includes(f) &&
+        (f.type.startsWith('video/') || /\.(mkv|mov|mp4|webm|m4v|ts|avi)$/i.test(f.name))
     )
     if (video.length) {
-      mode(false)
-      video.forEach((f) => assetFor(f))
+      startup?.abort()
+      if (seq.demo) {
+        if (dirty) checkpoint(true)
+        else {
+          past.length = future.length = 0
+        }
+        for (let i = pins.length - 1; i >= 0; i--) if (pins[i].asset.demo) pins.splice(i, 1)
+        showPins()
+        startClean()
+      }
+      mode(false, false)
+      openPane('library')
+      $('findAsset').value = ''
+      for (const f of video) {
+        const matches = subs.filter((s) => sidecarMatches(s, f))
+        assetFor(f, { sidecars: matches.length || folder || video.length > 1 ? matches : subs })
+      }
       bin()
       await host.load(video[0])
+      if (folder) return
     }
-    if (!video.length && !audio.length) toast('请选择视频或音频文件')
+    if (!video.length && subs.length) await captions.addFiles(subs)
+    if (!video.length && !audio.length && !subs.length && !images.length)
+      toast('请选择本地视频、图片、音频或字幕。')
     for (const f of audio) {
       const item = assetFor(f, { music: true, audio: true })
       try {
         await metadata(item)
-        cache(item)
-        bin()
-        if (!video.length) await insertAudio(item)
+        if (!folder || audio.length < 10) cache(item)
+        if (!video.length && !folder) await insertAudio(item)
       } catch (e) {
         item.visible = false
-        bin()
         toast(e.message)
       }
     }
+    for (const f of images) {
+      const item = assetFor(f, { image: true, duration: 1, audio: false })
+      try {
+        const img = new Image()
+        img.src = item.url
+        await img.decode()
+        if (!img.naturalWidth || img.naturalWidth * img.naturalHeight > 50000000) throw Error()
+        item.width = img.naturalWidth
+        item.height = img.naturalHeight
+        if (!video.length && !folder) await addImage(item)
+      } catch {
+        item.visible = false
+        toast('图片无法解码或分辨率过高，请使用 PNG、JPG 或 WebP。')
+      }
+    }
+    bin()
   }
-  $('audioOpen').onclick = () => $('audioFile').click()
+  $('folder').onclick = () => $('folderFiles').click()
+  $('pickEmpty').onclick = () => $('open').click()
   $('moreFiles').onclick = $('addFiles').onclick = () => $('files').click()
-  for (const id of ['audioFile', 'files'])
+  for (const id of ['audioFile', 'files', 'folderFiles', 'pictureFile'])
     $(id).onchange = (e) => {
-      imports(e.target.files)
+      if (e.target.files.length) imports(e.target.files, id === 'folderFiles')
       e.target.value = ''
     }
   function stop() {
@@ -361,7 +1211,7 @@ export function editor(host) {
     players.forEach((v) => v.pause())
     warm.forEach(dispose)
     warm.clear()
-    $('meter').style.setProperty('--level', 0)
+    mix.clear()
   }
   // Prime the upcoming cut with a paused element, leaving the current
   // element untouched until the transport reaches the edit point.
@@ -369,28 +1219,22 @@ export function editor(host) {
   let mixer
   function startMixer() {
     if (!window.AudioContext) return
-    if (!mixer) {
-      const context = new AudioContext()
-      const bus = context.createGain(),
-        meter = context.createAnalyser()
-      meter.fftSize = 1024
-      bus.connect(meter)
-      meter.connect(context.destination)
-      mixer = { context, bus, meter, data: new Float32Array(meter.fftSize) }
-    }
+    if (!mixer) mixer = createMixer()
     if (mixer.context.state === 'suspended') mixer.context.resume().catch(() => {})
   }
   function updateMeter() {
     if (!mixer) return
-    const { meter, data } = mixer
-    meter.getFloatTimeDomainData(data)
-    let peak = 0
-    for (const value of data) peak = Math.max(peak, Math.abs(value))
-    const db = 20 * Math.log10(Math.max(0.001, peak))
-    $('meter').style.setProperty('--level', clamp((db + 60) / 60, 0, 1))
-    $('meter').title = '混音峰值 ' + db.toFixed(1) + ' dBFS'
+    mix.tick(mixer)
   }
   function dispose(v) {
+    if (v.grade) {
+      if (v.callback !== undefined) v.cancelVideoFrameCallback(v.callback)
+      v.removeEventListener('seeked', v.afterSeek)
+      v.removeEventListener('loadeddata', v.afterSeek)
+      v.grade.canvas.remove()
+      v.grade.close()
+      v.grade = null
+    }
     v.pause()
     v.nodes?.source.disconnect()
     v.nodes?.level.disconnect()
@@ -398,7 +1242,7 @@ export function editor(host) {
     v.load()
     v.remove()
   }
-  function volume(v, level) {
+  function volume(v, level, lane) {
     if (!mixer) {
       v.volume = level
       return
@@ -407,10 +1251,14 @@ export function editor(host) {
       const source = mixer.context.createMediaElementSource(v),
         amp = mixer.context.createGain()
       source.connect(amp)
-      amp.connect(mixer.bus)
       amp.gain.value = level
       v.nodes = { source, level: amp }
       v.volume = 1
+    }
+    if (v.nodes.lane !== lane) {
+      v.nodes.level.disconnect()
+      v.nodes.level.connect(mixer.channels[lane] || mixer.bus)
+      v.nodes.lane = lane
     }
     v.nodes.level.gain.setTargetAtTime(level, mixer.context.currentTime, 0.008)
   }
@@ -423,6 +1271,117 @@ export function editor(host) {
     v.onerror = () => toast('当前格式无法播放，请使用本地引擎选取片段')
     return v
   }
+  function placeOverlays(visible, rect, force) {
+    const layers = visible.filter((c) => overlay(c) && !seq.muted[c.track])
+    for (const [id, layer] of pictureLayers) {
+      if (!layers.some((c) => c.id === id)) {
+        layer.remove()
+        pictureLayers.delete(id)
+      }
+    }
+    captions.editTick(visible.find((c) => c.track === 'CC'))
+    for (const c of layers) {
+      let layer = pictureLayers.get(c.id)
+      const fresh = !layer
+      if (fresh) {
+        layer = node(letters(c) ? 'canvas' : 'img', 'onScreen ' + c.track)
+        layer.draggable = false
+        if (!letters(c)) layer.src = assets[c.asset].url
+        layer.onpointerdown = (e) => startPosition(e, c.id)
+        layer.onclick = (e) => e.stopPropagation()
+        layer.ondblclick = () => {
+          if (!letters(c)) return
+          $('layerText')?.focus()
+          $('layerText')?.select()
+        }
+        pictureLayers.set(c.id, layer)
+        $('screen').append(layer)
+      }
+      if (fresh || force) {
+        let box
+        if (letters(c)) {
+          const [w, h] = dimensions(seq)
+          const key = [w, h, c.text, c.face, c.color, c.look, c.align, c.size].join('|')
+          if (layer.key !== key) {
+            textSurface(c, w, h, layer)
+            layer.key = key
+          }
+          box = place(c, rect.width, rect.height, (rect.width * layer.width) / w, (rect.height * layer.height) / h)
+        } else {
+          const a = assets[c.asset]
+          box = layout(c, rect.width, rect.height, a.width, a.height)
+        }
+        const [x, y, width, height] = box
+        Object.assign(layer.style, { left: x + 'px', top: y + 'px', width: width + 'px', height: height + 'px' })
+      }
+      layer.style.opacity = alpha(c, at, seq.fps)
+    }
+  }
+  function paintScope(v) {
+    if (v.shot?.id === selected && section === 'grade')
+      drawScope(v, $('scope'), pane === 'color' ? $('looks') : null, run)
+  }
+  function updateGrade(v) {
+    if (!v.grade || v.readyState < 2 || v.seeking || v.grade.canvas.hidden) return
+    const scale = Math.min(
+      1,
+      (Math.min(1.5, devicePixelRatio) * v.clientWidth) / v.videoWidth,
+      (run ? 1280 : 2560) / Math.max(v.videoWidth, v.videoHeight)
+    )
+    const w = Math.max(1, Math.round(v.videoWidth * scale))
+    const h = Math.max(1, Math.round(v.videoHeight * scale))
+    try {
+      v.grade.draw(v, v.shot, w, h)
+      paintScope(v)
+    } catch (e) {
+      gradeError(v)
+    }
+  }
+  function gradeError(v) {
+    if (!v.grade || v.grade.disabled) return
+    v.grade.canvas.hidden = true
+    v.grade.disabled = true
+    v.style.opacity = seq.muted[v.shot.track] ? 0 : v.shot.opacity / 100
+    toast('无法预览调色，已恢复原画面。请检查浏览器硬件加速。')
+  }
+  function gradeVideo(v, c) {
+    v.shot = c
+    v.onloadeddata = v.onseeked = () => paintScope(v)
+    if (!hasGrade(c) || comparing || seq.muted[c.track] || v.grade?.disabled) {
+      if (v.grade) v.grade.canvas.hidden = true
+      v.style.visibility = ''
+      paintScope(v)
+      return
+    }
+    if (!v.grade) {
+      const canvas = node('canvas', 'colorPreview')
+      v.grade = previewSurface(
+        canvas,
+        () => {
+          if (!canvas.hidden) v.style.opacity = '0'
+        },
+        () => gradeError(v)
+      )
+      v.afterSeek = () => updateGrade(v)
+      v.addEventListener('seeked', v.afterSeek)
+      v.addEventListener('loadeddata', v.afterSeek)
+      v.afterFrame = () => {
+        if (!v.grade) return
+        updateGrade(v)
+        v.callback = v.requestVideoFrameCallback(v.afterFrame)
+      }
+      if (v.requestVideoFrameCallback) v.callback = v.requestVideoFrameCallback(v.afterFrame)
+      v.after(canvas)
+    }
+    const out = v.grade.canvas
+    out.hidden = false
+    out.style.cssText = v.style.cssText
+    out.style.visibility = 'visible'
+    out.style.pointerEvents = 'none'
+    // Keep the live video under the transparent inspector hit target.
+    if (v.grade.ready !== false) v.style.opacity = '0'
+    updateGrade(v)
+  }
   function sync(force = false) {
     const visible = active(seq, at)
     for (const [id, v] of players) {
@@ -432,7 +1391,9 @@ export function editor(host) {
       }
     }
     const rect = $('screen').getBoundingClientRect()
+    placeOverlays(visible, rect, force)
     for (const c of visible) {
+      if (overlay(c)) continue
       const a = assets[c.asset]
       let v = players.get(c.id)
       const picture = c.track[0] === 'V',
@@ -465,7 +1426,10 @@ export function editor(host) {
           v.onpointerdown = (e) => startPosition(e, c.id)
         }
       }
-      volume(v, silent ? 0 : gain(seq, c, at))
+      if (picture && (fresh || force)) gradeVideo(v, c)
+      else if (v.grade && !v.requestVideoFrameCallback && run) updateGrade(v)
+      if (picture && run && !hasGrade(c)) paintScope(v)
+      volume(v, silent ? 0 : gain(seq, c, at), soundLane(c))
       if (run && v.paused && !v.ended)
         v.play().catch((e) => {
           if (e.name !== 'AbortError') toast('预览播放失败')
@@ -473,7 +1437,7 @@ export function editor(host) {
     }
     if (run) {
       const next = seq.clips
-        .filter((c) => c.at > at && c.at - at <= seq.fps * 0.7)
+        .filter((c) => !overlay(c) && c.at > at && c.at - at <= seq.fps * 0.7)
         .sort((a, b) => a.at - b.at)
         .slice(0, 2)
       for (const c of next) if (!warm.has(c.id)) warm.set(c.id, player(c, c.src))
@@ -487,6 +1451,7 @@ export function editor(host) {
       c = seq.clips.find((c) => c.id === id),
       origin = { x: c.x, y: c.y }
     selected = id
+    if (letters(c)) document.body.classList.remove('collapsed')
     paintTracks()
     inspector()
     const rect = $('screen').getBoundingClientRect(),
@@ -511,8 +1476,12 @@ export function editor(host) {
   }
   function updateClock() {
     $('pc').textContent = tc(at)
-    $('needle').style.left = (at / Math.max(1, duration())) * 100 + '%'
-    $('split').disabled = !chosen() || chosen().at >= at || end(chosen()) <= at
+    if ($('labels').firstChild) $('labels').firstChild.textContent = tc(at)
+    $('shuttle').value = at
+    $('shuttle').style.setProperty('--pct', (at / Math.max(1, duration() - 1)) * 100 + '%')
+    $('needle').style.left = (at / Math.max(1, drag?.span || duration())) * 100 + '%'
+    const cut = atPlayhead()
+    $('split').disabled = !cut || cut.at >= at
   }
   function ensureVisible() {
     const box = $('scroll'),
@@ -521,7 +1490,7 @@ export function editor(host) {
       box.scrollLeft = Math.max(0, x - box.clientWidth * 0.25)
   }
   function seek(frame, follow = true) {
-    stop()
+    if (run) stop()
     at = clamp(Math.round(frame), 0, Math.max(0, duration() - 1))
     updateClock()
     sync(true)
@@ -544,6 +1513,11 @@ export function editor(host) {
       if (!run) return
       const target = origin + Math.floor((Math.max(0, now - start) * seq.fps) / 1000)
       if (target >= duration()) {
+        if (repeat) {
+          seek(0)
+          play()
+          return
+        }
         seek(duration() - 1)
         return
       }
@@ -576,9 +1550,10 @@ export function editor(host) {
   $('nextCut').onclick = () => seek(mainCuts(seq).find((c) => c.at > at)?.at ?? duration() - 1)
   function resize() {
     const box = $('stage')
-    const scale = Math.min(box.clientWidth / seq.width, box.clientHeight / seq.height)
-    $('screen').style.width = seq.width * scale + 'px'
-    $('screen').style.height = seq.height * scale + 'px'
+    const [width, height] = dimensions(seq)
+    const scale = Math.min(box.clientWidth / width, box.clientHeight / height)
+    $('screen').style.width = width * scale + 'px'
+    $('screen').style.height = height * scale + 'px'
     sync(true)
   }
   new ResizeObserver(() => {
@@ -595,10 +1570,19 @@ export function editor(host) {
     if (!c) return
     stop()
     checkpoint()
-    if (c.track === 'V1') reorder(c, mainCuts(seq).indexOf(c) + dir)
-    else {
+    if (c.track === 'V1') {
+      reorder(c, mainCuts(seq).indexOf(c) + dir)
+      followShots(seq, past.at(-1).seq)
+    } else {
       const dest = c.at + dir
       if (dest >= 0 && nextFree(seq, c.track, dest, c.len, c.id) === dest) c.at = dest
+    }
+    anchorCaption(seq, c)
+    if (!validLanes(seq)) {
+      history(past, future)
+      future.length = 0
+      refresh()
+      return toast('移动后字幕会重叠，请先调整字幕位置。')
     }
     at = c.at
     refresh()
@@ -611,7 +1595,18 @@ export function editor(host) {
     checkpoint()
     const d = { ...c, id: ++uid, at: nextFree(seq, c.track, end(c), c.len) }
     seq.clips.push(d)
-    if (c.track === 'V1') reorder(d, mainCuts(seq).indexOf(c) + 1)
+    if (c.track === 'V1') {
+      reorder(d, mainCuts(seq).indexOf(c) + 1)
+      followShots(seq, past.at(-1).seq)
+      for (const cue of seq.clips.filter((x) => x.anchor === c.id))
+        seq.clips.push({ ...cue, id: ++uid, anchor: d.id, at: cue.at + d.at - c.at })
+    } else anchorCaption(seq, d)
+    if (!validLanes(seq)) {
+      history(past, future)
+      future.length = 0
+      refresh()
+      return toast('复制后字幕会重叠，请先调整字幕位置。')
+    }
     selected = d.id
     at = d.at
     refresh()
@@ -624,15 +1619,24 @@ export function editor(host) {
     checkpoint()
     seq.clips = seq.clips.filter((x) => x !== c)
     pack(mainCuts(seq))
+    if (c.track === 'V1') followShots(seq, past.at(-1).seq)
+    if (!validLanes(seq)) {
+      history(past, future)
+      future.length = 0
+      refresh()
+      return toast('删除后字幕会重叠，请先调整字幕位置。')
+    }
     selected = seq.clips.find((x) => x.track === c.track && x.at >= c.at)?.id ?? seq.clips.at(-1)?.id
     refresh()
   }
   function divide() {
-    const c = chosen()
+    const c = atPlayhead()
     if (!c || at <= c.at || at >= end(c)) return toast('将播放头放在所选片段内部')
     stop()
     checkpoint()
-    selected = split(seq, c, at, ++uid).id
+    const right = split(seq, c, at, ++uid)
+    selected = right.id
+    if (c.track === 'V1') divideCaptions(seq, c, right, () => ++uid)
     refresh()
   }
   $('copy').onclick = duplicate
@@ -655,84 +1659,378 @@ export function editor(host) {
   function inspector() {
     const c = chosen(),
       box = $('properties')
-    if (box.dataset.item !== String(selected)) {
+    const marker = selected + '-' + section
+    if (box.dataset.item !== marker) {
       box.scrollTop = 0
-      box.dataset.item = selected
+      box.dataset.item = marker
     }
     box.replaceChildren()
     $('laneName').textContent = c ? c.track : ''
     if (!c) {
-      box.append(node('p', 'hint', '回到选片，设置入点和出点，再点击「加入合成」。'))
+      box.append(node('p', 'hint', '在时间线上选择一个片段。'))
       return
     }
-    const asset = assets[c.asset]
-    const name = node('b', 'propName', asset.name)
-    name.title = asset.name
-    const times = node('div', 'spanTimes mono', tc(c.at) + '  →  ' + tc(end(c)))
-    const row = node('div', 'actions')
-    const label = c.track === 'V1' ? ['向前移', '向后移'] : ['− 1 帧', '+ 1 帧']
-    row.append(
-      button(label[0], label[0], () => move(-1)),
-      button(label[1], label[1], () => move(1))
-    )
-    if (c.track === 'V1') {
-      row.firstChild.disabled = c.at === 0
-      row.lastChild.disabled = c === mainCuts(seq).at(-1)
+    const text = letters(c),
+      graphic = overlay(c),
+      asset = assets[c.asset]
+    const title = text ? (c.track === 'CC' ? '字幕' : '文字') : asset.name
+    const picture = c.track.startsWith('V')
+    const name = node('b', 'propName', title)
+    name.title = title
+    icon(name, text ? (c.track === 'CC' ? 'cc' : 'type') : picture ? 'film' : asset.image ? 'picture' : 'music')
+    const change = () => {
+      checkpoint()
+      $('undo').disabled = false
+      $('redo').disabled = true
     }
-    box.append(name, times, row)
-    function slider(text, key, min, max, step, unit) {
-      const line = node('label', 'property', text)
-      const input = node('input'),
-        value = node('output', 'mono', c[key] + unit)
-      Object.assign(input, { type: 'range', min, max, step, value: c[key] })
-      input.setAttribute('aria-label', text)
+    function group(label, reset) {
+      const title = node('div', 'sub', label)
+      if (reset) {
+        const undo = button('', '重置' + label, () => {
+          change()
+          reset()
+          refresh()
+        })
+        icon(undo, 'reset')
+        title.append(undo)
+      }
+      box.append(title)
+    }
+    function set(key, value) {
+      change()
+      c[key] = value
+      refresh()
+    }
+    function row(label, ...children) {
+      const line = node('div', 'option')
+      line.append(node('span', '', label), ...children)
+      box.append(line)
+      return line
+    }
+    function select(label, key, opts) {
+      const input = node('select')
+      input.setAttribute('aria-label', label)
+      for (const [value, caption] of opts) input.append(new Option(caption, value))
+      input.value = c[key]
+      input.onchange = () => set(key, input.value)
+      row(label, input)
+    }
+    function slider(label, key, min, max, step, unit, initial = 0) {
+      const line = node('div', 'property ' + key)
+      const input = node('input')
+      const value = node('input', 'mono')
+      const config = { min, max, step, value: c[key] ?? initial }
+      Object.assign(input, { type: 'range', ...config })
+      Object.assign(value, { type: 'number', ...config })
+      input.setAttribute('aria-label', label)
+      input.title = '双击复位 · ' + label
+      value.setAttribute('aria-label', label + '数值')
       let changed = false
-      input.oninput = () => {
+      const paint = () => input.style.setProperty('--pct', ((+input.value - min) / (max - min)) * 100 + '%')
+      function adjust() {
         if (!changed) {
-          checkpoint()
+          change()
           changed = true
         }
         c[key] = Number(input.value)
-        value.textContent = input.value + unit
+        value.value = input.value
+        paint()
         sync(true)
-        $('undo').disabled = false
-        $('redo').disabled = true
+        if (section === 'grade') updateLook()
       }
+      paint()
+      input.oninput = adjust
       input.onchange = () => {
         changed = false
         paintTracks()
       }
-      line.append(input, value)
+      input.ondblclick = () => {
+        input.value = initial
+        adjust()
+        input.onchange()
+      }
+      value.onchange = () => {
+        input.value = value.value || initial
+        adjust()
+        input.onchange()
+      }
+      value.onkeydown = (e) => {
+        if (e.key === 'Enter') value.blur()
+      }
+      const field = node('span', 'value')
+      field.append(value, node('em', '', unit))
+      line.append(node('span', '', label), input, field)
       box.append(line)
     }
-    if (asset.audio) {
-      const mute = button(c.muted ? '取消静音' : '静音', '片段静音', () => {
-        checkpoint()
-        c.muted = !c.muted
-        refresh()
+    function choices(key, options, fn = (k, v) => set(k, v)) {
+      const row = node('div', 'choices')
+      for (const [value, label] of options) {
+        const opt = button(label, label, () => fn(key, value))
+        opt.setAttribute('aria-pressed', c[key] === value || (!c[key] && !value))
+        row.append(opt)
+      }
+      box.append(row)
+      return row
+    }
+    function times() {
+      const timeRow = node('div', 'layerTimes')
+      for (const [label, side, n] of [
+        ['开始', 'left', c.at],
+        ['结束', 'right', end(c)]
+      ]) {
+        const input = node('input', 'mono')
+        input.value = tc(n)
+        input.setAttribute('aria-label', '图层' + label + '时间')
+        input.onfocus = () => input.select()
+        input.onkeydown = (e) => {
+          if (e.key === 'Enter') input.blur()
+        }
+        input.onchange = () => {
+          const f = parseTime(input.value, seq.fps)
+          if (
+            !Number.isFinite(f) ||
+            f > duration() ||
+            (side === 'left' && f >= end(c)) ||
+            (side === 'right' && f <= c.at)
+          ) {
+            toast('请输入合成范围内的有效时分秒帧。')
+            input.value = tc(n)
+            return
+          }
+          const copy = { ...c }
+          trim(copy, side, f - n, seq.fps, duration() / seq.fps)
+          if (nextFree(seq, c.track, copy.at, copy.len, c.id) !== copy.at) {
+            toast('同轨片段不能重叠。')
+            input.value = tc(n)
+            return
+          }
+          stop()
+          change()
+          Object.assign(c, copy)
+          anchorCaption(seq, c)
+          at = c.at
+          refresh()
+        }
+        const field = node('label', '', label)
+        field.append(input)
+        timeRow.append(field)
+      }
+      box.append(timeRow)
+    }
+    function order() {
+      const row = node('div', 'actions')
+      const labels = c.track === 'V1' ? ['向前移', '向后移'] : ['− 1 帧', '+ 1 帧']
+      labels.forEach((label, i) => row.append(button(label, label, () => move(i ? 1 : -1))))
+      if (c.track === 'V1') {
+        row.firstChild.disabled = c.at === 0
+        row.lastChild.disabled = c === mainCuts(seq).at(-1)
+      }
+      box.append(row)
+    }
+    box.append(name)
+    if (picture) {
+      if (section === 'audio' && !asset.audio) section = 'picture'
+      const tabs = node('div', 'propTabs')
+      for (const [key, label] of [
+        ['picture', '画面'],
+        ['grade', '调色'],
+        ['audio', '音频']
+      ]) {
+        if (key === 'audio' && !asset.audio) continue
+        const tab = button(label, label, () => {
+          section = key
+          if (key === 'grade') openPane('color')
+          else if (pane === 'color') openPane('library')
+          inspector()
+        })
+        tab.setAttribute('aria-pressed', key === section)
+        tabs.append(tab)
+      }
+      box.append(tabs)
+    }
+    if (text) {
+      const area = node('textarea')
+      area.id = 'layerText'
+      area.maxLength = 1200
+      area.placeholder = '输入文字，Enter 换行'
+      area.value = c.text
+      area.setAttribute('aria-label', c.track === 'CC' ? '字幕内容' : '文字内容')
+      let started = false
+      area.oninput = () => {
+        if (!started) {
+          change()
+          started = true
+        }
+        c.text = area.value
+        sync(true)
+        captions.editText(c)
+        const label = $('clips').querySelector('[data-id="' + c.id + '"] .caption')
+        if (label) label.textContent = c.text
+      }
+      area.onblur = () => {
+        started = false
+      }
+      area.onkeydown = (e) => {
+        if (e.key === 'Escape' || ((e.ctrlKey || e.metaKey) && e.key === 'Enter')) area.blur()
+      }
+      box.append(area)
+      times()
+      const styles = c.track === 'T1' ? titleStyles : captionStyles
+      group('样式', () => applyStyle(c, styles[0]))
+      const presets = choices(
+        'look',
+        styles.map((s, i) => [i, s.name]),
+        (_, i) => {
+          change()
+          applyStyle(c, styles[i])
+          refresh()
+        }
+      )
+      ;[...presets.children].forEach((child, i) =>
+        child.setAttribute(
+          'aria-pressed',
+          styles[i].look === c.look && styles[i].color === c.color && styles[i].face === c.face
+        )
+      )
+      const color = node('input')
+      color.type = 'color'
+      color.value = c.color
+      color.setAttribute('aria-label', '文字颜色')
+      let picking = false
+      color.oninput = () => {
+        if (!picking) {
+          change()
+          picking = true
+        }
+        c.color = color.value
+        sync(true)
+      }
+      color.onchange = () => {
+        picking = false
+      }
+      const font = node('select')
+      font.setAttribute('aria-label', '字体')
+      for (const [v, label] of [
+        ['sans', '黑体'],
+        ['serif', '宋体'],
+        ['mono', '等宽']
+      ])
+        font.append(new Option(label, v))
+      font.value = c.face
+      font.onchange = () => set('face', font.value)
+      row('字体', font, color)
+      select('效果', 'look', [
+        ['plain', '纯文字'],
+        ['stroke', '描边'],
+        ['box', '半透明底'],
+        ['shadow', '阴影'],
+        ['rule', '竖线']
+      ])
+      slider('字号', 'size', 1, 22, 0.1, '%', styles[0].size)
+      choices('align', [
+        ['left', '左对齐'],
+        ['center', '居中'],
+        ['right', '右对齐']
+      ])
+      if (c.track === 'CC') {
+        box.append(
+          button('同步样式到全部字幕', '同步样式到全部字幕', () => {
+            change()
+            for (const other of seq.clips)
+              if (other.track === 'CC') for (const key of textKeys) other[key] = c[key]
+            refresh()
+            toast('已统一字幕样式，时间与文字保持不变。')
+          })
+        )
+      }
+    }
+    if (graphic || (picture && section === 'picture')) {
+      const orig =
+        graphic && text
+          ? c.track === 'CC'
+            ? captionStyles[0]
+            : titleStyles[0]
+          : c.track === 'V2'
+            ? { x: 94, y: 10, scale: 32 }
+            : asset?.image
+              ? { x: 94, y: 8, scale: 28 }
+              : { x: 50, y: 50, scale: 100 }
+      if (graphic && !text) times()
+      group('变换', () => {
+        c.x = orig.x
+        c.y = orig.y
+        c.opacity = 100
+        if (!text) c.scale = orig.scale
+        if (picture) c.fill = false
       })
-      mute.classList.toggle('active', c.muted)
-      const group = node('div', 'row sub', '音频')
-      group.append(mute)
-      box.append(group)
-      slider('音量', 'gain', 0, 100, 1, '%')
+      if (picture)
+        choices('fill', [
+          [false, '适应画幅'],
+          [true, '填满画幅']
+        ])
+      if (!text) slider('缩放', 'scale', graphic ? 1 : 10, 200, 1, '%', orig.scale)
+      slider('水平', 'x', 0, 100, 1, '%', orig.x)
+      slider('垂直', 'y', 0, 100, 1, '%', orig.y)
+      slider('不透明度', 'opacity', 0, 100, 1, '%', 100)
+      if (graphic) {
+        group('渐变', () => {
+          c.enter = c.leave = 0
+        })
+        slider('淡入', 'enter', 0, 5, 0.1, 's')
+        slider('淡出', 'leave', 0, 5, 0.1, 's')
+      }
+    }
+    if (picture && section === 'grade') {
+      const histogram = node('canvas')
+      histogram.id = 'scope'
+      histogram.width = 512
+      histogram.height = 110
+      histogram.title = 'RGB 直方图 · 对数刻度'
+      box.append(histogram)
+      const player = players.get(c.id)
+      if (player) paintScope(player)
+      group('基础校色', () => setLook(c, {}))
+      for (const [key, label, ...args] of adjustments) slider(label, key, ...args)
+      const clean = button('按住对比原片', '按住对比原片', () => {})
+      clean.onpointerdown = $('original').onpointerdown
+      clean.onlostpointercapture = $('original').onlostpointercapture
+      box.append(clean)
+    }
+    if (asset?.audio && (!picture || section === 'audio')) {
+      group('混音', () => {
+        c.gain = 100
+        c.fadeIn = c.fadeOut = 0
+        c.muted = false
+      })
+      const mute = button(c.muted ? '取消静音' : '静音', '片段静音', () => set('muted', !c.muted))
+      mute.setAttribute('aria-pressed', !!c.muted)
+      row('片段', mute)
+      slider('音量', 'gain', 0, 100, 1, '%', 100)
       slider('淡入', 'fadeIn', 0, Math.min(10, Math.ceil(c.len / seq.fps)), 0.1, 's')
       slider('淡出', 'fadeOut', 0, Math.min(10, Math.ceil(c.len / seq.fps)), 0.1, 's')
-      if (c.track.startsWith('V')) box.append(button('分离原声到独立音轨', '分离原声', () => detach(c)))
+      if (picture) box.append(button('分离原声到独立音轨', '分离原声', () => detach(c)))
     }
-    if (c.track.startsWith('V')) {
-      const prior = [...box.children]
-      box.append(node('div', 'sub', c.track === 'V2' ? '画面 · 可拖动位置' : '画面'))
-      slider('缩放', 'scale', 10, 200, 1, '%')
-      slider('水平', 'x', 0, 100, 1, '%')
-      slider('垂直', 'y', 0, 100, 1, '%')
-      slider('不透明度', 'opacity', 0, 100, 1, '%')
-      if (c.track === 'V2') box.append(...prior.slice(3))
+    group('时间线')
+    if (!graphic) box.append(node('div', 'spanTimes mono', tc(c.at) + '  →  ' + tc(end(c))))
+    order()
+    if (picture && section === 'picture') {
+      const match = button('定位原片', '定位原片选段 (Shift F)', matchSource)
+      icon(match, 'film')
+      box.append(match)
     }
   }
   function trackControls() {
-    $('labels').replaceChildren(node('span', 'trackTime', '轨道'))
-    for (const [i, key] of tracks.entries()) {
+    const keys = displayTracks()
+    $('lanes').style.setProperty('--laneCount', keys.length)
+    $('lanes').style.setProperty(
+      '--lanes',
+      keys
+        .map((t) => (t === 'V1' ? 'minmax(0,1.7fr)' : t[0] === 'A' ? 'minmax(0,1.15fr)' : 'minmax(0,1fr)'))
+        .join(' ')
+    )
+    $('labels').replaceChildren(node('span', 'trackTime mono', tc(at)))
+    for (const key of keys) {
+      const i = tracks.indexOf(key)
       const row = node('div', 'laneBar ' + key)
       const audio = key[0] === 'A'
       const mute = button(audio ? 'M' : seq.muted[key] ? '○' : '●', (audio ? '静音 ' : '隐藏 ') + key, () => {
@@ -740,6 +2038,10 @@ export function editor(host) {
         seq.muted[key] = !seq.muted[key]
         refresh()
       })
+      if (!audio) {
+        mute.textContent = ''
+        icon(mute, seq.muted[key] ? 'hide' : 'eye')
+      }
       mute.setAttribute('aria-pressed', !!seq.muted[key])
       row.append(node('b', 'mono', key), node('span', '', labels[i]), mute)
       if (audio) {
@@ -780,13 +2082,10 @@ export function editor(host) {
       for (let j = 0; j < 10; j++) ctx.fillRect(x + (j * w * step) / frames / 10, 26, 1, j ? -4 : -9)
     }
   }
-  function wave(el, c, a) {
+  function wave(el, c, a, width, span) {
     const cv = node('canvas')
-    el.append(cv)
-    const w = (cv.width = Math.min(
-      3600,
-      Math.max(16, Math.round((c.len / Math.max(duration(), 1)) * $('lines').clientWidth))
-    ))
+    el.prepend(cv)
+    const w = (cv.width = Math.min(3600, Math.max(16, Math.round((c.len / span) * width))))
     cv.height = 48
     const ctx = cv.getContext('2d')
     ctx.fillStyle = 'rgba(204,255,248,.78)'
@@ -809,14 +2108,53 @@ export function editor(host) {
       if (x % 3 !== 2) ctx.fillRect(x, 24 - amp, 1, 2 * amp)
     }
   }
+  function stripMedia(el, key, c, a, width, span) {
+    if (key[0] === 'V' || key === 'G1') {
+      const frames = node('div', 'frames')
+      const images = a.image ? [a.url] : a.images.length ? a.images : a.demo ? [poster(a.name)] : []
+      if (images.length) {
+        const count = clamp(Math.round(((c.len / span) * width) / 72), 1, 36)
+        for (let i = 0; i < count; i++) {
+          const img = node('img')
+          const ratio =
+            ((c.src || 0) - a.start + ((i / count) * c.len) / seq.fps) / (a.durationForCache || a.duration)
+          img.src = images[clamp(Math.floor(ratio * images.length), 0, images.length - 1)]
+          img.draggable = false
+          frames.append(img)
+        }
+      }
+      el.prepend(frames)
+    } else if (key[0] === 'A') wave(el, c, a, width, span)
+  }
+  function refreshAsset(a) {
+    const span = Math.max(1, duration()),
+      width = $('lines').clientWidth
+    for (const c of seq.clips) {
+      if (c.asset !== a.id) continue
+      for (const el of $('clips').querySelectorAll('[data-id="' + c.id + '"]')) {
+        el.querySelector('canvas,.frames')?.remove()
+        stripMedia(el, el.parentElement.dataset.lane, c, a, width, span)
+      }
+    }
+  }
   function paintTracks() {
     const root = $('clips')
-    root.replaceChildren()
+    const width = $('lines').clientWidth
     const span = Math.max(1, drag?.span || duration())
-    for (const key of tracks) {
-      const line = node('div', 'lane ' + key)
-      line.dataset.lane = key
-      root.append(line)
+    const keys = displayTracks()
+    if (root.dataset.lanes !== keys.join(' ')) {
+      root.dataset.lanes = keys.join(' ')
+      root.replaceChildren(
+        ...keys.map((key) => {
+          const line = node('div', 'lane ' + key)
+          line.dataset.lane = key
+          return line
+        })
+      )
+    }
+    for (const line of root.children) {
+      line.replaceChildren()
+      const key = line.dataset.lane
       const clips = seq.clips.filter((c) =>
         key === 'A1' ? c.track === 'V1' && assets[c.asset].audio : c.track === key
       )
@@ -824,15 +2162,20 @@ export function editor(host) {
         const prompt =
           key === 'V2'
             ? '从选片添加画中画'
-            : key === 'V1'
-              ? '添加主画面'
-              : key === 'A1'
-                ? '跟随主画面'
-                : '＋ 添加' + labels[tracks.indexOf(key)]
+            : key === 'CC'
+              ? '＋ 添加字幕'
+              : key === 'V1'
+                ? '添加主画面'
+                : key === 'A1'
+                  ? '跟随主画面'
+                  : '＋ 添加' + labels[tracks.indexOf(key)]
         if (key === 'A1') line.append(node('span', 'empty', prompt))
         else {
           const empty = button(prompt, prompt, () => {
-            if (key[0] === 'V') mode(false)
+            if (key === 'CC') addText('CC')
+            else if (key === 'T1') addText('T1')
+            else if (key === 'G1') $('pictureFile').click()
+            else if (key[0] === 'V') mode(false)
             else {
               preferredTrack = key
               $('audioFile').click()
@@ -845,9 +2188,10 @@ export function editor(host) {
       for (const c of clips) {
         const a = assets[c.asset],
           el = node('div', 'cut')
-        el.classList.toggle('tiny', (c.len / span) * $('lines').clientWidth < 24)
+        el.classList.toggle('tiny', (c.len / span) * width < 24)
         el.dataset.id = c.id
-        el.title = a.name + ' · ' + tc(c.len)
+        const name = letters(c) ? c.text : a.name
+        el.title = name + ' · ' + tc(c.len)
         el.classList.toggle('selected', c.id === selected)
         el.classList.toggle(
           'off',
@@ -855,23 +2199,8 @@ export function editor(host) {
         )
         el.style.left = (c.at / span) * 100 + '%'
         el.style.width = (c.len / span) * 100 + '%'
-        if (key[0] === 'V') {
-          const frames = node('div', 'frames')
-          const images = a.images.length ? a.images : a.demo ? ['afterglow.jpg'] : []
-          if (images.length) {
-            const count = clamp(Math.round(((c.len / span) * $('lines').clientWidth) / 72), 1, 36)
-            for (let i = 0; i < count; i++) {
-              const img = node('img')
-              const ratio =
-                (c.src - a.start + ((i / count) * c.len) / seq.fps) / (a.durationForCache || a.duration)
-              img.src = images[clamp(Math.floor(ratio * images.length), 0, images.length - 1)]
-              img.draggable = false
-              frames.append(img)
-            }
-          }
-          el.append(frames)
-        } else wave(el, c, a)
-        el.append(node('span', 'caption', a.name))
+        stripMedia(el, key, c, a, width, span)
+        el.append(node('span', 'caption', name))
         for (const side of ['left', 'right']) {
           const h = node('i', 'grip ' + side)
           h.dataset.side = side
@@ -883,13 +2212,25 @@ export function editor(host) {
   }
   function refresh() {
     at = clamp(at, 0, Math.max(0, duration() - 1))
-    $('projectSpec').textContent = seq.width + ' × ' + seq.height + '  /  ' + Number(seq.fps.toFixed(3)) + ' fps'
+    const [width, height] = dimensions(seq)
+    $('ratio').value = seq.ratio || 'source'
+    $('fileStats').textContent = width + ' × ' + height + '     ' + Number(seq.fps.toFixed(3)) + ' fps'
+    $('programLength').textContent = tc(duration())
+    $('shuttle').max = Math.max(1, duration() - 1)
+    $('snapshot').disabled = !mainCuts(seq).length
+    $('projectSpec').textContent = width + ' × ' + height + '  /  ' + Number(seq.fps.toFixed(3)) + ' fps'
     $('seqDuration').textContent = tc(duration())
     $('count').textContent = mainCuts(seq).length || ''
     $('undo').disabled = !past.length
     $('redo').disabled = !future.length
     $('remove').disabled = $('copy').disabled = !chosen()
     $('deliver').disabled = !mainCuts(seq).length
+    heading()
+    for (const tile of $('assets').children)
+      tile.classList.toggle('current', Number(tile.dataset.asset) === chosen()?.asset)
+    if (pane === 'sub') captions.sync()
+    if (pane === 'color') updateLook()
+    if (pane === 'audio') mix.sync(true)
     inspector()
     trackControls()
     ruler()
@@ -909,19 +2250,57 @@ export function editor(host) {
   $('more').onclick = () => zoom(+$('magnify').value * 1.5)
   $('fitAll').onclick = () => zoom(1)
   new ResizeObserver(() => {
-    if (editing()) {
+    if (editing() && !drag) {
       ruler()
       paintTracks()
     }
   }).observe($('scroll'))
   let drag
+  const dragTime = node('output', 'dragTime mono')
+  function moveTiles(clip) {
+    // Reuse the strip and waveform canvases while the pointer is moving.
+    // Only redraw the cropped film and audio when the edit is committed.
+    const { span, orig, side, tiles } = drag
+    const clips = new Map(seq.clips.map((c) => [c.id, c]))
+    for (const tile of tiles) {
+      const c = clips.get(tile.id)
+      if (!c) {
+        tile.el.hidden = true
+        continue
+      }
+      if (tile.el.hidden) tile.el.hidden = false
+      if (c.at !== tile.at) {
+        tile.el.style.left = (c.at / span) * 100 + '%'
+        tile.at = c.at
+      }
+      if (c.len !== tile.len) {
+        tile.el.style.width = (c.len / span) * 100 + '%'
+        tile.len = c.len
+      }
+      if (c.track.startsWith('A') && tile.el.parentElement.dataset.lane !== c.track) {
+        const lane = $('clips').querySelector('.lane.' + c.track)
+        lane?.append(tile.el)
+      }
+    }
+    const pos = side === 'right' ? end(clip) : clip.at
+    const diff = side ? clip.len - orig.len : clip.at - orig.at
+    dragTime.textContent = tc(side ? clip.len : pos) + '   ' + (diff > 0 ? '+' : '') + diff + ' f'
+    const screen = $('scroll').getBoundingClientRect()
+    const x = drag.rect.left + (pos / span) * drag.rect.width
+    dragTime.style.left = clamp(x, screen.left + 82, screen.right - 82) + 'px'
+    dragTime.style.top = screen.top - 33 + 'px'
+    if (!dragTime.isConnected) document.body.append(dragTime)
+  }
   $('lines').onpointerdown = (e) => {
-    if (e.button !== 0 || !duration() || e.target.closest('button')) return
+    if (drag || e.button !== 0 || !duration() || e.target.closest('button')) return
     stop()
     const el = e.target.closest('.cut'),
       rect = $('lines').getBoundingClientRect()
     const frame = clamp(Math.floor(((e.clientX - rect.left) * duration()) / rect.width), 0, duration() - 1)
-    if (el) selected = Number(el.dataset.id)
+    if (el) {
+      selected = Number(el.dataset.id)
+      section = el.parentElement.dataset.lane.startsWith('A') ? 'audio' : pane === 'color' ? 'grade' : 'picture'
+    }
     const c = el && chosen()
     drag = {
       x: e.clientX,
@@ -929,7 +2308,7 @@ export function editor(host) {
       rect,
       side: e.target.dataset.side,
       orig: c && { ...c },
-      before: structuredClone(seq),
+      before: c ? seq : null,
       span: duration(),
       frame
     }
@@ -941,7 +2320,7 @@ export function editor(host) {
       updateClock()
     }
   }
-  $('lines').onpointermove = (e) => {
+  function dragFrame(e) {
     if (!drag) return
     const { x, rect, side, orig, before, span, frame } = drag
     const unit = span / rect.width
@@ -955,11 +2334,17 @@ export function editor(host) {
     if (!dragging) {
       checkpoint()
       dragging = true
+      drag.tiles = [...$('clips').querySelectorAll('.cut')].map((el) => ({ el, id: +el.dataset.id }))
+      drag.marks = [0, frame, ...before.clips.filter((v) => v.id !== orig.id).flatMap((v) => [v.at, end(v)])]
     }
-    seq = structuredClone(before)
+    const last = seq
+    seq = {
+      ...before,
+      clips: before.clips.map((c) => (c.track === orig.track || (orig.track === 'V1' && c.anchor) ? { ...c } : c))
+    }
     const c = chosen()
     const others = seq.clips.filter((v) => v.track === c.track && v.id !== c.id)
-    const marks = [0, frame, ...seq.clips.filter((v) => v.id !== c.id).flatMap((v) => [v.at, end(v)])]
+    const marks = drag.marks
     function near(n) {
       if (!snap) return n
       const target = marks.reduce((a, b) => (Math.abs(b - n) < Math.abs(a - n) ? b : a))
@@ -974,7 +2359,18 @@ export function editor(host) {
         const next = Math.min(Infinity, ...others.map((v) => v.at).filter((n) => n >= end(orig)))
         by = clamp(by, prev - bound, next - bound)
       }
-      trim(c, side, by, seq.fps, assets[c.asset].duration)
+      trim(
+        c,
+        side,
+        by,
+        seq.fps,
+        overlay(c)
+          ? Math.max(
+              span,
+              mainCuts(seq).reduce((a, b) => a + b.len, 0)
+            ) / seq.fps
+          : assets[c.asset].duration
+      )
       if (c.track === 'V1') pack(list)
     } else if (c.track === 'V1') {
       const center = orig.at + c.len / 2 + delta
@@ -987,13 +2383,36 @@ export function editor(host) {
       }
       c.at = nextFree(seq, c.track, target, c.len, c.id)
     }
+    if (c.track === 'V1') followShots(seq, before)
+    anchorCaption(seq, c)
+    if (!validLanes(seq)) {
+      seq = last
+      return
+    }
     at = side === 'right' ? end(c) - 1 : c.at
-    paintTracks()
+    moveTiles(c)
     updateClock()
     sync(true)
   }
+  function flushDrag() {
+    if (!drag) return
+    const e = drag.event
+    drag.event = drag.request = null
+    if (e) dragFrame(e)
+  }
+  $('lines').onpointermove = (e) => {
+    if (!drag) return
+    drag.event = e
+    drag.request ??= requestAnimationFrame(flushDrag)
+  }
   $('lines').onlostpointercapture = () => {
     if (!drag) return
+    if (drag.request) {
+      cancelAnimationFrame(drag.request)
+      flushDrag()
+    }
+    dragTime.remove()
+    if (!drag.orig && atPlayhead()) selected = atPlayhead().id
     drag = null
     dragging = false
     refresh()
@@ -1003,18 +2422,48 @@ export function editor(host) {
     const json = serialize(seq, assets)
     const a = node('a')
     a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }))
-    a.download = 'Clip-' + Date.now() + '.clip.json'
+    a.download = outputName() + '.clip.json'
+    dirty = false
     a.click()
     setTimeout(() => URL.revokeObjectURL(a.href), 15000)
-    toast('工程只包含剪辑设置，请保留本机原始素材。')
+    toast('工程已生成，请保留本机原始影音和图片。')
   }
   function projectMenu() {
     host.pause()
     stop()
-    host.dialog(
-      '本地工程',
-      '<p>保存片段顺序、音轨、裁切与混音设置。工程文件不包含原视频及音频，重新打开时可多选原文件进行关联。</p><button class="primary" id="saveProject">保存工程</button><button id="loadProject">打开工程</button><input id="projectFile" type="file" accept=".json" hidden>'
-    )
+    host.dialog('本地工程', $('projects').innerHTML)
+    $('rename').value = seq.name || '未命名工程'
+    $('rename').onchange = (e) => {
+      const name = e.target.value.trim()
+      if (!name || name === seq.name) return
+      checkpoint()
+      seq.name = name
+      heading()
+    }
+    $('newProject').onclick = () => {
+      const clear = () => {
+        $('modal').close()
+        if (seq.clips.length || current) checkpoint(true)
+        for (const a of assets) a.visible = false
+        pins.length = 0
+        showPins()
+        startClean()
+        dirty = false
+      }
+      if (!dirty) {
+        clear()
+        return
+      }
+      host.dialog(
+        '新建工程',
+        '<p>当前时间线有未保存的剪辑。新建后仍可返回剪辑面板撤销。</p><button id="keep" class="primary">保存当前工程并新建</button><button id="emptyProject">直接新建</button>'
+      )
+      $('keep').onclick = () => {
+        saveProject()
+        clear()
+      }
+      $('emptyProject').onclick = clear
+    }
     $('saveProject').disabled = !mainCuts(seq).length
     $('saveProject').onclick = () => {
       $('modal').close()
@@ -1025,7 +2474,7 @@ export function editor(host) {
       const f = e.target.files[0]
       if (!f) return
       try {
-        if (f.size > 4e6) throw Error('工程文件过大')
+        if (f.size > 12e6) throw Error('工程文件过大')
         const saved = parseProject(await f.text())
         host.dialog(
           '关联工程素材',
@@ -1053,12 +2502,12 @@ export function editor(host) {
           $('restore').disabled = true
           const files = []
           try {
+            startup?.abort()
             for (const ref of saved.assets) {
               if (abort.signal.aborted) return
               let original = find(ref)
               if (ref.demo) {
-                const sample = await fetch('afterglow.mp4', { signal: abort.signal })
-                original = new File([await sample.blob()], 'Afterglow.mp4', { type: 'video/mp4' })
+                original = original || (await sampleFile(ref.name, abort.signal))
               }
               let file = original
               if (ref.offset !== null) {
@@ -1068,12 +2517,15 @@ export function editor(host) {
               files.push({ file, original })
             }
             if (abort.signal.aborted) return
+            checkpoint(true)
             const mapping = saved.assets.map((a, i) => {
               const { file, original } = files[i]
               const item = assetFor(file, {
                 name: original.name,
                 demo: a.demo,
+                visible: true,
                 music: a.music,
+                image: a.image,
                 audio: a.audio,
                 width: a.width,
                 height: a.height,
@@ -1085,21 +2537,31 @@ export function editor(host) {
                 item.visible = false
                 assetFor(original)
               }
-              const c = saved.project.clips.find((x) => x.asset === i)
-              if (c && !item.analyzed) {
-                item.start = c.src
-                item.durationForCache = c.len / saved.project.fps
+              const c = saved.project.clips.find((x) => !letters(x) && x.asset === i)
+              if (c && !item.analyzed && !a.image) {
+                item.start = a.duration <= 90 ? 0 : c.src
+                item.durationForCache = a.duration <= 90 ? a.duration : c.len / saved.project.fps
                 cache(item)
               }
               return item.id
             })
-            checkpoint()
             seq = saved.project
+            const ids = new Map(seq.clips.map((c) => [c.id, ++uid]))
             for (const c of seq.clips) {
-              c.asset = mapping[c.asset]
-              c.id = ++uid
+              if (!letters(c)) c.asset = mapping[c.asset]
+              if (c.anchor) c.anchor = ids.get(c.anchor)
+              c.id = ids.get(c.id)
             }
             selected = mainCuts(seq)[0].id
+            const first = assets[mainCuts(seq)[0].asset]
+            current = assetFor(first.original || first.file, { visible: true, demo: !!first.demo })
+            if (host.selection()?.file !== current.file) {
+              host.empty()
+              captions.load(current)
+            }
+            section = 'picture'
+            dirty = false
+            openPane('library')
             at = 0
             $('modal').close()
             mode(true)
@@ -1120,12 +2582,25 @@ export function editor(host) {
   $('project').onclick = projectMenu
 
   function shortcuts(e) {
+    if (e.isComposing) return false
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'e' && editing()) {
+      $('deliver').click()
+      return true
+    }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
       saveProject()
       return true
     }
     if (e.target.matches('input:not([type=range]),select,textarea')) return false
     if (e.target.matches('input[type=range]') && e.key.startsWith('Arrow')) return false
+    if (!e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'b' && !editing()) {
+      $('pin').click()
+      return true
+    }
+    if (!editing() && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      history(e.shiftKey ? future : past, e.shiftKey ? past : future)
+      return true
+    }
     if (!editing()) {
       if (e.key === 'Enter' && !e.target.closest('button')) {
         add('V1')
@@ -1139,11 +2614,17 @@ export function editor(host) {
       return true
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return false
+    if (e.shiftKey && k === 'f') {
+      matchSource()
+      return true
+    }
     const id = {
       ' ': 'run',
       arrowleft: 'stepBack',
       arrowright: 'stepNext',
       s: 'split',
+      c: 'quickCC',
+      t: 'quickText',
       delete: 'remove',
       backspace: 'remove',
       d: 'copy',
@@ -1159,43 +2640,67 @@ export function editor(host) {
     $(id).click()
     return true
   }
+  function outputName() {
+    return (seq.name || 'Clip Studio').replace(/[\\/:*?"<>|\x00-\x1f]/g, '-').slice(0, 80)
+  }
+  function encode(params, project = seq) {
+    const refs = {}
+    for (const c of project.clips) {
+      if (letters(c) || refs[c.asset]) continue
+      const a = assets[c.asset]
+      refs[c.asset] = { file: a.file, audio: a.audio }
+    }
+    host.encode({ p: project, assets: refs, name: outputName() + '.mp4', ...params })
+  }
+  $('snapshot').onclick = () => {
+    stop()
+    const [width, height] = dimensions(seq)
+    encode({ width, height, still: at })
+  }
   $('deliver').onclick = () => {
     stop()
-    host.dialog(
-      '导出合成',
-      '<p id="summary"></p><label>分辨率 <select id="quality"><option value="0">主画面原分辨率</option><option value="1080">最高 1080p</option><option value="720">最高 720p</option></select></label><p id="estimate"></p><p>浏览器本地编码 · MP4 / H.264<br>按时间线的独听、静音和淡入淡出设置混合音频。监听静音不影响成片。</p><button id="bounce" class="primary">导出并预览</button><button id="streamOut">直接写入本机文件</button>'
-    )
-    $('summary').textContent =
-      tc(duration()) + ' · ' + mainCuts(seq).length + ' 个主镜头 · ' + Number(seq.fps.toFixed(3)) + ' fps'
+    host.dialog('导出成片', $('delivery').innerHTML)
+    const captions = seq.clips.filter((c) => c.track === 'CC')
+    $('burnCC').checked = !seq.muted.CC
+    $('withCC').hidden = !captions.length
+    const videoEnd = end(mainCuts(seq).at(-1))
+    $('tailRow').hidden = videoEnd === duration()
+    $('tailTime').textContent = tc(duration() - videoEnd)
+    const outputFrames = () => ($('stopAtVideo').checked ? videoEnd : duration())
     const disk = typeof window.showSaveFilePicker === 'function'
     $('streamOut').hidden = !disk
-    function dimensions() {
-      const cap = +$('quality').value
-      const scale = cap ? Math.min(1, cap / seq.height) : 1
-      const width = 2 * Math.round((seq.width * scale) / 2),
-        height = 2 * Math.round((seq.height * scale) / 2)
-      const mb = Math.ceil(
-        ((Math.min(55e6, Math.max(2500000, width * height * 5)) + 192000) * duration()) / seq.fps / 8e6
-      )
+    function sizes() {
+      const [width, height] = dimensions(seq, +$('quality').value)
+      const quality = $('bitrate').value
+      const bitrate = bitRate(width, height, quality, seq.fps)
+      $('summary').textContent =
+        outputName() + '  ·  ' + tc(outputFrames()) + '  /  ' + Number(seq.fps.toFixed(3)) + ' fps'
+      const mb = Math.ceil(((bitrate + 192000) * outputFrames()) / seq.fps / 8e6)
       $('estimate').textContent =
-        width +
-        ' × ' +
-        height +
-        ' · 预计 ' +
-        mb +
-        ' MB' +
-        (mb > 350 ? (disk ? '，请直接写入本机文件。' : '，请缩短合成或降低分辨率。') : '')
+        width + ' × ' + height + '   ·   ' + (bitrate / 1e6).toFixed(1) + ' Mbps   ·   约 ' + mb + ' MB'
+      $('limit').hidden = mb <= 350
+      $('limit').textContent = disk
+        ? '预计超过 350 MB，请直接写入本机文件。'
+        : '预计超过 350 MB，请降低码率或分辨率，或在 Chrome / Edge 中直接写入文件。'
       $('bounce').disabled = mb > 350
-      return { width, height }
+      return { width, height, quality }
     }
-    $('quality').onchange = dimensions
-    dimensions()
+    $('quality').onchange = $('bitrate').onchange = $('stopAtVideo').onchange = sizes
+    $('saveSRT').onclick = () =>
+      downloadText(
+        outputName() + '.srt',
+        asSrt(limitClips(captions, outputFrames()), seq.fps),
+        'application/x-subrip'
+      )
+    sizes()
     $('streamOut').onclick = $('bounce').onclick = async (e) => {
-      const params = dimensions()
+      const params = sizes(),
+        p = { ...seq, muted: { ...seq.muted, CC: !$('burnCC').checked } }
+      if ($('stopAtVideo').checked) p.clips = limitClips(p.clips, videoEnd)
       if (e.currentTarget.id === 'streamOut') {
         try {
           params.handle = await window.showSaveFilePicker({
-            suggestedName: 'Clip-Studio-' + Date.now() + '.mp4',
+            suggestedName: outputName() + '.mp4',
             types: [{ description: 'MP4', accept: { 'video/mp4': ['.mp4'] } }]
           })
         } catch (err) {
@@ -1203,19 +2708,26 @@ export function editor(host) {
           return
         }
       }
-      const refs = {}
-      for (const c of seq.clips) {
-        const a = assets[c.asset]
-        refs[c.asset] = { file: a.file, audio: a.audio }
-      }
-      host.encode({ p: seq, assets: refs, ...params })
+      encode(params, p)
     }
   }
   window.addEventListener('beforeunload', (e) => {
-    if (seq.clips.length) {
+    if (seq.clips.length && dirty) {
       e.preventDefault()
       e.returnValue = ''
     }
   })
-  return { loadSource, remember, thumb, imports, shortcuts, editing, stop, source: () => mode(false) }
+  return {
+    startDemo,
+    startClean,
+    tick: captions.tick,
+    loadSource,
+    remember,
+    thumb,
+    imports,
+    shortcuts,
+    editing,
+    stop,
+    source: () => mode(false)
+  }
 }

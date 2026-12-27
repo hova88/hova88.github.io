@@ -14,33 +14,97 @@
 </head>
 <body>
 <header>
-  <a href="https://hova88.github.io/" title="返回 hova 主页"><img src="./mark.svg" width="32" height="32" alt="hova"></a>
+  <a href="https://hova88.github.io/" title="返回 hova 主页"><img src="./mark.svg" width="30" height="30" alt="hova"></a>
   <h1>Clip <span>Studio</span></h1>
-  <nav id="modes"><button id="trimTab" aria-pressed="true" data-icon="film">选片</button><button id="editTab" aria-pressed="false" data-icon="timeline" title="切换到合成，空时间线将加入当前选段">合成 <span id="count"></span></button></nav>
+  <i class="sep"></i>
+  <button id="project" title="本地工程 · 打开或保存 (Ctrl / ⌘ S)" aria-label="本地工程"><span id="projectName">未命名工程</span><span id="demoTag" hidden>样片</span><i data-icon="down"></i></button>
+  <nav id="modes"><button id="trimTab" aria-pressed="true" data-icon="film">选片</button><button id="editTab" aria-pressed="false" data-icon="timeline" title="进入剪辑，空时间线将加入当前选段">剪辑 <span id="count"></span></button></nav>
   <div class="grow"></div>
-  <button id="project" data-icon="library" title="打开或保存本地工程 (Ctrl / ⌘ S)">工程</button>
-  <button id="engine" data-icon="chip"><i></i><span>本地引擎</span></button>
+  <button id="engine" title="连接本地引擎"><i></i><span>本地引擎</span></button>
   <button id="keys" data-icon="keys" title="快捷键 (?)"></button>
-  <button id="audioOpen" data-icon="music" title="导入独立音轨">导入音频</button>
-  <button id="open" class="primary" data-icon="plus">导入视频</button>
+  <button id="layout" data-icon="panel" aria-pressed="true" title="显示或隐藏检查器"></button>
+  <i class="sep"></i>
+  <button id="open" class="secondary" data-icon="import" title="导入素材">导入</button>
+  <button id="deliver" class="primary" data-icon="export" hidden>导出</button>
   <input id="audioFile" type="file" accept="audio/*,.flac,.m4a,.wav,.mp3,.ogg" multiple hidden>
-  <input id="file" type="file" multiple accept="video/*,.mkv,.mov,.m4v,.ts" hidden>
+  <input id="file" type="file" multiple accept="video/*,audio/*,.mkv,.mov,.m4v,.ts,.srt,.ass,.vtt,.ssa,.jpg,.jpeg,.png,.webp" hidden>
 </header>
 <main id="trim">
   <section id="pool">
-    <div class="bar"><b data-icon="library">素材库</b><span id="assetCount" class="mono">0</span><span class="grow"></span><button id="moreFiles" data-icon="plus" title="批量添加素材"></button><input id="files" type="file" accept="audio/*,video/*,.mkv,.mov,.flac,.m4a" multiple hidden></div>
-    <div id="assets"></div>
-    <button id="addFiles" data-icon="import">拖入视频或音频</button>
+    <nav id="toolbox" aria-label="创作工具">
+      <button data-pane="library" data-icon="library" aria-pressed="true">素材</button>
+      <button data-pane="audio" data-icon="music" title="独立音轨与混音" aria-pressed="false">音频</button>
+      <button data-pane="sub" data-icon="cc" aria-pressed="false">字幕</button>
+      <button data-pane="art" data-icon="type" aria-pressed="false">图文</button>
+      <button data-pane="color" data-icon="color" aria-pressed="false">调色</button>
+    </nav>
+    <div class="pane" id="libraryPane">
+      <div class="bar"><b>媒体池</b><span id="assetCount" class="mono">0</span><span class="grow"></span><button id="gridView" data-icon="grid" title="切换网格或列表视图"></button><button id="folder" data-icon="folder" title="打开本地文件夹，自动匹配同名字幕"></button><button id="moreFiles" data-icon="plus" title="批量添加素材"></button></div>
+      <input id="files" type="file" accept="audio/*,video/*,.mkv,.mov,.flac,.m4a,.srt,.vtt,.ass,.ssa,.png,.jpg,.jpeg,.webp" multiple hidden>
+      <input id="folderFiles" type="file" multiple webkitdirectory hidden>
+      <input id="findAsset" type="search" placeholder="筛选素材名称" aria-label="筛选素材名称" hidden>
+      <div id="assets"></div>
+      <button id="addFiles" data-icon="import">添加或拖入素材</button>
+      <div class="bar" id="collection"><b data-icon="bookmark">选段夹</b><span id="pinCount" class="mono">0</span><span class="grow"></span><button id="pin" data-icon="plus" title="收藏当前选段 (B)">收藏</button></div>
+      <div id="pins"></div>
+    </div>
+    <div class="pane" id="audioPane" hidden>
+      <div class="bar"><b>混音台</b><span class="grow"></span><button id="mixReset" title="还原轨道音量、静音和独听" data-icon="reset"></button></div>
+      <div id="mixPanel">
+        <div class="row"><span>混音峰值</span><output id="peakValue" class="mono">−∞ dBFS</output></div>
+        <div id="mixStrips"></div>
+        <small>轨道增益 · dB</small>
+      </div>
+      <p id="audioHint" class="note" hidden>导入本地音频，会把当前选段加入合成。可以在混音台调整每条音轨的音量。</p>
+      <button id="audioOpen" data-icon="plus" class="secondary">导入独立音轨</button>
+    </div>
+    <div class="pane" id="subPane" hidden>
+      <div class="bar"><b id="subTitle">原片字幕</b><span id="cueCount" class="mono"></span><span class="grow"></span><button id="readSub" data-icon="import" title="导入 SRT、ASS 或 WebVTT 字幕">导入</button><button id="saveSub" data-icon="export" title="导出 SRT"></button></div>
+      <input id="subFile" type="file" accept=".srt,.ass,.ssa,.vtt" hidden>
+      <div id="sourceSubControls">
+        <button id="embedded" data-icon="cc" hidden>读取 MKV 内封字幕</button>
+        <select id="subTracks" aria-label="原片字幕轨" hidden></select>
+        <div class="row" id="subTiming" hidden>
+          <label>偏移 <input type="number" step="100" min="-600000" max="600000" value="0" id="offsetMs" aria-label="字幕偏移毫秒"> ms</label>
+          <label title="将本段字幕一起加入合成"><input type="checkbox" id="includeCC"> 随片剪入</label>
+        </div>
+      </div>
+      <div id="editSubControls" hidden><button id="addCC" data-icon="plus" title="在当前帧添加字幕 (C)">添加字幕</button><button id="shiftCC" title="整体移动合成字幕">校时</button></div>
+      <label id="searchBar" data-icon="search"><input type="search" id="searchCues" placeholder="搜索台词，定位画面" aria-label="搜索台词"></label>
+      <div id="cueList"></div>
+      <div id="cueFoot" hidden></div>
+    </div>
+    <div class="pane" id="artPane" hidden>
+      <div class="bar"><b>文字与图片</b><span class="grow"></span><button id="openPicture" data-icon="picture">图片</button></div>
+      <input id="pictureFile" type="file" accept=".png,.jpg,.jpeg,.webp" multiple hidden>
+      <div class="paneScroll">
+        <div id="titleForms"></div>
+        <button id="addPicture" data-icon="plus">导入图片或透明水印</button>
+        <div class="pictureBin" id="graphics"></div>
+        <p class="note insertNote">点击模板，将当前选段加入合成并添加图文。</p>
+      </div>
+    </div>
+    <div class="pane" id="colorPane" hidden>
+      <div class="bar"><b>画面风格</b><span class="grow"></span><button id="original" title="按住比较原片" data-icon="compare">对比</button></div>
+      <div class="paneScroll">
+        <div id="looks"></div>
+        <p class="note insertNote">选择风格，将当前选段加入合成并打开调色工具。</p>
+        <button id="adjust" data-icon="tune">手动调色</button>
+        <button id="matchLook" data-icon="copy">应用到全部主镜头</button>
+      </div>
+    </div>
   </section>
   <section id="source">
     <div class="bar">
-      <b data-icon="film" id="filename">Afterglow.mp4</b><small id="sample">样片</small>
-      <span class="grow"></span><span id="spec" class="mono"></span>
+      <b data-icon="film" id="filename">原片监看</b><small id="sample" hidden>样片</small>
+      <span class="grow"></span><span id="spec" class="mono"></span><button id="showSub" data-icon="cc" title="原片字幕" aria-pressed="false"></button>
     </div>
     <div id="monitor">
-      <video playsinline preload="auto" poster="afterglow.jpg"></video>
+      <video playsinline preload="metadata"></video>
+      <div id="noMedia" hidden><b data-icon="film">选择本地素材</b><span>拖入影片，或导入一个文件夹</span><button id="pickEmpty" class="primary" data-icon="plus">导入素材</button></div>
       <img id="skim" alt="" hidden>
       <canvas id="quick" hidden></canvas>
+      <div id="sourceCC" hidden></div>
       <div id="notice" hidden></div>
     </div>
     <div id="controls">
@@ -60,7 +124,7 @@
     </div>
   </section>
   <aside id="trimPanel">
-    <div class="bar"><b data-icon="cut">片段设置</b><span class="grow"></span><button data-icon="reset" id="reset" title="重置选区"></button></div>
+    <div class="bar"><b data-icon="range">选段设置</b><span class="grow"></span><button data-icon="reset" id="reset" title="重置选区"></button></div>
     <div class="section">
       <div class="row"><label for="in">入点 <em>IN</em></label><button id="setIn" title="以当前帧为入点">设为入点 <kbd>I</kbd></button></div>
       <div class="edit"><button id="inLess" data-icon="minus" title="入点提前一帧"></button><input id="in" class="mono" spellcheck="false" aria-label="入点时分秒帧"><button id="inMore" data-icon="plus" title="入点延后一帧"></button></div>
@@ -80,6 +144,7 @@
   <section id="timeline">
     <div class="bar">
       <b data-icon="timeline">时间线</b>
+      <button id="pinHere" data-icon="bookmark" title="收藏当前选段 (B)">收藏</button>
       <button id="preview" data-icon="loop" title="循环播放选段 (R)">预览选段</button>
       <div class="grow"></div>
       <span class="mono" id="duration"></span>
@@ -101,10 +166,15 @@
 </main>
 <main id="compose" hidden>
   <section id="program">
-    <div class="bar"><b data-icon="screen">合成监看</b><span class="grow"></span><span id="projectSpec" class="mono"></span></div>
-    <div id="stage"><div id="screen"></div></div>
+    <div class="bar" id="programBar"><b data-icon="screen">合成监看</b><span id="projectSpec" class="mono"></span><span class="grow"></span>
+      <select id="ratio" aria-label="合成画幅" title="合成画幅"></select>
+      <button id="safeArea" data-icon="guides" title="安全框与构图参考线" aria-pressed="false"></button>
+      <button id="snapshot" data-icon="camera" title="导出当前合成帧为 PNG"></button>
+    </div>
+    <div id="stage"><div id="screen"><i id="guides" hidden></i></div></div>
+    <input type="range" id="shuttle" min="0" max="1" step="1" value="0" aria-label="监看进度">
     <div class="transport">
-      <output id="pc" class="mono"></output>
+      <span class="counter"><output id="pc" class="mono"></output><span class="mono" id="programLength"></span></span>
       <div class="group">
         <button id="prevCut" data-icon="start" title="上一个剪辑点"></button>
         <button id="stepBack" data-icon="back" title="上一帧 (←)"></button>
@@ -112,17 +182,17 @@
         <button id="stepNext" data-icon="next" title="下一帧 (→)"></button>
         <button id="nextCut" data-icon="end" title="下一个剪辑点"></button>
       </div>
-      <div class="group right"><span id="meter" title="混音峰值"></span><button id="listen" data-icon="volume" title="监听静音 (M)"></button><button id="expand" data-icon="full" title="全屏 (F)"></button></div>
+      <div class="group right"><span id="meter" title="混音峰值"></span><button id="listen" data-icon="volume" title="监听静音 (M)"></button><button id="repeat" data-icon="loop" title="循环播放" aria-pressed="false"></button><button id="expand" data-icon="full" title="全屏 (F)"></button></div>
     </div>
   </section>
   <aside id="inspector">
-    <div class="bar"><b data-icon="tune">检查器</b><span class="grow"></span><span id="laneName"></span></div>
+    <div class="bar" id="infoBar"><b data-icon="tune">检查器</b><span class="grow"></span><span id="laneName"></span></div>
     <div id="properties"></div>
-    <div class="deliver"><button id="deliver" class="primary" data-icon="export">导出合成</button></div>
+
   </aside>
-  <section id="sequence">
+  <section id="sequence"><div id="resizeTracks" role="separator" aria-label="调整时间线高度" title="拖动调整时间线高度，双击还原"></div>
     <div id="tools" class="bar">
-      <b data-icon="timeline">合成时间线</b><span id="seqDuration" class="mono"></span>
+      <b data-icon="timeline">时间线</b><span id="seqDuration" class="mono"></span>
       <i></i>
       <button id="undo" data-icon="undo" title="撤销 (Ctrl / ⌘ Z)"></button>
       <button id="redo" data-icon="redo" title="重做 (Ctrl / ⌘ Shift Z)"></button>
@@ -132,6 +202,9 @@
       <button id="remove" data-icon="trash" title="移除片段 (Delete)"></button>
       <button id="snap" data-icon="snap" aria-pressed="true" title="吸附播放头和剪辑点"></button>
       <div class="grow"></div>
+      <button id="showTracks" data-icon="layers" title="显示所有轨道" aria-pressed="false"></button><button id="quickCC" data-icon="cc" title="添加字幕 (C)">字幕</button>
+      <button id="quickText" data-icon="type" title="添加文字 (T)">文字</button>
+      <i></i>
       <button id="less" data-icon="zoomOut" title="缩小"></button>
       <input type="range" min="1" max="16" step="0.25" value="1" id="magnify" aria-label="合成时间线缩放">
       <button id="more" data-icon="zoomIn" title="放大"></button>
@@ -142,24 +215,81 @@
 </main>
 <div id="toast" hidden role="status"></div>
 <footer>
-  <span data-icon="shield">本地剪辑</span>
+  <span data-icon="shield">本地处理</span><span id="fileStats" class="mono"></span>
   <div class="grow"></div>
   <span id="footKeys"><kbd>Space</kbd> 播放 <kbd>←</kbd><kbd>→</kbd> 逐帧 <kbd>I</kbd><kbd>O</kbd> 入点 / 出点 <kbd>R</kbd> 预览选段</span>
 </footer>
-<div id="drop" hidden>松手添加到素材库</div>
-<dialog id="modal">
+<div id="drop" hidden>松手导入视频、音频、字幕或图片</div>
+<dialog id="modal" aria-labelledby="title">
   <div class="bar"><b id="title"></b><div class="grow"></div><button data-icon="close" id="close" title="关闭"></button></div>
   <div class="content" id="message"></div>
 </dialog>
+<template id="channel">
+ <div class="strip">
+   <div><b class="mono"></b><span></span></div>
+   <div class="fader"><input type="range" min="0" max="100" step="1" value="100"><i></i></div>
+   <output class="mono"></output>
+   <div><button>M</button><button>S</button></div>
+ </div>
+</template>
+<template id="projects">
+ <label class="row">工程名称<input type="text" id="rename" maxlength="80"></label>
+ <p>工程保存时间线、文字、调色与混音设置。重开时需重新关联本机影音和图片。</p>
+ <button class="primary" id="saveProject">保存工程</button>
+ <button id="loadProject">打开工程</button>
+ <button id="newProject">新建空白工程</button>
+ <input id="projectFile" type="file" accept=".json" hidden>
+</template>
+<template id="delivery">
+ <p id="summary"></p>
+ <label class="row">分辨率<select id="quality"><option value="0">原画幅分辨率</option><option value="2160">最高 4K</option><option value="1440">最高 1440p</option><option value="1080">最高 1080p</option><option value="720">最高 720p</option></select></label>
+ <label class="row">编码质量<select id="bitrate"><option value="fine">精细 · 高码率</option><option value="standard" selected>标准 · 均衡</option><option value="compact">轻量 · 小文件</option></select></label>
+ <div class="row" id="withCC"><label>压制字幕 <input type="checkbox" id="burnCC" checked></label><button id="saveSRT">另存字幕为 SRT</button></div>
+ <label class="row" id="tailRow">主画面结束后还有 <span class="mono" id="tailTime"></span>，截去尾段<input type="checkbox" id="stopAtVideo"></label>
+ <p class="mono" id="estimate"></p><p id="limit" hidden></p>
+ <small>在本机编码 MP4 / H.264。音轨按静音与独听状态混合，监听静音不影响成片。</small>
+ <button id="bounce" class="primary">导出并预览</button>
+ <button id="streamOut">直接写入本机文件</button>
+</template>
 <template id="help">
-  <p>点击「工程」保存或打开本地剪辑，Ctrl / ⌘ S 可快速保存。</p><p>选片时按 Enter 追加选段。合成中按 S 分割、D 复制、Delete 删除，Ctrl / ⌘ Z 撤销。拖动片段调整位置，拖动边缘裁切。</p><p>空格　播放 / 暂停　　　← →　逐帧移动</p><p>I / O　标记入点 / 出点　　Shift I / O　跳转</p>
-  <p>R　循环预览选段　　　F　全屏　　　M　静音</p>
-  <p>+ / −　以播放头为中心缩放　　　0　显示全片　 Z　聚焦选段</p>
-  <p>拖动黄色手柄调整边界，点击底部总览条快速定位。时间码为时 : 分 : 秒 : 帧，出点帧不包含在内。</p>
-  <button id="example">重新打开样片</button>
+  <div class="shortcutGrid">
+    <section>
+      <b>监看</b>
+      <div>播放 / 暂停 <kbd>Space</kbd></div>
+      <div>逐帧移动 <kbd>←</kbd><kbd>→</kbd></div>
+      <div>静音 / 全屏 <kbd>M</kbd><kbd>F</kbd></div>
+      <div>缩放时间线 <kbd>−</kbd><kbd>+</kbd></div>
+      <div>适配全片 <kbd>0</kbd></div>
+    </section>
+    <section>
+      <b>选片</b>
+      <div>入点 / 出点 <kbd>I</kbd><kbd>O</kbd></div>
+      <div>跳至边界 <kbd>Shift</kbd><kbd>I / O</kbd></div>
+      <div>聚焦 / 循环 <kbd>Z</kbd><kbd>R</kbd></div>
+      <div>收藏选段 <kbd>B</kbd></div>
+      <div>追加到主轨 <kbd>Enter</kbd></div>
+    </section>
+    <section>
+      <b>剪辑</b>
+      <div>分割片段 <kbd>S</kbd></div>
+      <div>复制 / 删除 <kbd>D</kbd><kbd>Del</kbd></div>
+      <div>字幕 / 文字 <kbd>C</kbd><kbd>T</kbd></div>
+      <div>定位原片 <kbd>Shift</kbd><kbd>F</kbd></div>
+    </section>
+    <section>
+      <b>工程</b>
+      <div>撤销 <kbd>Ctrl / ⌘</kbd><kbd>Z</kbd></div>
+      <div>重做 <kbd>Ctrl / ⌘</kbd><kbd>Shift</kbd><kbd>Z</kbd></div>
+      <div>保存工程 <kbd>Ctrl / ⌘</kbd><kbd>S</kbd></div>
+      <div>导出成片 <kbd>Ctrl / ⌘</kbd><kbd>E</kbd></div>
+    </section>
+  </div>
+  <p>时间码依次为时、分、秒、帧。出点是下一段的第一帧。搜索原片台词后，按 Enter 定位到第一条结果，按 Shift + Enter 选取整句。</p>
+  <a class="practice" href="?source=afterglow" target="_blank" rel="noopener">打开单镜头练习 · Afterglow ↗</a>
 </template>
 <template id="install">
-  <p>选择电脑版本，下载后打开安装器，点击「安装并启动」。首次安装会自动下载约 38–60 MB 媒体组件，无需手动安装依赖。</p>
+  <p>下载后打开安装器，点击「安装并启动」。首次安装会自动下载约 38–60 MB 媒体组件，无需手动安装依赖。</p>
+  <small>2.1 内含新版离线工作台。使用网页版时可继续连接 2.0。如需更新离线版，请先退出旧引擎再启动新版。</small>
   <select id="platform" aria-label="操作系统">
     <option value="windows-x64.exe">Windows · x64</option>
     <option value="mac-arm64.zip">macOS · Apple 芯片</option>
