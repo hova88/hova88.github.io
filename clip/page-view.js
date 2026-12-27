@@ -1,4 +1,5 @@
 import { rasterPage, knownSize, rasterSize, fullPage } from './page-source.js'
+import { draftPage } from './page-thumbs.js'
 import { poseAt } from './motion.js'
 import { pageLayout } from './model.js'
 import { alpha } from './art.js'
@@ -92,12 +93,12 @@ export function warmPage(a, c) {
   if (!preview.has(name(a, c))) frame(a, c).promise.catch(() => {})
 }
 let color
-function paint(layer, c, image, compared) {
+function paint(layer, c, image, compared, draft = false) {
   if (layer.width !== image.width) layer.width = image.width
   if (layer.height !== image.height) layer.height = image.height
   const ctx = layer.getContext('2d')
   ctx.clearRect(0, 0, layer.width, layer.height)
-  if (layer.previewKey !== layer.src) {
+  if (!draft && layer.previewKey !== layer.src) {
     const raw = (layer.ungraded ??= new OffscreenCanvas(192, 108))
     const small = raw.getContext('2d')
     small.clearRect(0, 0, 192, 108)
@@ -178,15 +179,35 @@ export function pageView(layer, a, c, at, rect, fps, compared, toast, scope, foc
     return
   }
   layer.latest = { c, at, rect, compared, stamp, scope, focused }
-  if (layer.pending === id) return
+  if (layer.pending === id) {
+    if (layer.dataset.proxy) position(layer, c, at, rect, fps)
+    return
+  }
   layer.pending = id
   layer.dataset.ready = 'false'
   const source = frame(a, c, layer)
+  delete layer.dataset.proxy
+  if (!source.image) {
+    // Show the correct cut on the next paint, even across a fast seek. No
+    // placeholder is ever shared with the scopes, snapshot or export path.
+    try {
+      const draft = draftPage(a.file, c.page, c.crop)
+      if (draft) {
+        paint(layer, c, draft, compared, true)
+        position(layer, c, at, rect, fps)
+        layer.dataset.proxy = 'true'
+        layer.stamp = null
+      }
+    } catch {
+      // An evicted poster can be skipped. The full render remains pending.
+    }
+  }
   const show = (image) => {
     if (layer.pending !== id || !layer.isConnected || !image) return
     const d = layer.latest
     layer.pending = null
     paint(layer, d.c, image, d.compared)
+    delete layer.dataset.proxy
     layer.stamp = d.stamp
     layer.dataset.ready = 'true'
     position(layer, d.c, d.at, d.rect, fps)

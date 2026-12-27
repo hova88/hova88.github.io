@@ -1086,6 +1086,9 @@
   animation: pageWait 0.12s 0.16s both;
   pointer-events: none;
 }
+#stage:has(.stillPage[data-proxy='true'][data-ready='false']):after {
+  content: '预览中 · 正在加载高清图页';
+}
 @keyframes pageWait {
   from {
     opacity: 0;

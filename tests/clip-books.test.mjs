@@ -551,3 +551,57 @@ test('Inset presets animate the current pose without replacing a detail or PiP l
     assert.equal(poseAt(c, 89).scale, middle.scale)
   }
 })
+
+test('Voice peaks follow exact PCM positions across gap blocks, odd chunks and a WAV round trip', async () => {
+  const { voiceEnvelope, readVoiceEnvelope, peakBetween, peakMax } = await import('../clip/voice-wave.js')
+  const pcm = new Int16Array(48000 * 12 + 137)
+  pcm[479] = -32768
+  pcm[480] = 4096
+  pcm[48000 * 7 + 25] = -16384
+  pcm[pcm.length - 1] = 8192
+  const env = voiceEnvelope(48000)
+  let i = 0
+  for (const n of [2, 581, 72000, 240, 43500, 388, pcm.length]) {
+    env.write(pcm.subarray(i, i + n))
+    i += n
+  }
+  const recorded = env.finish()
+  assert.equal(recorded.peakSpan, 12.01)
+  assert.equal(peakMax(recorded.peaks), 1)
+  assert.deepEqual(
+    [...recorded.peaks].filter((v) => v),
+    [1, 0.125, 0.5, 0.25]
+  )
+  assert.equal(recorded.peaks[700], 0.5)
+  assert.equal(peakBetween(recorded.peaks, 0.02, 0.56), 0)
+  assert.equal(peakBetween(recorded.peaks, 0.57, 0.61), 0.5)
+  const header = wavHeader(pcm.length, 48000)
+  const wav = new Blob([header, pcm])
+  assert.deepEqual(await readVoiceEnvelope(wav), recorded)
+  // Odd-sized non-audio chunks have an alignment byte.
+  const h = new DataView(header)
+  h.setUint32(4, wav.size + 10 - 8, true)
+  const extra = new Uint8Array([74, 85, 78, 75, 1, 0, 0, 0, 12, 0])
+  const padded = new Blob([header.slice(0, 36), extra, header.slice(36), pcm])
+  assert.deepEqual(await readVoiceEnvelope(padded), recorded)
+  assert.equal(await readVoiceEnvelope(wav.slice(0, -4)), undefined)
+  h.setUint16(22, 2, true)
+  assert.equal(await readVoiceEnvelope(new Blob([header, pcm])), undefined)
+})
+
+test('Very long narration uses bounded peaks, including the last partial window', async () => {
+  const { voiceEnvelope, peakMax } = await import('../clip/voice-wave.js')
+  const env = voiceEnvelope(8000)
+  const block = new Int16Array(80 * 1024)
+  block[37] = -32768
+  env.write(block)
+  block.fill(0)
+  for (let i = 1; i < 256; i++) env.write(block)
+  env.write(new Int16Array([0, 0, 2048]))
+  const result = env.finish()
+  assert.equal(result.peaks.length, 131073)
+  assert.equal(result.peaks.at(-1), 1 / 16)
+  assert.equal(result.peaks[0], 1)
+  assert.equal(peakMax(result.peaks), 1)
+  assert.equal(result.peakSpan, 2621.46)
+})

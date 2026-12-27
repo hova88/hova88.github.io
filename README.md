@@ -138,7 +138,7 @@ npm run test:media
 
 ## Clip Studio
 
-[打开 Clip](https://hova88.github.io/clip/) · [漫画讲解空白工作台](https://hova88.github.io/clip/?source=comic) · [2.3.0 Windows x64](https://hova88.github.io/clip/install/v2.3/ClipStudio-windows-x64.exe) · [macOS Apple 芯片](https://hova88.github.io/clip/install/v2.3/ClipStudio-mac-arm64.zip) · [macOS Intel](https://hova88.github.io/clip/install/v2.3/ClipStudio-mac-x64.zip) · [Linux x64](https://hova88.github.io/clip/install/v2.3/ClipStudio-linux-x64.zip) · [Linux ARM64](https://hova88.github.io/clip/install/v2.3/ClipStudio-linux-arm64.zip) · [SHA-256](https://hova88.github.io/clip/install/v2.3/SHA256SUMS.txt) · [历史版本 2.0](https://github.com/hova88/hova88.github.io/releases/tag/clip-v2.0.0)
+[打开 Clip](https://hova88.github.io/clip/) · [漫画讲解空白工作台](https://hova88.github.io/clip/?source=comic) · [2.3.1 Windows x64](https://hova88.github.io/clip/install/v2.3/ClipStudio-windows-x64.exe) · [macOS Apple 芯片](https://hova88.github.io/clip/install/v2.3/ClipStudio-mac-arm64.zip) · [macOS Intel](https://hova88.github.io/clip/install/v2.3/ClipStudio-mac-x64.zip) · [Linux x64](https://hova88.github.io/clip/install/v2.3/ClipStudio-linux-x64.zip) · [Linux ARM64](https://hova88.github.io/clip/install/v2.3/ClipStudio-linux-arm64.zip) · [SHA-256](https://hova88.github.io/clip/install/v2.3/SHA256SUMS.txt) · [历史版本 2.0](https://github.com/hova88/hova88.github.io/releases/tag/clip-v2.0.0)
 
 1. 点击「本地引擎」，按系统和处理器选择安装器。Windows 运行 exe，macOS 和 Linux 解压后打开 Clip Studio。安装器未经 Windows 签名及 Apple 公证，如设备策略限制运行，仍可使用网页模式。
 2. 在本机安装页点击「安装并启动」。首次需要联网从 GitHub 下载并校验约 38–60 MB 的 FFmpeg 和 ffprobe。可以勾选登录时启动。程序只监听本机 127.0.0.1:39761。
@@ -149,7 +149,7 @@ npm run test:media
 
 ### 漫画讲解与口播
 
-在桌面 Chrome 或 Edge 打开 [漫画讲解工作台](https://hova88.github.io/clip/?source=comic)，从空白时间线开始。使用书页和麦克风无需安装引擎。网页会加载本站的程序和字体，书籍、图片、文稿、麦克风输入和成片只在本机处理。需要离线工作时可使用 2.3.0 安装器内的本机工作台。
+在桌面 Chrome 或 Edge 打开 [漫画讲解工作台](https://hova88.github.io/clip/?source=comic)，从空白时间线开始。使用书页和麦克风无需安装引擎。网页会加载本站的程序和字体，书籍、图片、文稿、麦克风输入和成片只在本机处理。需要离线工作时可使用 2.3.1 安装器内的本机工作台。
 
 **先铺图，再录声音**
 
@@ -159,7 +159,7 @@ npm run test:media
 4. 选中图页，点检查器里的「框选分镜」。拖框或输入百分比，可锁定合成画幅。「应用到当前镜头」只改变这个镜头的取景。「另建局部特写」保留底图，把选区放在 G1 单独运镜。用 S 切开镜头，或按 D 复制后分别取景。
 5. 可直接用推近、拉远、纵向或横向运镜。自定义时在起点点「添加关键帧」，再跳到其他帧拖动画面、以指针为中心滚轮缩放、输入位移或旋转，系统会新增关键帧。可选缓入缓出、匀速、定格跳切。按 Shift + F 跳回原页。标题、字幕、调色、音频和安全区与视频共用。
 6. 点监看器下方的麦克风，或进入「音频 → 口播录音」。粘贴文字、打开 TXT / Markdown 或从已有字幕填稿。点击「试音」检测电平并授权输入设备。设定倒计时、字号和滚速，速度为零时手动滚动。录制时可跟随合成画面，现场监听静音以防回授。
-7. 暂停和继续不保留中间空白。停止后可试听、重录、另存无压缩 WAV、选入点并加入 A4。碰到已有 A4 会提示选空位，声音比画面长可主动勾选延长最后一张图。A4 可以单独切分、裁边、移动、调整音量、淡入淡出、静音和独听。
+7. 暂停和继续不保留中间空白。停止后可试听、重录、另存无压缩 WAV、选入点并加入 A4。碰到已有 A4 会提示选空位，声音比画面长可主动勾选延长最后一张图。A4 可以单独切分、裁边、移动、调整音量、淡入淡出、静音和独听。重开长录音工程后，完整口播波形由后台从原始 WAV 分块重建。放大时间线查看呼吸和停顿时，只绘制视窗附近的详细波形。
 
 **先录讲解，再对齐分镜**
 
@@ -172,12 +172,12 @@ npm run test:media
 **格式与清晰度**
 
 - 优先使用无密码 PDF 和无加密图像型 MOBI。PDF 用本站打包的 PDF.js 按范围读取，静态渲染时关闭脚本和批注。MOBI 优先按正文图片引用排序，缺失引用时按图像资源顺序补入。无插图的正文按固定版面重新分页。多层 Kindle 排版、混排文字、双页拼版或含装饰资源的卷册可能与阅读器分页不同，导入时可调整顺序。
-- 原图用于导出，缩略图和监看缓存只供浏览。放大并停下时会细化当前分镜，检查器会显示位图选区的像素和相对于原图的输出倍率。纸页可另存 PNG，MOBI 内嵌图和独立图片可保存原始文件。选择「跟随首张图页」时，位图保留原尺寸至长边 4096 像素，视频尺寸取偶数，PDF 按长边 3840 像素生成画幅。单张位图最多一亿像素，单次渲染的临时画布上限约 4000 万像素、单边 12000。超长图建议分格裁切。PDF 的矢量内容按裁框和输出需求重绘，扫描件可见细节取决于原扫描分辨率。
+- 原图用于导出，缩略图和监看缓存只供浏览。快速跳页时优先显示已缓存的对应页或分镜，完整画面就绪后自动替换。放大并停下时会细化当前分镜，检查器会显示位图选区的像素和相对于原图的输出倍率。纸页可另存 PNG，MOBI 内嵌图和独立图片可保存原始文件。选择「跟随首张图页」时，位图保留原尺寸至长边 4096 像素，视频尺寸取偶数，PDF 按长边 3840 像素生成画幅。单张位图最多一亿像素，单次渲染的临时画布上限约 4000 万像素、单边 12000。超长图建议分格裁切。PDF 的矢量内容按裁框和输出需求重绘，扫描件可见细节取决于原扫描分辨率。
 - 监看器相机导出当前合成帧 PNG。H.264 视频会重新编码，不能替代原图归档。长视频建议选择「精细」并直接写入本机文件。书页、字幕、音轨等合计每工程最多 6000 个片段。
 
 ### 从一部电影开始
 
-- 打开[网页版](https://hova88.github.io/clip/)会载入可直接编辑的原创示例工程《海风来信》。拖入本机电影会切换到自己的工程。点击左上角工程名可新建空白工程或打开已有工程。建议使用桌面版 Chrome 或 Edge，网页版兼容已安装的 2.0 和 2.1 引擎。如需升级离线工作台，请先退出旧引擎，打开 2.3.0 安装器，点击「更新已安装的离线工作台」。启动偏好与媒体组件保持不变。
+- 打开[网页版](https://hova88.github.io/clip/)会载入可直接编辑的原创示例工程《海风来信》。拖入本机电影会切换到自己的工程。点击左上角工程名可新建空白工程或打开已有工程。建议使用桌面版 Chrome 或 Edge，网页版兼容已安装的 2.0 和 2.1 引擎。如需升级离线工作台，请先退出旧引擎，打开 2.3.1 安装器，点击「更新已安装的离线工作台」。启动偏好与媒体组件保持不变。
 - 在「选片」里点击时间码或按 G。播放器时间可输入 `49:32.500`，四段时码 `00:49:32:12` 则按非丢帧帧号定位。23.976、29.97 等非整数帧率下，两者会有差异。缩放时会尽量保留播放头在窗口内的位置。
 - 按 N 从当前帧新建候选区间，I 和 O 设置入点与出点，出点帧不计入片段。左右方向键逐帧移动，Z 聚焦选段，R 循环预览，B 收藏。选段夹可以命名、回看，同一部影片只需关联一次。还没开始合成也能按 Ctrl / ⌘ + S 保存选段夹。「单独导出选段」仅处理原片音画。
 - 从媒体池打开文件夹，会在同一目录匹配同名外挂字幕，例如 `scene.mkv` 和 `scene.zh.srt`。可以一起拖入视频和字幕。支持 SRT、WebVTT、ASS 和 SSA 的时间与对白，ASS 特效、矢量图形、图片字幕和压缩字幕不在支持范围内。

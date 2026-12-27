@@ -1,4 +1,5 @@
 import { trackCapture } from './voice-track.js'
+import { voiceEnvelope } from './voice-wave.js'
 const dirName = 'clip-voice-v1'
 const isTake = (name) => /^VO-[0-9a-f-]+\.wav$/i.test(name)
 const filename = () => {
@@ -98,7 +99,7 @@ export async function beginRecording({
     lastLevel = -Infinity,
     chain = Promise.resolve(),
     buffered = 0
-  const signalPeaks = [],
+  const envelope = voiceEnvelope(rate),
     chunks = []
   let firstGap,
     wanted = 0,
@@ -191,7 +192,7 @@ export async function beginRecording({
       samples += data.pcm.length
       clipped += data.clipped
       peak = Math.max(peak, data.peak)
-      signalPeaks.push(data.peak)
+      envelope.write(data.pcm)
       chunks.push(data.pcm)
       buffered += data.pcm.byteLength
       if (buffered >= 131072) flush()
@@ -256,22 +257,12 @@ export async function beginRecording({
       writer = null
       file = await handle.getFile()
     } else file = new File([header, ...chunks], name, { type: 'audio/wav' })
-    const peaks = new Float32Array(1800)
-    for (let i = 0; i < signalPeaks.length; i++) {
-      const j = Math.floor((i * peaks.length) / signalPeaks.length)
-      peaks[j] = Math.max(peaks[j], signalPeaks[i])
-    }
-    // Fill short-take waveform gaps rather than reducing the visible peaks
-    // to just one pixel on a zoomed-out sequence.
-    if (signalPeaks.length < peaks.length)
-      for (let i = 0; i < peaks.length; i++)
-        peaks[i] = signalPeaks[Math.floor((i * signalPeaks.length) / peaks.length)]
     return {
       file,
       rate,
       samples,
       seconds: samples / rate,
-      peaks,
+      ...envelope.finish(),
       peak,
       clipped,
       gaps,

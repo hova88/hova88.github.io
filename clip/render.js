@@ -18,6 +18,7 @@ import { alpha, letters, overlay, place, textSurface, bitRate } from './art.js'
 import { poseAt, maxZoom } from './motion.js'
 import { previewMB } from './delivery.js'
 import { gradingSurface, hasGrade } from './color.js'
+import { readVoiceEnvelope } from './voice-wave.js'
 
 const rate = 48000
 // A folder can hold many large films. Read only metadata and a single
@@ -47,6 +48,13 @@ async function read(asset) {
   return { input, v, a, first }
 }
 async function analyze({ asset, start, duration, images }) {
+  if (asset.take) {
+    const wave = await readVoiceEnvelope(asset.file)
+    if (wave) {
+      postMessage(wave, [wave.peaks.buffer])
+      return
+    }
+  }
   const { input, v, a, first } = await read(asset)
   const from = start + first
   try {

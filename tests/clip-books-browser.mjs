@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { chromium } from 'playwright'
 import { makeMobi, makePdf } from './clip-book-fixtures.mjs'
 import { server } from '../scripts/serve.mjs'
-import { parseProject } from '../clip/project.js'
+import { serialize, parseProject } from '../clip/project.js'
 import { parseSubtitles } from '../clip/subtitles.js'
 import { end } from '../clip/model.js'
 import { wavHeader } from '../clip/recording.js'
@@ -372,6 +372,29 @@ try {
   assert.equal(end(cuts.at(-1)), voiceFrames)
   assert(cc.every((c) => c.fixed))
   assert.equal(aligned.assets.length, 2)
+  // Seek faster than a full PDF render. The first paint after each seek
+  // must already be the right page, never a blank or the previous page.
+  await p.waitForFunction(() =>
+    [1, 2, 3].every((i) => document.querySelector('#pageTiles [data-page="' + i + '"] img')?.naturalWidth)
+  )
+  const preview = await p.evaluate(
+    (times) => {
+      const slider = document.getElementById('shuttle')
+      return [2, 1, 2, 1, 0].map((i) => {
+        slider.value = times[i]
+        slider.dispatchEvent(new Event('input', { bubbles: true }))
+        const cv = document.querySelector('.V1.stillPage')
+        const rgba = cv.getContext('2d').getImageData(4, 4, 1, 1).data
+        return cv.shot.page === i + 1 && rgba[i] > 210 && rgba[3] === 255
+      })
+    },
+    cuts.map((c) => c.at)
+  )
+  assert(preview.every(Boolean), 'A fast scrub flashed or showed the wrong page')
+  await wait('.V1.stillPage[data-ready=true]')
+  console.log(
+    'Verified immediate first paint from local posters when scrubbing, followed by full resolution.'
+  )
   console.log(
     'Verified permissions, level test, standalone script, 48 kHz narration, pause/resume, undo markers, SRT and frame-matched page cuts.'
   )
@@ -552,6 +575,99 @@ try {
   assert.deepEqual(errors, [])
   console.log(
     'Verified two books, crop and independent motion, picture-in-picture, title, subtitles, VO split, take library, auto/manual WAV relink, identical PNG, encoded page boundaries and continuous AAC. No uploads.'
+  )
+
+  // A low-rate mono fixture keeps this 11-minute regression small on disk.
+  // Every 84-second section starts with sound, then goes silent halfway.
+  const longVoice = 'VO-20360228-130011-12344321.wav'
+  const rate = 8000,
+    seconds = 672
+  const raw = Buffer.alloc(seconds * rate * 2)
+  for (let s = 0; s < seconds; s += 84)
+    for (let i = 0; i < 42 * rate; i += 16) raw.writeInt16LE(12000, 2 * (s * rate + i))
+  await writeFile(path(longVoice), Buffer.concat([Buffer.from(wavHeader(seconds * rate, rate)), raw]))
+  const source = {
+    file: { name: longVoice, size: raw.length + 44 },
+    duration: seconds,
+    music: true,
+    take: true,
+    audio: true
+  }
+  for (const parts of [1, 8]) {
+    const length = seconds / parts
+    const project = {
+      name: '长口播',
+      fps: 24,
+      width: 1920,
+      height: 1080,
+      muted: {},
+      clips: [{ id: 1, track: 'V1', gap: true, at: 0, len: seconds * 24 }]
+    }
+    for (let j = 0; j < parts; j++)
+      project.clips.push({
+        id: j + 2,
+        track: 'A4',
+        asset: 0,
+        src: length * j,
+        at: length * j * 24,
+        len: length * 24,
+        gain: 100,
+        muted: false,
+        fadeIn: 0,
+        fadeOut: 0,
+        x: 50,
+        y: 50,
+        opacity: 100,
+        scale: 100
+      })
+    await writeFile(path('long.clip.json'), serialize(project, [source]))
+    await load('long.clip.json', [path(longVoice)])
+    await p.waitForFunction((count) => {
+      const waves = document.querySelectorAll('.lane.A4 .cut canvas')
+      if (waves.length !== count) return false
+      return [...waves].every((cv) => {
+        const ctx = cv.getContext('2d')
+        const step = cv.width / (8 / count)
+        for (let x = step / 4; x < cv.width; x += step) {
+          const hasPeak = (pos) => ctx.getImageData(pos, 14, 5, 1).data.some((v) => v !== 0)
+          if (!hasPeak(x) || hasPeak(x + step / 2)) return false
+        }
+        return true
+      })
+    }, parts)
+    await p.locator('#magnify').fill('48')
+    for (const second of [609, 658, 21, 63]) {
+      const loud = second % 84 < 42
+      await p.evaluate((time) => {
+        const scroll = document.getElementById('scroll')
+        scroll.scrollLeft =
+          (time / 672) * document.getElementById('lines').clientWidth - scroll.clientWidth / 2
+      }, second)
+      await p.waitForFunction(
+        ({ loud }) => {
+          const scroller = document.getElementById('scroll')
+          const center = scroller.getBoundingClientRect().left + scroller.clientWidth / 2
+          const cv = [...document.querySelectorAll('.lane.A4 canvas.voiceWindow')].find((c) => {
+            const rect = c.getBoundingClientRect()
+            return !c.hidden && rect.left <= center && rect.right > center
+          })
+          if (!cv || cv.width > scroller.clientWidth + 802) return false
+          const rect = cv.getBoundingClientRect()
+          const x = Math.floor(((center - rect.left) * cv.width) / rect.width)
+          return (
+            cv
+              .getContext('2d')
+              .getImageData(x, 14, 5, 1)
+              .data.some((v) => v !== 0) === loud
+          )
+        },
+        { loud }
+      )
+    }
+  }
+  assert.deepEqual(errors, [])
+  console.log(
+    'Verified full and split 11-minute WAV waveforms after relink, 48x zoom and scrolling to both ends.'
   )
 } finally {
   await browser?.close()

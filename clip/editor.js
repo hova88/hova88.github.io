@@ -23,6 +23,7 @@ import { exportSpec, previewAlternative, previewMB } from './delivery.js'
 import { shiftPlan, previewBounds, trimPlan, snapDelta, overlaps, collisionMessage } from './precision.js'
 import { fields, colors, identical, protect, setEffect } from './style-tools.js'
 import { waves } from './waves.js'
+import { peakMax, peakBetween } from './voice-wave.js'
 import { shots, sampleFile, poster } from './reel.js'
 import { serialize, parseProject, matches, extract } from './project.js'
 import { transcript, downloadText } from './transcript.js'
@@ -668,6 +669,7 @@ export function editor(host) {
       }
       if (data.peaks) {
         a.peaks = data.peaks
+        a.peakSpan = data.peakSpan
         if (a.music) bin()
       }
       if (data.done || data.error) {
@@ -676,7 +678,7 @@ export function editor(host) {
       }
     }
     w.postMessage({
-      asset: { file: a.file },
+      asset: { file: a.file, take: a.take },
       start: a.start,
       duration: a.durationForCache || a.duration,
       images: !a.music && !a.demo
@@ -1140,9 +1142,10 @@ export function editor(host) {
       const ctx = cv.getContext('2d')
       ctx.fillStyle = '#67ceb4'
       if (a.peaks) {
-        const max = Math.max(0.01, ...a.peaks)
+        const max = Math.max(0.01, peakMax(a.peaks))
         for (let x = 0; x < 200; x += 3) {
-          const h = Math.max(2, (a.peaks[x * 9] * 84) / max)
+          const peak = a.take ? peakBetween(a.peaks, x / 200, (x + 3) / 200) : a.peaks[x * 9]
+          const h = Math.max(2, (peak * 84) / max)
           ctx.fillRect(x, (90 - h) / 2, 2, h)
         }
       }
@@ -1517,7 +1520,9 @@ export function editor(host) {
       audio: true,
       visible: true,
       duration: take.seconds,
-      ...(take.peaks ? { peaks: take.peaks, analyzed: true, durationForCache: take.seconds } : {})
+      ...(take.peaks
+        ? { peaks: take.peaks, peakSpan: take.peakSpan, analyzed: true, durationForCache: take.seconds }
+        : {})
     })
   }
   function putVoice(take, plan) {
@@ -1630,7 +1635,7 @@ export function editor(host) {
   async function insertAudio(a, lane) {
     if (a.take && !lane)
       return putVoice(
-        { file: a.file, seconds: a.duration, peaks: a.peaks, cached: true },
+        { file: a.file, seconds: a.duration, peaks: a.peaks, peakSpan: a.peakSpan, cached: true },
         takePlan(seq, a.duration, at)
       )
 
@@ -1904,7 +1909,7 @@ export function editor(host) {
           scope,
           !run && !dragging && selected === c.id && section === 'picture'
         )
-        if (force && scope) scope(layer)
+        if (force && scope && layer.dataset.ready === 'true') scope(layer)
         continue
       }
       if (fresh || force) {
@@ -2987,6 +2992,7 @@ export function editor(host) {
       width = scroller.clientWidth,
       left = scroller.scrollLeft
     if (!w || !width) return
+    for (const cv of $('clips').querySelectorAll('canvas.voiceWindow')) cv.paintWindow(left, width)
     const frames = Math.max(duration(), 1)
     canvas.style.width = width + 'px'
     if (canvas.width !== width * 2) canvas.width = width * 2
@@ -3024,31 +3030,70 @@ export function editor(host) {
   function wave(el, c, a, width, span) {
     const cv = node('canvas')
     el.prepend(cv)
-    const w = (cv.width = Math.min(3600, Math.max(16, Math.round((c.len / span) * width))))
-    cv.height = 48
-    const ctx = cv.getContext('2d')
-    ctx.fillStyle = 'rgba(204,255,248,.78)'
+    const pixels = Math.max(16, Math.round((c.len / span) * width))
     const levels = a.peaks
-    if (!levels) {
-      ctx.fillRect(0, 24, w, 1)
-      return
+    const total = levels && a.take ? pixels : Math.min(3600, pixels)
+    cv.height = 48
+    function draw(left, right) {
+      cv.width = right - left
+      const ctx = cv.getContext('2d')
+      ctx.fillStyle = 'rgba(204,255,248,.78)'
+      if (!levels) {
+        ctx.fillRect(0, 24, cv.width, 1)
+        return
+      }
+      const max = peakMax(levels)
+      const seconds = c.len / seq.fps / total
+      const source = a.peakSpan || a.durationForCache || a.duration
+      for (let x = left; x < right; x++) {
+        if (x % 3 === 2) continue
+        const t = x * seconds
+        const sec = c.src - a.start + t
+        const start = sec - (x % 3) * seconds
+        const peak = a.take
+          ? peakBetween(
+              levels,
+              start / source,
+              Math.min(start + 3 * seconds, c.src - a.start + c.len / seq.fps) / source
+            )
+          : levels[Math.floor((sec / source) * levels.length)] || 0
+        const fade = clamp(
+          Math.min(
+            c.fadeIn ? (t + (c.fadeHead || 0) / seq.fps) / c.fadeIn : 1,
+            c.fadeOut ? ((c.len + (c.fadeTail || 0)) / seq.fps - t) / c.fadeOut : 1
+          ),
+          0,
+          1
+        )
+        const amp = Math.max(0.7, (((peak / max) * 21 * c.gain) / 100) * fade)
+        ctx.fillRect(x - left, 24 - amp, 1, 2 * amp)
+      }
     }
-    const max = Math.max(0.001, ...levels)
-    for (let x = 0; x < w; x++) {
-      const sec = c.src - a.start + (x * c.len) / seq.fps / w
-      const i = Math.floor((sec / (a.durationForCache || a.duration)) * levels.length)
-      const t = (x * c.len) / seq.fps / w
-      const fade = clamp(
-        Math.min(
-          c.fadeIn ? (t + (c.fadeHead || 0) / seq.fps) / c.fadeIn : 1,
-          c.fadeOut ? ((c.len + (c.fadeTail || 0)) / seq.fps - t) / c.fadeOut : 1
-        ),
-        0,
-        1
-      )
-      const amp = Math.max(0.7, ((((levels[i] || 0) / max) * 21 * c.gain) / 100) * fade)
-      if (x % 3 !== 2) ctx.fillRect(x, 24 - amp, 1, 2 * amp)
+    if (total <= 3600) return draw(0, total)
+    // A zoomed hour-long take can extend over 60k CSS pixels. Only rasterize
+    // the visible slice and a margin, preserving the original time base.
+    const origin = (c.at / span) * width
+    cv.className = 'voiceWindow'
+    let from = -1,
+      to = -1
+    cv.paintWindow = (left, viewport) => {
+      const start = Math.max(0, Math.floor(left - origin))
+      const end = Math.min(total, Math.ceil(left - origin + viewport))
+      if (end <= start) {
+        if (from !== -1) cv.width = 1
+        cv.hidden = true
+        from = to = -1
+        return
+      }
+      if (start >= from && end <= to) return
+      from = Math.max(0, start - 400)
+      to = Math.min(total, end + 400)
+      cv.hidden = false
+      cv.style.left = (from / total) * 100 + '%'
+      cv.style.width = ((to - from) / total) * 100 + '%'
+      draw(from, to)
     }
+    cv.paintWindow($('scroll').scrollLeft, $('scroll').clientWidth)
   }
   function stripMedia(el, key, c, a, width, span) {
     if (c.gap) {
@@ -3734,8 +3779,10 @@ export function editor(host) {
               }
               const c = saved.project.clips.find((x) => !letters(x) && x.asset === i)
               if (c && !item.analyzed && !a.image && !a.book) {
-                item.start = a.duration <= 90 ? 0 : c.src
-                item.durationForCache = a.duration <= 90 ? a.duration : c.len / saved.project.fps
+                // All edits of a take share its original, including cuts after long silences.
+                const whole = a.take || a.duration <= 90
+                item.start = whole ? 0 : c.src
+                item.durationForCache = whole ? a.duration : c.len / saved.project.fps
                 cache(item)
               }
               return item.id

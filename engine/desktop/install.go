@@ -85,7 +85,7 @@ func install(auto bool) error {
 func canRefresh() bool {
 	data, err := os.ReadFile(filepath.Join(home, "installed-v2"))
 	installed := strings.TrimSpace(string(data))
-	return err == nil && (installed == "2" || installed == "2.1.0" || installed == "2.2.0" || installed == "2.2.1") && ready()
+	return err == nil && (installed == "2" || installed == "2.1.0" || installed == "2.2.0" || installed == "2.2.1" || installed == "2.3.0") && ready()
 }
 func markInstalled() error {
 	return writeFile(filepath.Join(home, "installed-v2"), strings.NewReader(version), 0600)
