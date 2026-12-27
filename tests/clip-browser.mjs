@@ -64,10 +64,26 @@ try {
     await p.waitForFunction(() => document.querySelector('video').currentTime > 0.25)
     await p.click('#play')
     const rect = await p.locator('#track').boundingBox()
+    if (url === web) {
+      await p.waitForSelector('#thumbStatus.complete')
+      await p.waitForFunction(() => !document.querySelector('#monitor video').seeking)
+    }
     await p.mouse.move(rect.x + rect.width * 0.15, rect.y + 10)
     await p.mouse.down()
+    if (url === web) {
+      // A short hold in a UHD drag stays on the skim cache. Release must
+      // still request the exact frame immediately.
+      await p.waitForSelector('#quick:visible')
+      await p.waitForTimeout(180)
+      assert(await p.isVisible('#quick'))
+    }
     await p.mouse.move(rect.x + rect.width * 0.65, rect.y + 10, { steps: 18 })
     await p.mouse.up()
+    if (url === web) {
+      await p.waitForSelector('#quick', { state: 'hidden' })
+      const time = await p.locator('#monitor video').evaluate((v) => v.currentTime)
+      assert(Math.abs(time - 3.25) < 0.06)
+    }
     await p.keyboard.press('i')
     await p.keyboard.press('ArrowRight')
     await p.keyboard.press('o')

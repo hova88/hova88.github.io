@@ -484,6 +484,30 @@ async function checkLongSource() {
   await press('ArrowRight')
   await press('o')
   assert.equal(await p.innerText('#length'), tc(1))
+  await p.waitForSelector('#selection.narrowRange')
+  for (const [side, dx] of [
+    ['right', 4],
+    ['left', -4]
+  ]) {
+    const grip = await p.locator('#' + side).boundingBox()
+    assert(grip.width >= 13)
+    const x = grip.x + grip.width / 2,
+      y = grip.y + grip.height / 2
+    assert.equal(await p.evaluate(({ x, y }) => document.elementFromPoint(x, y).id, { x, y }), side)
+    await p.mouse.move(x, y)
+    await p.mouse.down()
+    await p.mouse.move(x + dx, y, { steps: 3 })
+    await p.mouse.up()
+    assert.notEqual(await p.innerText('#length'), tc(1))
+    if (side === 'left') {
+      assert.equal(await val('#out'), timecode(where + 1, fps))
+      await change('#in', timecode(where, fps))
+    } else {
+      assert.equal(await val('#in'), timecode(where, fps))
+      await change('#out', timecode(where + 1, fps))
+    }
+  }
+  assert.equal(await p.innerText('#length'), tc(1))
   await press('b')
   await click('[title="命名候选选段"]')
   await change('#pinLabel', '候选 · 报幕')

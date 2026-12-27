@@ -761,3 +761,45 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+
+/* A frame at feature-film scale may be a fraction of a pixel. Keep the
+   source trim targets separate even at the first and last frames. */
+#selection.narrowRange #left,
+#selection.narrowRange #right {
+  width: 14px;
+}
+#selection.narrowRange #left {
+  left: -14px;
+  bottom: 49%;
+}
+#selection.narrowRange #right {
+  right: -14px;
+  top: 51%;
+}
+#selection.narrowRange[data-start] #left {
+  left: -2px;
+}
+#selection.narrowRange[data-stop] #right {
+  right: -2px;
+}
+#track[data-drag='left'] #left,
+#track[data-drag='right'] #right,
+#left:hover,
+#right:hover {
+  background: #ffcb76;
+}
+#track:is([data-drag='left'], [data-drag='right']) {
+  cursor: ew-resize;
+}
+#monitor:has(#quick:not([hidden])):after {
+  content: '快速预览';
+  pointer-events: none;
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  background: #181921ce;
+  color: #e2deff;
+  font-size: 11px;
+  padding: 4px 8px;
+  border-radius: 4px;
+}

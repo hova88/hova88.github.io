@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="/assets/fonts.css">
 <link rel="stylesheet" href="./style.css">
 <link rel="stylesheet" href="./edit.css">
-<link rel="stylesheet" href="./precision.css">
+<link rel="stylesheet" href="./precision.css?v=2.2.1">
 <link rel="icon" href="./mark.svg">
 </head>
 <body>
@@ -162,7 +162,7 @@
       <canvas id="ruler"></canvas>
       <canvas id="film"></canvas>
       <canvas id="wave"></canvas>
-      <div id="selection"><div id="left"></div><div id="right"></div></div>
+      <div id="selection"><div id="left" title="拖动入点 (I)"></div><div id="right" title="拖动出点 (O)"></div></div>
       <div id="pinMarks" aria-hidden="true"></div><div id="head"></div>
     </div>
     <div id="overview"><div></div><i></i></div>
@@ -306,7 +306,7 @@
 </template>
 <template id="install">
   <p>下载后打开安装器，点击「安装并启动」。首次安装会自动下载约 38–60 MB 媒体组件，无需手动安装依赖。</p>
-  <small>2.2 内含精确校时和样式库。网页版仍兼容 2.0 和 2.1 引擎。如需更新离线版，请先退出旧引擎再启动新版。</small>
+  <small>2.2.1 内含精确校时、样式库和 4K 拖动优化。网页版仍兼容 2.0 和 2.1 引擎。如需更新离线版，请先退出旧引擎再启动新版。</small>
   <select id="platform" aria-label="操作系统">
     <option value="windows-x64.exe">Windows · x64</option>
     <option value="mac-arm64.zip">macOS · Apple 芯片</option>
@@ -319,5 +319,5 @@
   <p>可勾选「登录电脑时启动」。浏览器首次询问时允许访问本地网络。若浏览器限制连接，可在安装器内打开本机工作台。</p>
   <small>安装器未签名，macOS 及 Windows 可能提示验证。原片和导出文件始终留在本机。</small>
 </template>
-<script type="module" src="./app.js"></script>
+<script type="module" src="./app.js?v=2.2.1"></script>
 </body></html>

@@ -48,6 +48,17 @@ async function inspect(file) {
   }
 }
 
+let resumeSkim, skimPaused
+function setScrubbing(busy) {
+  if (busy) {
+    skimPaused ??= new Promise((resolve) => {
+      resumeSkim = resolve
+    })
+  } else {
+    resumeSkim?.()
+    resumeSkim = skimPaused = null
+  }
+}
 async function thumbnails({ start, span, framesInView, count, id }) {
   revision = id
   frames ??= new CanvasSink(video, { width: 384, poolSize: 1 })
@@ -61,7 +72,7 @@ async function thumbnails({ start, span, framesInView, count, id }) {
   const n = count * stride
   const all = Array.from({ length: n }, (_, i) => i)
   let received = false
-  async function draw(indices) {
+  async function draw(indices, extra = false) {
     const times = []
     for (const i of indices) {
       if (revision !== id) return
@@ -71,6 +82,7 @@ async function thumbnails({ start, span, framesInView, count, id }) {
     }
     let cursor = 0
     for await (const item of frames.canvasesAtTimestamps(times)) {
+      if (extra && skimPaused) await skimPaused
       if (id !== revision) return
       const i = indices[cursor++]
       if (!item) continue
@@ -83,7 +95,10 @@ async function thumbnails({ start, span, framesInView, count, id }) {
   if (span > 60) {
     await draw(all.filter((i) => i % stride === mid))
     const rest = all.filter((i) => i % stride !== mid)
-    for (let i = 0; i < rest.length && id === revision; i += 12) await draw(rest.slice(i, i + 12))
+    for (let i = 0; i < rest.length && id === revision; i += 12) {
+      if (skimPaused) await skimPaused
+      if (id === revision) await draw(rest.slice(i, i + 12), true)
+    }
   } else await draw(all)
   return received
 }
@@ -154,6 +169,7 @@ async function encode({ file, start, end, size, sound }) {
 
 onmessage = async ({ data }) => {
   try {
+    if (data.action === 'scrubbing') return setScrubbing(data.busy)
     if (data.action === 'decoder') {
       await openSource(data.file)
       postMessage({ supported: await video.canDecode() })

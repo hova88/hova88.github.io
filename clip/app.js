@@ -7,7 +7,7 @@ const $ = (id) => document.getElementById(id)
 const movie = document.querySelector('video'),
   modal = $('modal'),
   track = $('track')
-const worker = () => new Worker('./media-worker.js', { type: 'module' })
+const worker = () => new Worker('./media-worker.js?v=2.2.1', { type: 'module' })
 const token =
   location.hostname === '127.0.0.1' && /^#[a-f0-9]{48}$/.test(location.hash) ? location.hash.slice(1) : null
 const api = token ? '/api/' + token + '/' : bridge.base
@@ -160,7 +160,7 @@ function engineDialog() {
   if (/Linux/i.test(platform))
     dl.value = /arm64|aarch64/i.test(navigator.platform) ? 'linux-arm64.zip' : 'linux-x64.zip'
   const choose = () =>
-    ($('download').href = 'https://hova88.github.io/clip/install/v2.2/ClipStudio-' + dl.value)
+    ($('download').href = 'https://hova88.github.io/clip/install/v2.2/ClipStudio-' + dl.value + '?v=2.2.1')
   dl.onchange = choose
   choose()
   $('download').onclick = () => {
@@ -494,7 +494,11 @@ function seek(n, fast = false) {
       if (media.id && !skimRequest && (!assisted?.started || !img)) skimNative(at)
       else if (!media.id && !movie.seeking && !img && movie.fastSeek) movie.fastSeek(at / fps)
     }
-    seekTimer = setTimeout(() => seek(at), media.id ? 260 : 110)
+    // A 4K seek can occupy the decoder for several frames. Short gaps
+    // between pointer events under load aren't a request for a full decode.
+    // Keep the skim cache visible until a deliberate hold or pointer release.
+    const wait = media.width * media.height > 1920 * 1080 ? 450 : media.id ? 260 : 110
+    seekTimer = setTimeout(() => seek(at), wait)
     return
   }
   skimRequest?.abort()
@@ -647,6 +651,16 @@ movie.onvolumechange = () => {
 }
 $('sound').onchange = () =>
   ($('format').textContent = $('sound').checked ? 'MP4 / H.264 / AAC' : 'MP4 / H.264')
+let trackPixels = 0
+function sourceHandles() {
+  if (!trackPixels) return
+  const range = $('selection')
+  range.classList.toggle('narrowRange', ((b - a) / span) * trackPixels < 32)
+  range.toggleAttribute('data-start', fraction(a) * trackPixels < 15)
+  range.toggleAttribute('data-stop', (1 - fraction(b)) * trackPixels < 15)
+  $('left').hidden = a < offset || a >= offset + span
+  $('right').hidden = b <= offset || b > offset + span
+}
 function update(cursorOnly = false) {
   studio.tick(at / fps)
   $('clock').textContent = tc(at)
@@ -662,6 +676,7 @@ function update(cursorOnly = false) {
   $('length').textContent = tc(b - a)
   $('selection').style.left = fraction(a) * 100 + '%'
   $('selection').style.width = ((b - a) / span) * 100 + '%'
+  sourceHandles()
   $('overview').firstChild.style.left = (offset / total) * 100 + '%'
   $('overview').firstChild.style.width = (span / total) * 100 + '%'
 }
@@ -798,6 +813,8 @@ function drawWave() {
 }
 function paint() {
   const { g, w, h } = ctx('ruler')
+  trackPixels = w
+  sourceHandles()
   const step =
     [
       1,
@@ -960,10 +977,18 @@ $('minus').onclick = () => zoom(+$('zoom').value - 0.15)
 $('plus').onclick = () => zoom(+$('zoom').value + 0.15)
 $('fit').onclick = () => zoom(0)
 new ResizeObserver(paint).observe(track)
+// Background keyframes fill the skim cache after every visible tile has
+// been drawn. Give an active UHD scrub priority over that second pass.
+function scrubPriority(busy) {
+  if (!media || media.width * media.height <= 1920 * 1080) return
+  const decoder = media.id ? assisted?.decoder : reader
+  decoder?.postMessage({ action: 'scrubbing', busy })
+}
 for (const el of [track, $('overview')]) {
+  let rect
   function move(e) {
-    const r = el.getBoundingClientRect()
-    const pos = clamp((e.clientX - r.left) / r.width, 0, 1)
+    if (!drag || !rect) return
+    const pos = clamp((e.clientX - rect.left) / rect.width, 0, 1)
     const n = Math.round(offset + span * pos + dragDelta)
     if (el !== track) {
       if (span < total) center(total * pos)
@@ -973,13 +998,15 @@ for (const el of [track, $('overview')]) {
     else seek(n, true)
   }
   el.onpointerdown = (e) => {
-    if (!media) return
+    if (!media || drag || e.button !== 0) return
+    rect = el.getBoundingClientRect()
+    scrubPriority(true)
     pause()
     dragDelta = 0
     drag = e.target.id || 'cursor'
+    track.dataset.drag = drag
     if (drag === 'left' || drag === 'right') {
-      const r = track.getBoundingClientRect()
-      dragDelta = (drag === 'left' ? a : b) - (offset + (span * (e.clientX - r.left)) / r.width)
+      dragDelta = (drag === 'left' ? a : b) - (offset + (span * (e.clientX - rect.left)) / rect.width)
     }
     el.setPointerCapture(e.pointerId)
     move(e)
@@ -988,8 +1015,11 @@ for (const el of [track, $('overview')]) {
     if (el.hasPointerCapture(e.pointerId)) move(e)
   }
   el.onlostpointercapture = () => {
+    rect = null
     drag = null
+    delete track.dataset.drag
     seek(at)
+    scrubPriority(false)
   }
 }
 document.onkeydown = (e) => {

@@ -138,7 +138,7 @@ npm run test:media
 
 ## Clip Studio
 
-[打开 Clip](https://hova88.github.io/clip/) · [2.2 Windows x64](https://hova88.github.io/clip/install/v2.2/ClipStudio-windows-x64.exe) · [macOS Apple 芯片](https://hova88.github.io/clip/install/v2.2/ClipStudio-mac-arm64.zip) · [macOS Intel](https://hova88.github.io/clip/install/v2.2/ClipStudio-mac-x64.zip) · [Linux x64](https://hova88.github.io/clip/install/v2.2/ClipStudio-linux-x64.zip) · [Linux ARM64](https://hova88.github.io/clip/install/v2.2/ClipStudio-linux-arm64.zip) · [SHA-256](https://hova88.github.io/clip/install/v2.2/SHA256SUMS.txt) · [历史版本 2.0](https://github.com/hova88/hova88.github.io/releases/tag/clip-v2.0.0)
+[打开 Clip](https://hova88.github.io/clip/) · [2.2.1 Windows x64](https://hova88.github.io/clip/install/v2.2/ClipStudio-windows-x64.exe) · [macOS Apple 芯片](https://hova88.github.io/clip/install/v2.2/ClipStudio-mac-arm64.zip) · [macOS Intel](https://hova88.github.io/clip/install/v2.2/ClipStudio-mac-x64.zip) · [Linux x64](https://hova88.github.io/clip/install/v2.2/ClipStudio-linux-x64.zip) · [Linux ARM64](https://hova88.github.io/clip/install/v2.2/ClipStudio-linux-arm64.zip) · [SHA-256](https://hova88.github.io/clip/install/v2.2/SHA256SUMS.txt) · [历史版本 2.0](https://github.com/hova88/hova88.github.io/releases/tag/clip-v2.0.0)
 
 1. 点击「本地引擎」，按系统和处理器选择安装器。Windows 运行 exe，macOS 和 Linux 解压后打开 Clip Studio。安装器未经 Windows 签名及 Apple 公证，如设备策略限制运行，仍可使用网页模式。
 2. 在本机安装页点击「安装并启动」。首次需要联网从 GitHub 下载并校验约 38–60 MB 的 FFmpeg 和 ffprobe。可以勾选登录时启动。程序只监听本机 127.0.0.1:39761。
@@ -149,12 +149,12 @@ npm run test:media
 
 ### 从一部电影开始
 
-- 打开[网页版](https://hova88.github.io/clip/)会载入可直接编辑的原创示例工程《海风来信》。拖入本机电影会切换到自己的工程。点击左上角工程名可新建空白工程或打开已有工程。建议使用桌面版 Chrome 或 Edge，网页版兼容已安装的 2.0 和 2.1 引擎。如需升级离线工作台，请先退出旧引擎，打开 2.2 安装器，点击「更新已安装的离线工作台」。启动偏好与媒体组件保持不变。
+- 打开[网页版](https://hova88.github.io/clip/)会载入可直接编辑的原创示例工程《海风来信》。拖入本机电影会切换到自己的工程。点击左上角工程名可新建空白工程或打开已有工程。建议使用桌面版 Chrome 或 Edge，网页版兼容已安装的 2.0 和 2.1 引擎。如需升级离线工作台，请先退出旧引擎，打开 2.2.1 安装器，点击「更新已安装的离线工作台」。启动偏好与媒体组件保持不变。
 - 在「选片」里点击时间码或按 G。播放器时间可输入 `49:32.500`，四段时码 `00:49:32:12` 则按非丢帧帧号定位。23.976、29.97 等非整数帧率下，两者会有差异。缩放时会尽量保留播放头在窗口内的位置。
 - 按 N 从当前帧新建候选区间，I 和 O 设置入点与出点，出点帧不计入片段。左右方向键逐帧移动，Z 聚焦选段，R 循环预览，B 收藏。选段夹可以命名、回看，同一部影片只需关联一次。还没开始合成也能按 Ctrl / ⌘ + S 保存选段夹。「单独导出选段」仅处理原片音画。
 - 从媒体池打开文件夹，会在同一目录匹配同名外挂字幕，例如 `scene.mkv` 和 `scene.zh.srt`。可以一起拖入视频和字幕。支持 SRT、WebVTT、ASS 和 SSA 的时间与对白，ASS 特效、矢量图形、图片字幕和压缩字幕不在支持范围内。
 - 在「字幕」里读取 MKV 内封文本字幕，存在轨道索引时按需读取字幕包。若有遗漏，可以完整扫描。输入关键词后，Enter 定位第一条结果，Shift + Enter 或右侧选段按钮选取整句。「随片剪入」会根据偏移和选段边界裁剪台词，加入主画面时同步带入字幕。
-- 点「加入合成」或按 Enter 追加选段，或从剪辑页的媒体池拖至主轨，第一段决定合成的初始帧率与画幅。按 Shift + F 可回到所选镜头对应的原片范围。4K 长片拖动时用低分辨率预览，停下后再请求清晰画面。解码、跳转和编码速度取决于硬件、格式和关键帧间隔。
+- 点「加入合成」或按 Enter 追加选段，或从剪辑页的媒体池拖至主轨，第一段决定合成的初始帧率与画幅。按 Shift + F 可回到所选镜头对应的原片范围。4K 长片拖动时用低分辨率快速预览，优先响应手势。松手后立即请求精确画面，按住不动时也会更新。解码、跳转和编码速度取决于硬件、格式和关键帧间隔。
 
 ### 字幕与时序
 
