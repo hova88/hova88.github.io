@@ -1,3 +1,4 @@
+import { backdrop } from './page-matte.js'
 import { rasterPage, knownSize, rasterSize, fullPage } from './page-source.js'
 import { draftPage } from './page-thumbs.js'
 import { poseAt } from './motion.js'
@@ -108,6 +109,7 @@ function paint(layer, c, image, compared, draft = false) {
   const bitmap =
     !compared && hasGrade(c) ? (color ??= gradingSurface()).draw(image, c, image.width, image.height) : image
   ctx.drawImage(bitmap, 0, 0)
+  layer.generation = (layer.generation || 0) + 1
 }
 function position(layer, c, at, rect, fps) {
   const pose = poseAt(c, at)
@@ -130,6 +132,7 @@ function position(layer, c, at, rect, fps) {
     (h / layer.height) * (c.flipY ? -1 : 1) +
     ') translate(-50%, -50%)'
   style.opacity = alpha(c, at, fps)
+  backdrop(layer, c, rect, style.opacity)
 }
 // Full-page proxies are fast while dragging. On a settled close-up, refine
 // only the selected surface at the current screen density. This pass never

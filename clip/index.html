@@ -9,9 +9,9 @@
 <title>Clip Studio — hova</title>
 <link rel="stylesheet" href="/assets/fonts.css">
 <link rel="stylesheet" href="./style.css">
-<link rel="stylesheet" href="./edit.css">
-<link rel="stylesheet" href="./precision.css?v=2.3.4">
-<link rel="stylesheet" href="./publishing.css?v=2.3.4">
+<link rel="stylesheet" href="./edit.css?v=2.4.0">
+<link rel="stylesheet" href="./precision.css?v=2.4.0">
+<link rel="stylesheet" href="./publishing.css?v=2.4.0">
 <link rel="icon" href="./mark.svg">
 </head>
 <body>
@@ -186,7 +186,9 @@
 </main>
 <main id="compose" hidden>
   <section id="program">
-    <div class="bar" id="programBar"><b data-icon="screen">合成监看</b><span id="projectSpec" class="mono"></span><span class="grow"></span>
+    <div class="bar" id="programBar"><b data-icon="screen">合成监看</b><span id="projectSpec" class="mono"></span>
+      <button id="shotGuide" aria-label="打开镜头目录 (J)" aria-keyshortcuts="J" hidden><span id="shotNumber" class="mono"></span><span id="shotChapter"></span></button>
+      <span class="grow"></span>
       <select id="ratio" aria-label="合成画幅" title="合成画幅"></select>
       <button id="safeArea" data-icon="guides" title="安全区与构图参考线 (U)，仅监看" aria-pressed="false">安全区</button>
       <button id="snapshot" data-icon="camera" title="导出当前合成帧为 PNG"></button>
@@ -201,6 +203,7 @@
         <div class="comicActions">
           <button class="primary" id="startBook" data-icon="book">导入书页</button>
           <button class="secondary" id="startSpread" data-icon="compare">拼页制作</button>
+          <button class="secondary" id="startVolume" data-icon="grid">整卷分镜</button>
           <button class="secondary" id="startVoice" data-icon="mic">口播录音</button>
           <button id="startProject" data-icon="folder">打开工程</button>
         </div>
@@ -271,11 +274,22 @@
 <template id="voicePanel">
   <div id="voiceDialog">
     <div class="prompter">
-      <div class="scriptHeading"><b>提词器</b><span id="wordCount"></span><span class="grow"></span><button id="cueMode" title="每行一句，录音时回车标记下一句，录完可生成字幕" aria-pressed="false">逐句打点</button><button id="fromCC">从字幕填入</button><button id="loadText">打开文稿</button><input type="file" id="scriptFile" accept=".txt,.md,text/plain" hidden></div>
+      <div class="scriptHeading"><b>提词器</b><span id="wordCount"></span><span class="grow"></span><button id="timedMode" title="按时间线字幕提词，可选标记区间试读和录音" aria-pressed="false" hidden>跟字幕</button><button id="cueMode" title="每行一句，录音时回车标记下一句，录完可生成字幕" aria-pressed="false">逐句打点</button><button id="fromCC">从字幕填入</button><button id="loadText">打开文稿</button><input type="file" id="scriptFile" accept=".txt,.md,text/plain" hidden></div>
+      <div id="timedBar" hidden>
+        <select id="timedRange" aria-label="选择开始位置或标记区间"></select>
+        <label title="勾选后精确录到下一标记或片尾"><input type="checkbox" id="timedStop">到段尾停止</label>
+        <button id="timedPlay" title="静音试读，不申请麦克风权限">试读</button>
+      </div>
+      <div id="timedPaper" hidden>
+        <div class="timedHead"><span class="mono" id="timedClock"></span><span id="timedHint"></span><span class="grow"></span><span class="mono" id="timedCount"></span></div>
+        <div class="timedRail"><i id="timedProgress"></i></div>
+        <div id="timedLines"></div>
+      </div>
       <textarea id="voiceScript" aria-label="口播文稿" maxlength="200000" spellcheck="false" placeholder="输入或粘贴讲解稿…&#10;&#10;可以打开 TXT、Markdown，也可以直接使用时间线上的字幕。"></textarea>
       <div id="cuePaper" aria-live="polite" hidden></div>
       <div class="readSettings">
         <label>字号<select id="scriptSize"><option>18</option><option>22</option><option selected>26</option><option>32</option><option>38</option><option>44</option></select></label>
+        <div id="timedActions" hidden><button id="timedPrev" title="回到上一句">上一句</button><button id="timedNext" title="下一句入点">下一句</button><button id="timedHome">回到段首</button></div>
         <div id="readFlow"><label>滚速<input type="range" id="scrollSpeed" min="0" max="100" value="22" aria-label="自动滚动速度"></label>
         <output class="mono" id="speedText"></output><button id="scriptTop">回顶部</button></div>
         <div id="cueSpan" hidden>
@@ -321,6 +335,7 @@
        <span id="pairInfo"></span>
        <button id="takeBand" title="只取横跨两页的第一个画格" hidden>＋ 取顶部通栏</button>
        <button id="autoPanels" title="识别当前预览的画格，按日漫顺序生成可编辑分镜" disabled>自动分镜</button>
+       <button id="volumeMode" title="选择页码，连续识别多页或多组跨页">整卷分镜</button>
      </div>
      <div id="scanTools" hidden>
        <span id="scanStatus" role="status"></span>
@@ -334,6 +349,8 @@
        <button id="scanCancel" aria-label="关闭分镜设置" title="关闭分镜设置">×</button>
      </div>
      <div class="paperView">
+      <div id="widthProof" hidden aria-label="选择需要转正的图页"></div>
+      <canvas id="volumePaper" hidden aria-label="最近扫描的一组书页"></canvas>
       <div id="paperBoard" hidden><canvas id="paper"></canvas><div id="panelInk" hidden aria-label="在书页上拖框选取分镜"></div></div>
       <span id="paperNote" role="status"></span>
      </div>
@@ -359,6 +376,27 @@
    <div class="sheetOptions">
     <b id="paperName"></b>
     <small id="paperSpec"></small>
+    <div id="volumeForm" hidden>
+      <div class="volumeHead"><b>整卷分镜</b><button id="volumeExit">返回单页</button></div>
+      <fieldset id="volumeFields">
+        <div class="sheetHeading"><label for="volumeRange">扫描页码</label><button id="volumeSelected">已选</button><button id="volumeAll">全卷</button></div>
+        <input id="volumeRange" class="mono" placeholder="1-12, 14-26">
+        <label class="row">排版<select id="volumeBinding"><option value="single">单页依次识别</option><option value="pair">相邻两页拼接</option></select></label>
+        <label class="row">阅读顺序<select id="volumeDirection"><option value="rtl">日漫 · 先右后左</option><option value="ltr">先左后右</option></select></label>
+        <div id="volumeJoin" hidden><label><input type="checkbox" id="volumeCover">首张单独保留</label><label><input type="checkbox" id="volumeTrim" checked>去中缝白边</label></div>
+        <label class="row">切镜方式<select id="volumePace"><option value="group">讲解 · 同排放一起</option><option value="each">逐格 · 一格一镜</option><option value="whole">整幅 · 不拆格</option></select></label>
+        <div class="sheetHeading"><label for="volumeTurn">顺时针转正 90°</label><button id="volumeFind" title="按宽高比查找可能侧放的跨页，不自动旋转">查找宽页</button></div>
+        <input id="volumeTurn" placeholder="可选，填写横放的页码" class="mono">
+        <button id="volumeApply" hidden>填入建议页码</button>
+        <small id="turnAdvice">转正页独立成镜，加入后可调整角度。</small>
+        <label class="row" id="volumeWrite">已有分镜<select id="volumeMerge"><option value="append">追加到草稿末尾</option><option value="replace">替换草稿 · 可撤销</option></select></label>
+      </fieldset>
+      <p id="volumeInfo"></p>
+      <progress id="volumeProgress" max="1" value="0" hidden></progress>
+      <small id="volumeStatus" role="status"></small>
+      <button class="primary" id="volumeGo">开始识别</button>
+      <div id="volumeActions" hidden><button id="volumePause">暂停</button><button id="volumeSkip" hidden>跳过此组</button><button id="volumeCancel">取消扫描</button></div>
+    </div>
     <div id="seamLoupe" hidden>
       <label for="seamLevel">中缝细节<span id="seamReadout"></span></label>
       <div><canvas id="seamSample" aria-label="中缝附近的局部放大图"></canvas></div>
@@ -366,6 +404,9 @@
     </div>
     <div class="choices" id="sheetMode"><button id="wholeMode" aria-pressed="true">按整页剪入</button><button id="panelMode" aria-pressed="false">框选分镜</button></div>
     <div id="panels" hidden>
+      <div id="volumeResult" hidden>
+        <span id="volumeSummary"></span><button id="volumeCheck" title="切到下一个没有清晰分格的整页">复核整页</button>
+      </div>
       <div id="panelTools"><select id="panelGrid" aria-label="按规则快速分格">
         <option value="">快速分格…</option>
         <option value="2x1-r">跨页 · 右到左</option>
@@ -376,6 +417,7 @@
         <option value="1x4">竖排四格</option>
       </select><button id="panelFull">＋ 整页</button><button id="panelUndo" aria-label="撤销上一步分镜" title="撤销上一步分镜" disabled></button></div>
       <small id="panelHelp">在预览上依次拖框，可跨页。拖序号平移，拖角调整。</small>
+      <div id="panelSeek" hidden><label>跳到镜头<input type="number" id="panelNumber" min="1" aria-label="跳到镜头"></label><button id="prevSheet">上一组</button><button id="nextSheet">下一组</button></div>
       <div id="panelQueue" aria-label="分镜顺序"></div>
       <div id="panelReorder"><span id="panelIndex" class="mono"></span><button id="panelEarlier" title="上移一格" aria-label="上移一格">←</button><button id="panelLater" title="下移一格" aria-label="下移一格">→</button><button id="panelMerge" title="将当前格与同页的下一格合成一个取景框">合并</button><button id="panelRemove">删除</button><button id="panelClear">清空</button></div>
     </div>
@@ -389,6 +431,7 @@
     <label class="row" id="voiceFitRow" hidden>画面时长<select id="voiceFit"><option value="even">等分至口播结束</option><option value="lines">每句一页 · 对齐字幕</option><option value="fixed">指定每页秒数</option></select></label>
     <label class="row" id="paperFrame">合成画幅<select id="bookFormat"><option value="3840x2160">4K 横屏 · 3840 × 2160</option><option value="1920x1080">高清横屏 · 1920 × 1080</option><option value="2160x3840">4K 竖屏 · 2160 × 3840</option><option value="1080x1920">高清竖屏 · 1080 × 1920</option><option value="page">跟随首张图页</option></select></label>
     <label class="row" id="paperRate">帧率<select id="bookFps"><option>24</option><option>25</option><option>30</option><option>60</option></select></label>
+    <label class="row" id="matteRow">画幅补边<select id="paperMatte"></select></label>
     <label class="row">镜头运镜<select id="pageMotion"></select></label>
     <small id="paperDetail"></small>
     <button id="savePanelPng" hidden>保存当前分镜 PNG</button>
@@ -410,6 +453,8 @@
 <template id="delivery">
  <p id="summary"></p>
  <div id="outputDetail"><span>实际输出</span><strong id="actualSize" class="mono"></strong><b id="movieType">MP4</b></div>
+ <label class="row" id="rangeRow">导出范围<select id="renderRange"><option value="all">完整时间线</option></select></label>
+ <small id="rangeNote" hidden></small>
  <label class="row">输出格式<select id="movieFormat"><option value="mp4">MP4 · H.264</option><option value="mov">MOV · 无损母版</option></select></label>
  <label class="row">分辨率上限<select id="quality"><option value="0">原画幅分辨率</option><option value="2160">上限 4K · 2160p</option><option value="1440">上限 1440p</option><option value="1080">上限 1080p</option><option value="720">上限 720p</option></select></label>
  <small id="capHint">仅限制最大尺寸，不自动放大。实际尺寸取决于合成画幅。</small>
@@ -421,6 +466,22 @@
  <button id="bounce" class="primary">导出并预览</button>
  <button id="streamOut">直接写入本机文件</button><small id="diskTip" hidden>先选择保存位置，再分块写入，不需要将整个成片存入内存。</small>
 </template>
+<template id="guidePanel">
+  <div id="shotBrowser">
+    <input type="search" id="shotQuery" autocomplete="off" spellcheck="false" aria-label="查镜号、页码、台词、字幕编号或素材" placeholder="输入镜号、P 加页码、台词或 @ 加字幕编号" role="combobox" aria-expanded="true" aria-controls="shotRows" aria-autocomplete="list">
+    <div class="guideBody">
+      <nav id="chapterLinks" aria-label="标记区间"></nav>
+      <div id="shotRows" role="listbox" aria-label="匹配镜头"></div>
+    </div>
+    <div class="guideFooter">
+      <small>↑ ↓ 选择　回车定位　Esc 关闭</small>
+      <span class="grow"></span>
+      <span id="shotCount" class="mono" role="status"></span>
+      <button id="shotPrev" aria-label="上一组镜头">上组</button>
+      <button id="shotNext" aria-label="下一组镜头">下组</button>
+    </div>
+  </div>
+</template>
 <template id="help">
   <div class="shortcutGrid">
     <section>
@@ -431,6 +492,7 @@
       <div>缩放时间线 <kbd>−</kbd><kbd>+</kbd></div>
       <div>适配全片 <kbd>0</kbd></div>
       <div>跳到时间码 <kbd>G</kbd></div>
+      <div>镜头目录 <kbd>J</kbd></div>
       <div>安全区 <kbd>U</kbd></div>
     </section>
     <section>
@@ -469,7 +531,7 @@
 </template>
 <template id="install">
   <p>下载后打开安装器，点击「安装并启动」。首次安装会自动下载约 38–60 MB 媒体组件，无需手动安装依赖。</p>
-  <small>2.3.4 支持 PDF、MOBI、双页拼接、自动分镜、图页运镜、提词录音和无损 MOV 导出。网页版可直接使用，兼容 2.x 引擎。更新离线版时，请先退出旧引擎再启动新版。</small>
+  <small>2.4.0 支持 PDF、MOBI、整卷分镜、拼页运镜、镜头目录、跟字幕录音和分段导出。网页版可直接使用，兼容 2.x 引擎。更新离线版时，请先退出旧引擎再启动新版。</small>
   <select id="platform" aria-label="操作系统">
     <option value="windows-x64.exe">Windows · x64</option>
     <option value="mac-arm64.zip">macOS · Apple 芯片</option>
@@ -482,5 +544,5 @@
   <p>可勾选「登录电脑时启动」。浏览器首次询问时允许访问本地网络。若浏览器限制连接，可在安装器内打开本机工作台。</p>
   <small>安装器未签名，macOS 及 Windows 可能提示验证。原片和导出文件始终留在本机。</small>
 </template>
-<script type="module" src="./app.js?v=2.3.4"></script>
+<script type="module" src="./app.js?v=2.4.0"></script>
 </body></html>

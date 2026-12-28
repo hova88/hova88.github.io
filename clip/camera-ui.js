@@ -1,5 +1,5 @@
 import { node, button } from './ui.js'
-import { cameraPresets, poseAt, writePose, applyCamera, removeKey } from './motion.js'
+import { cameraPresets, poseAt, writePose, pagePreset, removeKey, turnToFit } from './motion.js'
 import { icon } from './icons.js'
 import { pageSize, knownSize } from './page-source.js'
 import { clamp } from './time.js'
@@ -37,13 +37,20 @@ export function cameraControls({
     cropPage,
     button(c.fill ? '适应画幅' : '填满画幅', '切换适应或填满画幅', () =>
       edit(() => {
-        c.fill = !c.fill
+        if (raw) turnToFit(c, 0, dimensions, raw, !c.fill)
+        else c.fill = !c.fill
       })
     )
   )
+  const turn = button('转正 90°', '顺时针旋转 90° 并适配画幅，保留关键帧', () => {
+    if (raw) edit(() => turnToFit(c, 90, dimensions, raw))
+  })
+  turn.id = 'turnPage'
+  top.append(turn)
   const resolution = node('small', 'timingHint pageResolution')
   const [outputW, outputH] = dimensions
   let raw = knownSize(file, c.page)
+  turn.disabled = !raw
   let lastFactor
   function detail(scale) {
     if (!raw) return
@@ -75,6 +82,7 @@ export function cameraControls({
       .then((size) => {
         if (!resolution.isConnected) return
         raw = size
+        turn.disabled = false
         detail(poseAt(c, frame()).scale)
       })
       .catch(() => {})
@@ -85,13 +93,14 @@ export function cameraControls({
   presets.append(new Option('选择预设…', ''))
   for (const [value, label] of cameraPresets)
     presets.append(new Option(value === 'still' && c.track !== 'V1' ? '定格当前位置' : label, value))
+  const preset = (name) => pagePreset(c, name, frame(), dimensions, raw)
   presets.onchange = () => {
-    if (presets.value) edit(() => applyCamera(c, presets.value, frame()))
+    if (presets.value) edit(() => preset(presets.value))
   }
   const presetRow = node('div', 'option')
   presetRow.append(node('span', '', '自动运镜'), presets)
   box.append(presetRow)
-  group('关键帧', () => applyCamera(c, 'still', frame()))
+  group('关键帧', () => preset('still'))
   const row = node('div', 'cameraKeys')
   const points = () => (c.motion || []).map((k) => k.f + c.at).filter((n) => n >= start && n <= end)
   const prev = button('', '上一关键帧或片头', () =>

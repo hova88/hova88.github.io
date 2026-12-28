@@ -127,3 +127,30 @@ test('An inset with a white border does not turn into several artificial panels'
   ])
   assert.deepEqual(read(img), [])
 })
+
+test('A narrow scanned gutter drifts eight pixels over the page but still separates three stacked details', () => {
+  const img = print(1200, 960, [
+    [0, 0, 1200, 330],
+    [603, 351, 1200, 960],
+    [
+      0,
+      351,
+      600,
+      960,
+      (x, y) => {
+        const x0 = 302 - Math.round(((y - 351) * 8) / 608)
+        return (x >= x0 && x < x0 + 7) || (x < x0 && ((y > 531 && y < 551) || (y > 720 && y < 741)))
+          ? 255
+          : 60
+      }
+    ]
+  ])
+  const list = read(img, { seam: 0.5 })
+  assert.equal(list.length, 6)
+  assert.deepEqual(list[0], [0, 0, 1200, 330])
+  assert.equal(list[2][2], 600)
+  assert.deepEqual(
+    list.slice(3).map((b) => b[1]),
+    [351, 551, 741]
+  )
+})

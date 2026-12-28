@@ -13,6 +13,7 @@ import {
   StreamTarget,
   canEncodeAudio
 } from '/assets/vendor/media.js'
+import { matteSurface } from './page-matte.js'
 import { end, length, gain, layout, pageLayout, tracks } from './model.js'
 import { alpha, letters, overlay, place, textSurface, bitRate } from './art.js'
 import { poseAt, maxZoom } from './motion.js'
@@ -108,12 +109,15 @@ async function renderPage(c, w, h, fps) {
     styled.close()
     frame.close()
   }
+  const matte =
+    c.track === 'V1' && c.matte && c.matte !== 'black' ? matteSurface(surface, w / h, c.matte) : null
   return {
     draw(ctx, i) {
       const pose = poseAt(c, i)
       const [x, y, width, height] = pageLayout(pose, c.fill, w, h, surface.width, surface.height)
       ctx.save()
       ctx.globalAlpha = alpha(c, i, fps)
+      if (matte) ctx.drawImage(matte, 0, 0, w, h)
       ctx.translate(x + width / 2, y + height / 2)
       ctx.rotate((pose.angle * Math.PI) / 180)
       ctx.scale(c.flipX ? -1 : 1, c.flipY ? -1 : 1)
@@ -167,7 +171,8 @@ async function stream(asset, c, p, audible, offset = 0) {
   }
   if (audible && a) {
     if (!(await a.canDecode())) throw Error('音轨无法解码，请改用 WAV 或 AAC。')
-    sound = new AudioSampleSink(a).samples(from, from + c.len / p.fps)
+    const seek = Math.max(0, offset - 1) / p.fps
+    sound = new AudioSampleSink(a).samples(from + seek, from + c.len / p.fps)
   }
   let packet
   async function next() {
@@ -233,15 +238,26 @@ async function stream(asset, c, p, audible, offset = 0) {
   }
 }
 
-async function render({ p, assets, width, height, handle, quality = 'standard', still }, makeMaster) {
+async function render(
+  { p, assets, width, height, handle, quality = 'standard', still, from = 0, to = length(p) },
+  makeMaster
+) {
   const snapshot = Number.isInteger(still)
   const canvas = new OffscreenCanvas(width, height),
     ctx = canvas.getContext('2d', { alpha: false })
   let filter
   const grade = () => (filter ??= gradingSurface())
-  const frames = length(p),
+  if (snapshot) {
+    from = still
+    to = still + 1
+  }
+  if (!(Number.isSafeInteger(from) && Number.isSafeInteger(to) && from >= 0 && from < to && to <= length(p)))
+    throw Error('导出区间超出时间线。')
+  const frames = to - from,
     fps = p.fps
-  const hasSound = (c) => !snapshot && audibleSource(p, assets, c)
+  const base = Math.round((from * rate) / fps)
+  const within = (c) => c.at < to && end(c) > from
+  const hasSound = (c) => !snapshot && within(c) && audibleSource(p, assets, c)
   const audio = p.clips.some(hasSound)
   const master = makeMaster?.({ width, height, fps, frames, audio, rate })
   const bitrate = bitRate(width, height, quality, fps)
@@ -264,12 +280,15 @@ async function render({ p, assets, width, height, handle, quality = 'standard', 
     await out.start()
   }
   const live = new Map()
-  const layers = [...p.clips].sort((a, b) => a.at - b.at)
+  const layers = p.clips.filter(within).sort((a, b) => a.at - b.at)
   let cursor = 0,
     changed = true
-  for (let i = snapshot ? still : 0; i < frames; i++) {
-    const start = Math.round((i * rate) / fps),
-      stop = Math.round(((i + 1) * rate) / fps)
+  // Keep animation, fades and gain on the original timeline. Only the
+  // output clocks start from zero, also for cuts inside a long audio bed.
+  for (let i = from; i < to; i++) {
+    const frame = i - from
+    const start = Math.round((frame * rate) / fps),
+      stop = Math.round(((frame + 1) * rate) / fps)
     const data = audio ? new Float32Array((stop - start) * 2) : null
     // Only visit new and live layers. Thousands of later subtitles should
     // not add per-frame work while the first clip is encoding.
@@ -302,8 +321,8 @@ async function render({ p, assets, width, height, handle, quality = 'standard', 
       if (!item) continue
       const { layer, c } = item
       if (redraw) await layer.draw(ctx, i, grade)
-      if (audio && layer.mix) await layer.mix(data, start)
-      if (snapshot || i + 1 === end(c)) {
+      if (audio && layer.mix) await layer.mix(data, base + start)
+      if (i + 1 === to || i + 1 === end(c)) {
         if (!c.track.startsWith('A')) changed = true
         await layer.close()
         live.delete(c.track)
@@ -319,10 +338,10 @@ async function render({ p, assets, width, height, handle, quality = 'standard', 
       // RGB goes straight to the local master. Held frames re-use the last
       // bitmap, while narration stays on the sample clock for every frame.
       await master.add(redraw ? ctx.getImageData(0, 0, width, height).data : null, data)
-      if (i % 4 === 0) postMessage({ progress: (i + 1) / frames, bytes: master.size })
+      if (frame % 4 === 0) postMessage({ progress: (frame + 1) / frames, bytes: master.size })
       continue
     }
-    await video.add(i / fps, 1 / fps)
+    await video.add(frame / fps, 1 / fps)
     if (audio) {
       for (let k = 0; k < data.length; k++) data[k] = Math.max(-1, Math.min(1, data[k]))
       const sample = new AudioSample({
@@ -335,7 +354,7 @@ async function render({ p, assets, width, height, handle, quality = 'standard', 
       await music.add(sample)
       sample.close()
     }
-    if (i % 4 === 0) postMessage({ progress: (i + 1) / frames })
+    if (frame % 4 === 0) postMessage({ progress: (frame + 1) / frames })
   }
   if (master) await master.finish()
   else await out.finalize()

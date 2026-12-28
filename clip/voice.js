@@ -1,4 +1,5 @@
 import { takePlan } from './narration.js'
+import { timedReader } from './timed-reader.js'
 import { promptCues } from './prompter.js'
 import { beginRecording, saveTake, removeTake, listTakes } from './recording.js'
 import { node, button } from './ui.js'
@@ -122,6 +123,16 @@ export function voiceDialog({ p, at, dialog, monitor, restore, script, insert, k
     lastTime
   const live = () => root.isConnected && modal.open
   const reader = promptCues(root, p, status, () => mic.mark())
+  const timed = timedReader({
+    p,
+    cues,
+    origin: at,
+    change: state,
+    status,
+    monitor: (frame, running) => {
+      if (hasPicture) monitor(screen, frame, running)
+    }
+  })
   const editMode = () => ['ready', 'review'].includes(phase)
   function state(key, label) {
     phase = root.dataset.state = key
@@ -142,6 +153,7 @@ export function voiceDialog({ p, at, dialog, monitor, restore, script, insert, k
     area.readOnly = !editMode()
     $('loadText').disabled = !editMode()
     fromCC.disabled = !editMode() || !cues.length
+    timed.setState(key)
     $('close').disabled = key === 'finishing'
     start.textContent =
       key === 'opening'
@@ -177,10 +189,14 @@ export function voiceDialog({ p, at, dialog, monitor, restore, script, insert, k
       warned = true
       status('检测到过载，请降低麦克风输入音量。', true)
     }
-    if (phase === 'running' && follow.checked) monitor(screen, at + Math.floor(sec * p.fps), true)
+    if (phase === 'running') {
+      const target = timed.at + Math.floor(sec * p.fps)
+      timed.step(target)
+      if (follow.checked) monitor(screen, target, true)
+    }
   }
   function scrollText() {
-    if (phase !== 'running' || !live() || !reader.autoScroll) return
+    if (phase !== 'running' || !live() || timed.enabled || !reader.autoScroll) return
     if (area.scrollTop !== lastY) scroll = area.scrollTop
     scroll = Math.min(
       Math.max(0, area.scrollHeight - area.clientHeight),
@@ -200,7 +216,7 @@ export function voiceDialog({ p, at, dialog, monitor, restore, script, insert, k
   }
   function halt() {
     cancelAnimationFrame(scrollId)
-    if (hasPicture) monitor(screen, at + Math.floor((follow.checked ? elapsed : 0) * p.fps), false)
+    if (hasPicture) monitor(screen, timed.at + Math.floor((follow.checked ? elapsed : 0) * p.fps), false)
   }
   const takeAt = $('takeAt')
   const extend = $('extendStill')
@@ -215,7 +231,10 @@ export function voiceDialog({ p, at, dialog, monitor, restore, script, insert, k
   function present() {
     state('review', '录音完成')
     const n = Math.ceil(take.seconds * p.fps - 1e-7)
-    takeAt.replaceChildren(new Option('播放头 · ' + timecode(at, p.fps), at))
+    const at = timed.at
+    takeAt.replaceChildren(
+      new Option((timed.enabled ? '提词起点 · ' : '播放头 · ') + timecode(at, p.fps), at)
+    )
     if (at) takeAt.append(new Option('从片头开始', 0))
     const free = nextFree(p, 'A4', at, n)
     const last = p.clips.reduce((t, c) => (c.track === 'A4' ? Math.max(t, c.at + c.len) : t), 0)
@@ -255,6 +274,7 @@ export function voiceDialog({ p, at, dialog, monitor, restore, script, insert, k
       !!warning
     )
     impact()
+    previewTake()
   }
   async function complete(msg = '') {
     if (!mic || !['running', 'paused'].includes(phase)) return
@@ -328,6 +348,8 @@ export function voiceDialog({ p, at, dialog, monitor, restore, script, insert, k
   }
   start.onclick = async () => {
     if (phase !== 'ready' || !reader.prepare()) return
+    if (timed.until !== undefined && timed.until < 0.08)
+      return status('距段尾不足 80 毫秒，请选择较早的句子或取消自动停止。', true)
     if (
       area.selectionStart === area.value.length &&
       area.scrollTop > 0 &&
@@ -350,7 +372,8 @@ export function voiceDialog({ p, at, dialog, monitor, restore, script, insert, k
         signal: ctrl.signal,
         onLevel: meter,
         onMark: reader.stamp,
-        onLimit: () => complete('单次录音已达到储存上限，已自动结束。'),
+        until: timed.until,
+        onLimit: (reached) => complete(reached ? '' : '单次录音已达到储存上限，已自动结束。'),
         onInterrupted: interrupt
       })
       if (!live()) {
@@ -391,7 +414,22 @@ export function voiceDialog({ p, at, dialog, monitor, restore, script, insert, k
     }
   }
   finish.onclick = () => complete()
+  // Audition the new take against the chosen position. Its clock is a
+  // local WAV clock, unlike the absolute frame numbers used by the monitor.
+  let reviewId
+  function previewTake() {
+    cancelAnimationFrame(reviewId)
+    if (!live() || !take || phase !== 'review') return
+    const last = Math.max(0, Math.ceil(take.seconds * p.fps - 1e-7) - 1)
+    const position = +takeAt.value + clamp(Math.floor(audio.currentTime * p.fps), 0, last)
+    timed.step(position)
+    const running = !audio.paused && !audio.ended
+    if (hasPicture && follow.checked) monitor(screen, position, running)
+    if (running) reviewId = requestAnimationFrame(previewTake)
+  }
+  audio.onplay = audio.onseeked = audio.onpause = audio.onended = previewTake
   function releaseAudio() {
+    cancelAnimationFrame(reviewId)
     audio.pause()
     audio.removeAttribute('src')
     if (link) URL.revokeObjectURL(link)
@@ -403,7 +441,7 @@ export function voiceDialog({ p, at, dialog, monitor, restore, script, insert, k
     take = null
     downloaded = false
     area.scrollTop = 0
-    if (hasPicture) monitor(screen, at, false)
+    if (hasPicture) monitor(screen, timed.at, false)
     meter(0, 0, 0)
     state('ready', '准备录音')
     status('准备录制下一条。')
@@ -412,7 +450,11 @@ export function voiceDialog({ p, at, dialog, monitor, restore, script, insert, k
     saveTake(take.file)
     downloaded = true
   }
-  takeAt.onchange = extend.onchange = impact
+  takeAt.onchange = () => {
+    impact()
+    previewTake()
+  }
+  extend.onchange = impact
   $('putTake').onclick = () => {
     const plan = impact()
     if (plan.error) return
@@ -453,6 +495,7 @@ export function voiceDialog({ p, at, dialog, monitor, restore, script, insert, k
     mic?.discard().catch(() => {})
     releaseAudio()
     reader.close()
+    timed.close()
     modal.removeEventListener('cancel', cancel)
     modal.removeEventListener('close', cleanup, true)
     $('close').disabled = false
@@ -473,6 +516,7 @@ export function voiceDialog({ p, at, dialog, monitor, restore, script, insert, k
   modal.addEventListener('cancel', cancel)
   modal.addEventListener('close', cleanup, true)
   state('ready', '准备录音')
+  timed.init()
 }
 
 export async function takeLibrary({ dialog, load, used }) {

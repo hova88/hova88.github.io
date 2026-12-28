@@ -10,7 +10,7 @@ function pixels(image, width = image.width, x = 0) {
   ctx.drawImage(image, -x, 0)
   return ctx.getImageData(0, 0, width, image.height)
 }
-async function edgeSample({ file, page }, left = false) {
+export async function edgeSample({ file, page }, left = false) {
   const size = await pageSize(file, page)
   const bitmap = await rasterPage(file, page, { edge: Math.min(3200, Math.max(size.width, size.height)) })
   try {
@@ -345,6 +345,9 @@ export function spreadDesk({ group, ref, range, draw, panels, preview, edit, ini
       paired = !!shot.m
       if (selection().length <= 1) range.value = ids(shot).join(',')
       draw(shot)
+    },
+    setDirection(rtl) {
+      reverse = rtl
     },
     get paired() {
       return paired

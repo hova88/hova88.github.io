@@ -156,6 +156,23 @@
   object-fit: contain;
   display: block;
 }
+.option.matteRow select {
+  width: auto;
+  flex: 1;
+  min-width: 72px;
+}
+.option.matteRow button {
+  padding: 0 7px;
+  font-size: 11px;
+  color: #c2bafa;
+}
+#screen .pageMatte {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
 #screen .stillPage {
   left: 0;
   top: 0;
@@ -173,7 +190,7 @@
 #screen .stillPage.G1 {
   z-index: 3;
 }
-#screen:is([data-background='light'], [data-background='dark']) .stillPage {
+#screen:is([data-background='light'], [data-background='dark']) :is(.stillPage, .pageMatte) {
   visibility: hidden;
 }
 .pageSliver {
@@ -1854,5 +1871,349 @@
   #pagePicker #scanTools select {
     flex: 1;
     min-width: 70px;
+  }
+}
+/* Read the actual edit. Keep the line before and after a pause in view. */
+#voiceDialog #timedMode[aria-pressed='true'] {
+  background: #38305a;
+  color: #e5dfff;
+}
+#voiceDialog #timedBar,
+#voiceDialog #timedActions,
+.timedHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--soft);
+  font-size: 12px;
+}
+#voiceDialog #timedBar {
+  border-top: 1px solid #2e2f38;
+  padding-block: 10px;
+  flex-wrap: wrap;
+}
+#voiceDialog #timedBar label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+#voiceDialog #timedBar button {
+  margin: 0;
+  height: 30px;
+  width: auto;
+  padding-inline: 14px;
+}
+#voiceDialog #timedBar select {
+  flex: 1;
+  font-size: 12px;
+  min-width: 90px;
+  width: 0;
+}
+#voiceDialog #timedBar select:disabled {
+  opacity: 1;
+  color: #c1b8e2;
+}
+#timedPaper {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.timedHead {
+  padding-block: 10px;
+}
+#timedHint {
+  color: #cbbee9;
+}
+.timedRail {
+  height: 2px;
+  background: #2a2b32;
+}
+#timedProgress {
+  display: block;
+  background: #b19ef9;
+  height: 100%;
+  transform-origin: left;
+}
+#timedLines {
+  flex: 1;
+  min-height: 0;
+  padding: 10px 0 24px;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  mask-image: linear-gradient(#000 83%, transparent);
+}
+#voiceDialog #timedLines p {
+  font: inherit;
+  padding: 0.33em 0.5em;
+  margin: 0.15em 0;
+  border-left: 3px solid transparent;
+  color: #aeafbd;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+#voiceDialog #timedLines p[role='button'] {
+  cursor: pointer;
+}
+#voiceDialog #timedLines p[role='button']:hover {
+  color: #fff;
+  background: #23232a;
+}
+#voiceDialog #timedLines .past {
+  color: #727581;
+  max-height: 2.2em;
+  overflow: hidden;
+}
+#voiceDialog #timedLines .speaking {
+  color: #fff5b7;
+  background: #27242d;
+  border-color: #fee67d;
+}
+#voiceDialog #timedLines .soon {
+  color: #f5f2ff;
+  border-color: #ab9ce7;
+}
+#timedActions {
+  flex: 1;
+  justify-content: flex-end;
+}
+#voiceDialog[data-state='rehearsing'] #startMic {
+  display: none;
+}
+@media (max-width: 1040px) {
+  #voiceDialog .scriptHeading #wordCount {
+    display: none;
+  }
+  #voiceDialog .scriptHeading {
+    gap: 4px;
+  }
+  #voiceDialog .scriptHeading button {
+    padding-inline: 5px;
+  }
+}
+@media (max-width: 720px) {
+  .prompter:has(#timedPaper:not([hidden])) {
+    min-height: 365px;
+  }
+  #voiceDialog #timedBar,
+  #voiceDialog #timedActions,
+  .timedHead {
+    gap: 4px;
+    font-size: 11px;
+  }
+  #voiceDialog #timedBar button {
+    padding-inline: 5px;
+  }
+}
+#message:has(#summary) #renderRange {
+  width: 68%;
+  text-overflow: ellipsis;
+}
+#message #rangeNote {
+  font: 11px/1.5 var(--mono);
+  color: #afaac6;
+  padding-bottom: 8px;
+  display: block;
+}
+#pagePicker.inVolume .sheetOptions > :not(#paperName, #paperSpec, #volumeForm),
+#pagePicker.inVolume .pageProof > :not(.paperView),
+#pagePicker.inVolume #panelInk,
+#pagePicker.scanningVolume #paperBoard,
+#pagePicker.scanningVolume #paperNote {
+  display: none;
+}
+#volumePaper {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+#volumeForm fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+#volumeForm .volumeHead,
+#volumeActions,
+#volumeJoin,
+#volumeJoin label,
+#volumeResult,
+#panelSeek,
+#panelSeek label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+#pagePicker :is(#volumeForm, #panelSeek, #volumeResult) button:not(.primary) {
+  width: auto;
+  padding: 0 8px;
+  font-size: 11px;
+  height: 27px;
+  margin: 0;
+  white-space: nowrap;
+}
+#volumeForm .volumeHead {
+  padding: 16px 0 4px;
+  font-size: 15px;
+}
+#volumeForm #volumeFields .row {
+  min-height: 41px;
+  white-space: nowrap;
+}
+#pagePicker :is(#volumeTurn, #volumeRange) {
+  width: 100%;
+  height: 34px;
+  margin: 6px 0 5px;
+  text-align: left;
+  padding-left: 8px;
+}
+#volumeJoin {
+  color: #d8d7de;
+  margin: 0 0 8px;
+}
+#volumeInfo {
+  white-space: pre-line;
+  line-height: 1.75;
+  background: #14141a;
+  padding: 10px;
+  border-radius: 5px;
+  font-size: 12px;
+}
+#volumeForm #volumeStatus {
+  display: block;
+  margin: 10px 0;
+  overflow-wrap: anywhere;
+}
+#pagePicker #volumeGo {
+  width: 100%;
+  height: 36px;
+  margin: 4px 0 0;
+}
+#volumeForm #volumeActions button {
+  flex: 1;
+  height: 32px;
+}
+#volumeForm #volumeActions #volumePause {
+  color: #cbbfff;
+  background: #362f4b;
+}
+#volumeForm progress {
+  width: 100%;
+  accent-color: #b8a7ff;
+  margin-block: 4px;
+}
+#volumeForm #volumeStatus.error {
+  color: #fc8d89;
+}
+#pagePicker #volumeResult {
+  margin: 0 0 6px;
+  color: #cebfef;
+}
+#pagePicker #panelSeek {
+  margin: 7px 0;
+  color: var(--soft);
+}
+#panelSeek label {
+  margin-right: auto;
+  white-space: nowrap;
+}
+#pagePicker #panelNumber {
+  width: 58px;
+  height: 25px;
+  font: 12px var(--mono);
+  padding-inline: 3px;
+}
+#volumeForm #turnAdvice {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#volumeForm #volumeApply {
+  float: right;
+  color: #d9cdff;
+}
+#bindingBar #volumeMode {
+  background: #2b273f;
+  color: #d6caf8;
+}
+#pagePicker.editingJoin #volumeMode {
+  display: none;
+}
+@container (max-width:570px) {
+  .comicActions {
+    flex-wrap: wrap;
+    max-width: 390px;
+    justify-content: center;
+  }
+  .comicActions button {
+    padding-inline: 8px;
+  }
+}
+@media (max-width: 720px) {
+  #pagePicker.inVolume .pageProof {
+    max-height: 32dvh;
+    min-height: 170px;
+  }
+  #pagePicker.inVolume .sheetOptions {
+    max-height: unset;
+  }
+  #pagePicker #panelSeek button {
+    padding-inline: 5px;
+  }
+  #pagePicker #volumeForm fieldset .row select {
+    max-width: 60%;
+  }
+}
+#pagePicker.checkingWidths #paperBoard,
+#pagePicker.checkingWidths #paperNote {
+  display: none;
+}
+#widthProof {
+  width: 100%;
+  max-height: 100%;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding-inline: 3px;
+}
+.rotateGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 8px;
+}
+#pagePicker .rotateGrid button {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  height: auto;
+  min-width: 0;
+  margin: 0;
+  background: #17191e;
+  border: 1px solid #33343d;
+  padding: 6px;
+  font-size: 11px;
+}
+#pagePicker .rotateGrid button[aria-pressed='true'] {
+  background: #302b46;
+  border-color: #b299ff;
+  color: white;
+}
+#pagePicker .rotateGrid button[aria-pressed='true'] span::after {
+  content: '  ↻ 90°';
+  color: #c7baff;
+}
+.rotateGrid img {
+  width: 100%;
+  aspect-ratio: 0.98;
+  object-fit: contain;
+  min-height: 0;
+}
+.rotateGrid [aria-pressed='true'] img {
+  transform: rotate(90deg);
+}
+@media (max-width: 720px) {
+  .rotateGrid {
+    grid-template-columns: repeat(auto-fill, minmax(85px, 1fr));
   }
 }

@@ -52,6 +52,77 @@ export function detectPanels(image, { seam = 0, rtl = true, layout = 'auto' } = 
   }
   const large = ({ x, y, r, b }) =>
     r - x >= minimum && b - y >= minimum && (r - x) * (b - y) >= scale * scale * 0.011
+  // A tilted scan can have an open white channel in every local section,
+  // while no single column is white from top to bottom. Match the two
+  // ends of that channel and verify its centre against five interior strips.
+  // Only straight, flanked gaps qualify. Never rotate the source artwork.
+  function tilted(rect, rows, piece) {
+    const { x, y, r, b } = rect
+    const start = rows ? y : x,
+      end = rows ? b : r
+    const from = rows ? x : y,
+      size = rows ? r - x : b - y
+    if (size < Math.max(minimum * 2, 120)) return
+    const bands = 7
+    const slice = (j) => {
+      const a = from + Math.round((j * size) / bands)
+      const z = from + Math.round(((j + 1) * size) / bands)
+      const value = (k) => (rows ? ink(a, k, z, k + 1) : ink(k, a, k + 1, z))
+      const blank = (z - a) * 0.11
+      const gaps = []
+      for (let i = start; i < end;) {
+        if (value(i) > blank) {
+          i++
+          continue
+        }
+        const first = i
+        while (i < end && value(i) <= blank) i++
+        if (
+          i - first < Math.max(2, minGap - 1) ||
+          i - first > size * 0.08 ||
+          first - start < minimum ||
+          end - i < minimum
+        )
+          continue
+        let left = 0,
+          right = 0
+        for (let k = 1; k <= reach; k++) {
+          left = Math.max(left, value(first - k))
+          right = Math.max(right, value(i + k - 1))
+        }
+        if (Math.min(left, right) >= (z - a) * 0.65) gaps.push({ center: (first + i) / 2, span: i - first })
+      }
+      return gaps
+    }
+    const first = slice(0)
+    if (!first.length) return
+    const last = slice(bands - 1)
+    if (!last.length) return
+    const middle = []
+    for (const a of first)
+      for (const z of last) {
+        const slope = z.center - a.center
+        if (Math.abs(slope) < 2 || Math.abs(slope) > size * 0.04) continue
+        const span = Math.min(a.span, z.span)
+        if (Math.max(a.span, z.span) > span * 2.5) continue
+        let hits = 0
+        for (let j = 1; j < bands - 1; j++) {
+          const k = a.center + (slope * j) / (bands - 1)
+          const local = (middle[j] ??= slice(j))
+          if (
+            local.some(
+              (gap) => Math.abs(gap.center - k) <= Math.max(1.5, span * 0.4) && gap.span >= span * 0.45
+            )
+          )
+            hits++
+        }
+        if (hits < bands - 3) continue
+        const mid = Math.round((a.center + z.center) / 2)
+        const left = piece(start, mid),
+          right = piece(mid, end)
+        if (large(left) && large(right)) return rows ? [left, right] : ordered([left, right])
+      }
+  }
   function divide(rect, rows) {
     const { x, y, r, b } = rect
     const start = rows ? y : x,
@@ -95,7 +166,7 @@ export function detectPanels(image, { seam = 0, rtl = true, layout = 'auto' } = 
       parts.push(part)
       last = i
     }
-    if (!parts.length) return [rect]
+    if (!parts.length) return tilted(rect, rows, piece) || [rect]
     parts.push(piece(last, end))
     return rows ? parts : ordered(parts)
   }

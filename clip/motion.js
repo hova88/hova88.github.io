@@ -12,6 +12,7 @@ export const pointOf = (c) => ({
 export const localFrame = (c, at) => clamp(at - c.at, 0, c.len - 1)
 export const cameraPresets = [
   ['still', '全页静止'],
+  ['gentle', '轻推 · 保留边缘'],
   ['in', '缓慢推近'],
   ['out', '缓慢拉远'],
   ['down', '从上到下'],
@@ -71,7 +72,8 @@ export function applyCamera(c, name, at = c.at) {
     if (name === 'still' || c.len === 1) return
     const first = { ...base, f: 0 },
       last = { ...base, f: c.len - 1 }
-    if (name === 'in' || name === 'out') {
+    if (name === 'gentle') first.scale = Math.max(1, base.scale * 0.96)
+    else if (name === 'in' || name === 'out') {
       const enlarged = Math.min(1200, base.scale * 1.25)
       if (name === 'in') last.scale = enlarged
       else first.scale = enlarged
@@ -90,7 +92,8 @@ export function applyCamera(c, name, at = c.at) {
   if (name === 'still' || c.len === 1) return
   const a = { f: 0, ...p },
     b = { f: c.len - 1, ...p }
-  if (name === 'in' || name === 'out') (name === 'in' ? b : a).scale = 155
+  if (name === 'gentle') a.scale = 96
+  else if (name === 'in' || name === 'out') (name === 'in' ? b : a).scale = 155
   else {
     c.fill = true
     const vertical = name === 'down',
@@ -133,6 +136,50 @@ export function zoomPose(pose, scale, x, y) {
     clamp(delta + (1 - factor) * (cursor - anchor - delta), -1200, 1200)
   return { scale, offsetX: offset(x, pose.x, pose.offsetX), offsetY: offset(y, pose.y, pose.offsetY) }
 }
+// Keep crops and keys relative to the original pixels. Map fit/cover to
+// the oriented bounds instead of changing how older projects are drawn.
+function viewAt(angle, fill, w, h, sw, sh) {
+  const a = (angle * Math.PI) / 180
+  const co = Math.abs(Math.cos(a)),
+    si = Math.abs(Math.sin(a))
+  const width = co * sw + si * sh,
+    height = si * sw + co * sh
+  const base = (fill ? Math.max : Math.min)(w / sw, h / sh)
+  const fit = fill
+    ? Math.max((w * co + h * si) / sw, (h * co + w * si) / sh)
+    : Math.min(w / width, h / height)
+  return { width, height, base, factor: fit / base }
+}
+export function turnToFit(c, degrees, [w, h], size, fill = c.fill) {
+  if (!size) throw Error('图页尺寸尚未读取。')
+  const sw = size.width * (c.crop?.[2] ?? 1),
+    sh = size.height * (c.crop?.[3] ?? 1)
+  for (const key of [c, ...(c.motion || [])]) {
+    const old = key.angle || 0
+    const angle = ((old + degrees + 540) % 360) - 180
+    const before = viewAt(old, c.fill, w, h, sw, sh)
+    const after = viewAt(angle, fill, w, h, sw, sh)
+    const scale = clamp((key.scale * after.factor) / before.factor, 1, 1200)
+    // The renderer rotates around the centre after anchoring. Compensate
+    // for changed edge distances, especially on end keys of a horizontal pan.
+    const shift = (dim, raw, axis, canvas) =>
+      (((after[dim] - raw) * scale * after.base - (before[dim] - raw) * key.scale * before.base) *
+        (50 - axis)) /
+      (100 * canvas)
+    key.offsetX = clamp((key.offsetX || 0) + shift('width', sw, key.x, w), -1200, 1200)
+    key.offsetY = clamp((key.offsetY || 0) + shift('height', sh, key.y, h), -1200, 1200)
+    key.angle = angle
+    key.scale = scale
+  }
+  c.fill = fill
+}
+// Changing the camera move on a sideways scan must not undo the user's
+// quarter-turn. A free tilt remains part of the old animation.
+export function pagePreset(c, name, at, dimensions, size) {
+  const angle = poseAt(c, at).angle
+  applyCamera(c, name, at)
+  if (c.track === 'V1' && angle && angle % 90 === 0 && size) turnToFit(c, angle, dimensions, size)
+}
 export function maxZoom(c) {
   return Math.max(c.scale, ...(c.motion || []).map((k) => k.scale)) / 100
 }
@@ -151,6 +198,8 @@ export function validCamera(c) {
     )
       return false
   }
+  if (c.matte !== undefined && (c.track !== 'V1' || !['black', 'blur', 'paper'].includes(c.matte)))
+    return false
   if (c.ease !== undefined && !['smooth', 'linear', 'hold'].includes(c.ease)) return false
   if (!['flipX', 'flipY'].every((k) => c[k] === undefined || typeof c[k] === 'boolean')) return false
   if (!inside(c.scale, 1, 1200) || !inside(c.angle ?? 0, -180, 180)) return false

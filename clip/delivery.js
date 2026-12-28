@@ -26,11 +26,11 @@ export function previewAlternative(p, frames, cap, quality) {
 // Budget every moving frame, clip edge, fade and periodic full frame at
 // the encoder's worst packet size. Held frames cost seven bytes each.
 // Include stereo PCM and chunk metadata. A bound, not an expected size.
-export function masterSpace(p, frames, width, height, audio = true) {
+export function masterSpace(p, frames, width, height, audio = true, from = 0) {
   let images = Math.ceil(frames / Math.max(1, Math.round(2 * p.fps)))
   for (const c of p.clips) {
-    if (c.track.startsWith('A') || c.gap || c.at >= frames) continue
-    const n = Math.min(c.len, frames - c.at)
+    if (c.track.startsWith('A') || c.gap || c.at >= from + frames || c.at + c.len <= from) continue
+    const n = Math.min(c.at + c.len, from + frames) - Math.max(c.at, from)
     if (!overlay(c) || c.motion?.length > 1) images += n + 1
     else images += 2 + Math.ceil((c.enter || 0) * p.fps) + Math.ceil((c.leave || 0) * p.fps)
   }

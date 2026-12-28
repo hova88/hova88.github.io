@@ -445,6 +445,15 @@
   height: 22px;
   line-height: 22px;
 }
+.timeOverview {
+  position: absolute;
+  top: 2px;
+  height: calc(100% - 4px);
+  border-radius: 2px;
+}
+.timeOverview.off {
+  opacity: 0.36;
+}
 .cut {
   position: absolute;
   inset: 2px auto 2px 0;
@@ -2068,4 +2077,220 @@ dialog::backdrop {
 }
 #tailRow {
   font-size: 12px;
+}
+
+/* Shot picker. The compact counter also works on a collapsed monitor. */
+#programBar {
+  container-type: inline-size;
+}
+#programBar #shotGuide {
+  border: 1px solid #393648;
+  color: #cfc6ff;
+  background: #272536;
+  border-radius: 5px;
+  height: 25px;
+  min-width: 0;
+  font-size: 11px;
+  gap: 8px;
+  padding: 0 9px;
+  flex-shrink: 1;
+}
+#programBar #shotGuide:hover {
+  background: #363150;
+}
+#shotNumber {
+  white-space: nowrap;
+  flex: none;
+}
+#shotGuide::after {
+  content: '';
+  width: 5px;
+  height: 5px;
+  margin: -2px 2px 0 0;
+  border: solid #a79bd9;
+  border-width: 0 1px 1px 0;
+  transform: rotate(45deg);
+  flex: none;
+}
+#shotChapter {
+  max-width: 175px;
+  border-left: 1px solid #514969;
+  padding-left: 9px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+@container (max-width:690px) {
+  #programBar:has(#shotGuide:not([hidden])) #projectSpec {
+    display: none;
+  }
+}
+@container (max-width:490px) {
+  #shotChapter {
+    display: none;
+  }
+  #programBar:has(#shotGuide:not([hidden])) b {
+    display: none;
+  }
+}
+@container (max-width:360px) {
+  #programBar #shotGuide {
+    font-size: 10px;
+    padding-inline: 4px;
+    gap: 5px;
+  }
+  #programBar #ratio {
+    max-width: 78px;
+  }
+}
+#modal:has(#shotBrowser) {
+  width: min(775px, 96vw);
+}
+#shotBrowser {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 12px;
+}
+#shotBrowser #shotQuery {
+  width: 100%;
+  height: 36px;
+  padding: 0 12px;
+  font-size: 13px;
+  background: #111216;
+}
+.guideBody {
+  display: flex;
+  gap: 12px;
+  min-height: 0;
+  height: clamp(200px, 59dvh, 518px);
+}
+#chapterLinks,
+#shotRows {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+#chapterLinks {
+  flex: 0 0 27%;
+  min-width: 0;
+  border-right: 1px solid var(--line);
+  padding-right: 5px;
+}
+#shotRows {
+  flex: 1;
+  min-width: 0;
+}
+#shotBrowser .guideBody button {
+  margin: 0 0 3px;
+  padding: 6px 9px;
+  width: 100%;
+  height: auto;
+  text-align: left;
+  line-height: 1.5;
+  background: transparent;
+  font-size: 12px;
+  color: var(--text);
+}
+#shotBrowser #chapterLinks button {
+  display: block;
+}
+#shotBrowser .guideBody button:hover {
+  background: #2a2b33;
+}
+#shotBrowser .guideBody [aria-current] {
+  background: #222f31;
+  color: #85e6ce;
+}
+#shotBrowser .guideBody [aria-selected='true'] {
+  background: var(--tint);
+  box-shadow: inset 2px 0 var(--accent);
+  color: #e2dbff;
+}
+#shotBrowser #shotRows button {
+  display: grid;
+  grid-template-columns: 34px 64px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+}
+#shotBrowser small,
+#shotBrowser .mono {
+  font-size: 11px;
+  color: var(--soft);
+  line-height: 1.6;
+}
+#shotBrowser .guideLine strong,
+#shotBrowser .guideBody small,
+#chapterLinks span {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#shotBrowser .guideLine strong {
+  font-size: 13px;
+  font-weight: 500;
+  color: #ececf1;
+}
+#shotBrowser [aria-selected='true'] .mono {
+  color: #c7baff;
+}
+#shotBrowser .guideThumb {
+  width: 100%;
+  height: 48px;
+  background: #111216;
+  border-radius: 3px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+#shotBrowser img {
+  width: 100%;
+  height: 48px;
+  object-fit: contain;
+  display: block;
+}
+#shotBrowser .guideFooter {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+#shotBrowser .guideFooter button {
+  width: auto;
+  font-size: 12px;
+  padding: 4px 10px;
+  height: 28px;
+  margin: 0;
+  background: #32333c;
+}
+@media (max-width: 660px) {
+  #modal:has(#shotBrowser) {
+    padding-inline: 12px;
+  }
+  .guideBody {
+    flex-direction: column;
+    height: min(62dvh, 580px);
+  }
+  #chapterLinks {
+    display: flex;
+    flex: 0 0 63px;
+    border: 0;
+    padding: 0;
+  }
+  #shotBrowser #chapterLinks button {
+    width: auto;
+    min-width: 100px;
+    max-width: 184px;
+    flex: none;
+  }
+  #shotBrowser #shotRows button {
+    grid-template-columns: 26px 49px minmax(0, 1fr);
+    padding: 5px 6px;
+    gap: 6px;
+  }
+  #shotRows button > .mono:last-child,
+  #shotBrowser .guideFooter small {
+    display: none;
+  }
 }

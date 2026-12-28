@@ -119,6 +119,7 @@ export function panelStrip({ group, ref, draw, preview }) {
     if (history.length > 50) history.shift()
   }
   function choose(i) {
+    if (!draft.items[i]) return
     draft.cursor = i
     if (!page || sheetKey(draft.items[i]) !== sheetKey(page)) draw(draft.items[i])
     show()
@@ -174,6 +175,28 @@ export function panelStrip({ group, ref, draw, preview }) {
       board.append(el)
     })
   }
+  function neighbor(step) {
+    const current = draft.items[draft.cursor]
+    if (!current) return -1
+    let i = draft.cursor
+    while (draft.items[i] && sheetKey(draft.items[i]) === sheetKey(current)) i += step
+    if (!draft.items[i]) return -1
+    if (step < 0) while (i > 0 && sheetKey(draft.items[i - 1]) === sheetKey(draft.items[i])) i--
+    return i
+  }
+  $('prevSheet').onclick = () => choose(neighbor(-1))
+  $('nextSheet').onclick = () => choose(neighbor(1))
+  $('panelNumber').onchange = (e) =>
+    choose(clamp(Math.round(+e.target.value) || 1, 1, draft.items.length) - 1)
+  $('panelNumber').onkeydown = (e) => {
+    if (e.key === 'Enter') e.target.blur()
+  }
+  $('volumeCheck').onclick = () => {
+    const { items, cursor } = draft
+    let i = items.findIndex((c, j) => c.review && j > cursor)
+    if (i < 0) i = items.findIndex((c) => c.review)
+    if (i >= 0) choose(i)
+  }
   function show() {
     const { items, cursor, enabled } = draft
     $('panelMode').setAttribute('aria-pressed', enabled)
@@ -190,6 +213,20 @@ export function panelStrip({ group, ref, draw, preview }) {
         : '每句一页 · 对齐字幕'
     $('voiceFit').options[2].textContent = enabled ? '指定每格秒数' : paired ? '指定每组秒数' : '指定每页秒数'
     $('panelMode').textContent = '框选分镜' + (!enabled && items.length ? ' · ' + items.length : '')
+    $('panelSeek').hidden = items.length < 8
+    $('panelNumber').max = items.length
+    $('panelNumber').value = cursor + 1
+    $('prevSheet').disabled = neighbor(-1) < 0
+    $('nextSheet').disabled = neighbor(1) < 0
+    const checkCount = items.filter((item) => item.review).length
+    const rotated = items.filter((item) => item.turn).length
+    $('volumeResult').hidden = !(checkCount || rotated || items.length >= 30)
+    $('volumeSummary').textContent =
+      items.length +
+      ' 镜' +
+      (rotated ? ' · ' + rotated + ' 张转正' : '') +
+      (checkCount ? ' · ' + checkCount + ' 组未拆格' : '')
+    $('volumeCheck').hidden = !checkCount
     $('panelEarlier').disabled = cursor < 1
     $('panelLater').disabled = cursor < 0 || cursor === items.length - 1
     const next = items[cursor + 1]
@@ -217,6 +254,7 @@ export function panelStrip({ group, ref, draw, preview }) {
         const el = button('', label, () => choose(i))
         el.setAttribute('aria-pressed', cursor === i)
         const image = node('img', 'pageThumb')
+        if (items[i].turn) image.style.transform = 'rotate(90deg) scale(.72)'
         observePage(image, file, page, crop)
         el.append(image, node('span', 'mono', String(i + 1) + ' · P' + n + (m ? '+' + m : '')))
         strip.append(el)
@@ -329,6 +367,15 @@ export function panelStrip({ group, ref, draw, preview }) {
   $('modal').addEventListener('close', () => releaseThumbs(strip), { once: true })
   return {
     show,
+    stopScan,
+    stage(items, append, direction) {
+      const kept = append ? draft.items : []
+      draft.enabled = true
+      replace(kept.concat(items), kept.length, true)
+      order.value = direction
+      layout.value = 'auto'
+      applied = { direction, layout: 'auto' }
+    },
     band(crop) {
       draft.enabled = true
       add([crop])

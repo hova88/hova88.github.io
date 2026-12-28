@@ -1,3 +1,6 @@
+import { shotGuide } from './shot-guide.js'
+import { sections, captionRange } from './sections.js'
+import { trackWindow, overview } from './timeline-view.js'
 import { node, button } from './ui.js'
 import { takePlan } from './narration.js'
 import { voiceDialog, takeLibrary } from './voice.js'
@@ -6,11 +9,12 @@ import { cameraControls } from './camera-ui.js'
 import { cropDialog } from './crop.js'
 import { pageView, warmPage } from './page-view.js'
 import { alignment, sheetAsset } from './spread.js'
+import { matteOptions } from './page-matte.js'
 import { pageShelf } from './books.js'
 import { referenceIndex, droppedDirectory } from './folders.js'
 import { observePage, releaseThumbs } from './page-thumbs.js'
 import { isBook, isImage, pageSize, knownSize, describeBook, paperSize } from './page-source.js'
-import { applyCamera, poseAt, writePose, pageLabel, zoomPose } from './motion.js'
+import { applyCamera, poseAt, writePose, pageLabel, zoomPose, turnToFit } from './motion.js'
 import { precisionPanel } from './precision-panel.js'
 import {
   timingDialog,
@@ -58,7 +62,6 @@ import { audioPanel, createMixer } from './mixer.js'
 import { timecode, clamp, minorTick } from './time.js'
 import {
   soundLane,
-  limitClips,
   tracks,
   end,
   length,
@@ -645,7 +648,19 @@ export function editor(host) {
       }
     })
   }
+  const guide = shotGuide({
+    dialog: host.dialog,
+    select(id, frame) {
+      seek(frame)
+      if (id != null) selectLayer(id, false)
+    }
+  })
+  $('shotGuide').onclick = () => {
+    stop()
+    guide.open(seq, at, assets)
+  }
   function markRuler() {
+    guide.refresh(seq)
     const layer = $('markers')
     layer.replaceChildren()
     const total = duration()
@@ -752,6 +767,7 @@ export function editor(host) {
     preferredTrack = 'A2'
     captions.load(null)
     $('findAsset').value = ''
+    $('magnify').max = 48
     $('magnify').value = 1
     $('lines').style.width = '100%'
     $('noMedia').hidden = false
@@ -862,7 +878,18 @@ export function editor(host) {
   })
   async function insertPages(
     refs,
-    { dest, fps = seq.fps, format, len, lengths, motion = 'still', index, point = at, valid = () => true }
+    {
+      dest,
+      fps = seq.fps,
+      format,
+      len,
+      lengths,
+      motion = 'still',
+      matte,
+      index,
+      point = at,
+      valid = () => true
+    }
   ) {
     const before = seq
     const fresh = dest === 'new' || dest === 'voice'
@@ -887,8 +914,8 @@ export function editor(host) {
     if (length(base) + total > 604800 * fps) throw Error('超过工程的时长范围。')
     const first = refs[0]
     let size = await pageSize(first.file, first.page)
-    if (first.file.pair && first.crop)
-      size = { ...size, width: size.width * first.crop[2], height: size.height * first.crop[3] }
+    if (first.crop) size = { ...size, width: size.width * first.crop[2], height: size.height * first.crop[3] }
+    if (first.turn) size = { ...size, width: size.height, height: size.width }
     if (!valid() || seq !== before) throw Error('操作已取消，请重新选择。')
     if (fresh || replace) {
       if (before.demo || base.name === '未命名工程')
@@ -900,7 +927,7 @@ export function editor(host) {
       index ?? (dest === 'insert' ? cuts.findIndex((v) => v.at <= point && end(v) > point) : cuts.length)
     const start = main ? (cuts[pos]?.at ?? (cuts.length ? end(cuts.at(-1)) : 0)) : point
     let cursor = start
-    const additions = refs.map(({ page, crop }, i) => {
+    const additions = refs.map(({ file, page, crop, turn }, i) => {
       const span = lengths?.[i] ?? len
       const c = {
         ...entry({ id: -1 }, lane, cursor, span),
@@ -912,8 +939,10 @@ export function editor(host) {
       }
       cursor += span
       if (crop) c.crop = [...crop]
+      if (main && matte && matte !== 'black') c.matte = matte
       if (main) applyCamera(c, motion)
       else if (lane === 'G1') Object.assign(c, { scale: 28, x: 94, y: 8 })
+      if (turn) turnToFit(c, turn, dimensions(base), knownSize(file, page))
       return c
     })
     if (main) {
@@ -934,6 +963,7 @@ export function editor(host) {
       captions.load(null)
       host.empty()
       $('findAsset').value = ''
+      $('magnify').max = 48
       $('magnify').value = 1
       $('lines').style.width = '100%'
     }
@@ -1300,7 +1330,10 @@ export function editor(host) {
     if (!edit) {
       players.forEach(dispose)
       players.clear()
-      for (const layer of pictureLayers.values()) layer.remove()
+      for (const layer of pictureLayers.values()) {
+        layer.matte?.remove()
+        layer.remove()
+      }
       pictureLayers.clear()
     }
     $('trim').hidden = edit
@@ -1853,6 +1886,7 @@ export function editor(host) {
     const layers = visible.filter((c) => overlay(c) && !seq.muted[c.track])
     for (const [id, layer] of pictureLayers) {
       if (!layers.some((c) => c.id === id)) {
+        layer.matte?.remove()
         layer.remove()
         pictureLayers.delete(id)
       }
@@ -1861,6 +1895,7 @@ export function editor(host) {
     for (const c of layers) {
       let layer = pictureLayers.get(c.id)
       if (layer && !!c.still !== layer.classList.contains('stillPage')) {
+        layer.matte?.remove()
         layer.remove()
         pictureLayers.delete(c.id)
         layer = null
@@ -2168,6 +2203,7 @@ export function editor(host) {
     }
   }
   function updateClock() {
+    guide.sync(at)
     if (updateCamera) updateCamera()
     $('pc').textContent = tc(at)
     if ($('labels').firstChild) $('labels').firstChild.textContent = tc(at)
@@ -2878,7 +2914,7 @@ export function editor(host) {
                 enter: 0,
                 leave: 0
               }
-              for (const k of ['motion', 'fadeHead', 'fadeTail']) delete dest[k]
+              for (const k of ['motion', 'fadeHead', 'fadeTail', 'matte']) delete dest[k]
               seq.clips.push(dest)
               selected = dest.id
               multi.clear()
@@ -2914,6 +2950,29 @@ export function editor(host) {
         adjust.id = 'editSpread'
         icon(adjust, 'compare')
         box.append(adjust)
+      }
+      if (c.track === 'V1') {
+        const mat = node('select')
+        mat.id = 'shotMatte'
+        mat.setAttribute('aria-label', '画幅补边')
+        for (const [value, label] of matteOptions) mat.append(new Option(label, value))
+        mat.value = c.matte || 'black'
+        mat.onchange = () => set('matte', mat.value)
+        const pages = seq.clips.filter((shot) => shot.still && shot.track === 'V1')
+        const apply = button(
+          '全部 ' + pages.length + ' 镜',
+          '将当前补边同步到主轨所有书页和图片，可撤销',
+          () => {
+            change()
+            for (const shot of pages) shot.matte = c.matte || 'black'
+            refresh()
+            toast('已同步 ' + pages.length + ' 个主轨图页的补边，可撤销')
+          }
+        )
+        apply.id = 'syncMatte'
+        apply.hidden = pages.length < 2
+        apply.disabled = pages.every((shot) => (shot.matte || 'black') === mat.value)
+        row('画幅补边', mat, apply).classList.add('matteRow')
       }
       updateCamera = cameraControls({
         c,
@@ -3027,7 +3086,7 @@ export function editor(host) {
     }
   }
   function ruler() {
-    // Render the visible ruler only. At 48x a full-width canvas either
+    // Render the visible ruler only. At shot zoom a full-width canvas either
     // exceeds GPU limits or leaves timecodes blurry at the finest zoom.
     const canvas = $('ticks'),
       scroller = $('scroll')
@@ -3067,7 +3126,11 @@ export function editor(host) {
   $('scroll').onscroll = () => {
     rulerRequest ??= requestAnimationFrame(() => {
       rulerRequest = null
-      if (editing()) ruler()
+      if (editing()) {
+        const box = $('scroll')
+        if (!drag && !windowed?.covers(box.scrollLeft, box.clientWidth)) paintTracks()
+        ruler()
+      }
     })
   }
   function wave(el, c, a, width, span) {
@@ -3196,12 +3259,20 @@ export function editor(host) {
       }
     }
   }
+  let windowed
+  function cutLabel(c) {
+    const a = assets[c.asset]
+    return c.still ? pageLabel(c, a) : c.gap ? '黑场 · 静音' : letters(c) ? c.text : a.name
+  }
   function paintTracks() {
     const root = $('clips')
     releaseThumbs(root)
     const width = $('lines').clientWidth
     const span = Math.max(1, drag?.span || duration())
+    const scroll = $('scroll')
+    windowed = trackWindow(width, scroll.clientWidth, scroll.scrollLeft, span, seq.clips.length)
     const keys = displayTracks()
+    const colours = new Map()
     if (root.dataset.lanes !== keys.join(' ')) {
       root.dataset.lanes = keys.join(' ')
       root.replaceChildren(
@@ -3212,6 +3283,8 @@ export function editor(host) {
         })
       )
     }
+    if (seq.clips.length > 128)
+      for (const line of root.children) colours.set(line, getComputedStyle(line).getPropertyValue('--bg'))
     for (const line of root.children) {
       line.replaceChildren()
       const key = line.dataset.lane
@@ -3249,14 +3322,22 @@ export function editor(host) {
           line.append(empty)
         }
       }
+      const slivers = []
       for (const c of clips) {
+        if (selected !== c.id) {
+          if (!windowed.intersects(c)) continue
+          if (width > 0 && clips.length > 128 && c.len * width < 16 * span) {
+            slivers.push(c)
+            continue
+          }
+        }
         const a = assets[c.asset],
           el = node('div', 'cut')
         el.classList.toggle('tiny', (c.len / span) * width < 32)
         el.toggleAttribute('data-start', (c.at / span) * width < 13)
         el.toggleAttribute('data-stop', ((span - end(c)) / span) * width < 13)
         el.dataset.id = c.id
-        const name = c.still ? pageLabel(c, a) : c.gap ? '黑场 · 静音' : letters(c) ? c.text : a.name
+        const name = cutLabel(c)
         el.title = name + ' · ' + tc(c.len)
         el.classList.toggle('selected', inSelection(c.id))
         el.classList.toggle('primaryCut', c.id === selected)
@@ -3276,6 +3357,17 @@ export function editor(host) {
           el.append(h)
         }
         line.append(el)
+      }
+      if (slivers.length) {
+        const strip = overview(
+          line,
+          slivers,
+          windowed,
+          inSelection,
+          (c) => cutLabel(c) + ' · ' + tc(c.len),
+          colours.get(line)
+        )
+        strip.classList.toggle('off', !!seq.muted[key] || (key[0] === 'A' && !!seq.solo && seq.solo !== key))
       }
     }
   }
@@ -3323,7 +3415,12 @@ export function editor(host) {
     const scroller = $('scroll')
     const ratio = at / Math.max(1, duration())
     const screenX = $('lines').clientWidth * ratio - scroller.scrollLeft
-    $('magnify').value = v
+    const max = Math.min(8192, Math.floor(8e6 / Math.max(1, scroller.clientWidth)))
+    const slider = $('magnify')
+    if (v <= 1) slider.max = 48
+    else if (v > +slider.max) slider.max = Math.min(max, Math.ceil(v * 1.25))
+    slider.value = v
+    slider.title = '时间线 ' + slider.value + '× · 0 适配全部 · Z 聚焦选中'
     $('lines').style.width = Number($('magnify').value) * 100 + '%'
     scroller.scrollLeft = $('lines').clientWidth * ratio - clamp(screenX, 0, scroller.clientWidth - 1)
     ruler()
@@ -3343,6 +3440,7 @@ export function editor(host) {
     if (at < start || at >= stop) seek(start)
     const view = $('scroll')
     view.scrollLeft = ((start + stop) * $('lines').clientWidth) / (2 * duration()) - view.clientWidth / 2
+    if (!windowed.covers(view.scrollLeft, view.clientWidth)) paintTracks()
     ruler()
   }
   new ResizeObserver(() => {
@@ -3357,6 +3455,7 @@ export function editor(host) {
     // Reuse the strip and waveform canvases while the pointer is moving.
     // Only redraw the cropped film and audio when the edit is committed.
     const { span, orig, side, tiles, mark, error } = drag
+    for (const strip of $('clips').querySelectorAll('.timeOverview')) strip.redraw(seq.clips)
     const clips = new Map(seq.clips.map((c) => [c.id, c]))
     for (const tile of tiles) {
       const c = clips.get(tile.id)
@@ -3418,11 +3517,16 @@ export function editor(host) {
   $('lines').onpointerdown = (e) => {
     if (drag || e.button !== 0 || !duration() || e.target.closest('button')) return
     stop()
-    const el = e.target.closest('.cut'),
-      rect = $('lines').getBoundingClientRect()
+    const rect = $('lines').getBoundingClientRect()
     const frame = clamp(Math.floor(((e.clientX - rect.left) * duration()) / rect.width), 0, duration() - 1)
+    // A selected sliver has a minimum UI width. Its body can visually cover
+    // a neighbour, so defer to frame-space picking except on a real grip.
+    const cut = e.target.closest('.cut')
+    const strip = e.target.closest('.lane')?.querySelector('.timeOverview')
+    const hit = !e.target.dataset.side && strip?.hit(frame)
+    const el = hit ? strip : cut
     if (el) {
-      const id = Number(el.dataset.id)
+      const id = hit?.id ?? Number(el.dataset.id)
       if (el.parentElement.dataset.lane === 'CC' && (e.metaKey || e.ctrlKey || e.shiftKey))
         return selectCue(id, e)
       if (!multi.has(id) || e.target.dataset.side) multi.clear()
@@ -3957,6 +4061,7 @@ export function editor(host) {
       s: 'split',
       n: 'snap',
       g: 'pc',
+      j: 'shotGuide',
       u: 'safeArea',
       r: 'audition',
       z: 'focusSelection',
@@ -3983,7 +4088,7 @@ export function editor(host) {
   function encode(params, project = seq) {
     const refs = {}
     for (const c of project.clips) {
-      if (letters(c) || c.gap) continue
+      if (letters(c) || c.gap || c.at >= params.to || end(c) <= params.from) continue
       for (const id of c.spread ? [c.asset, c.spread.asset] : [c.asset]) {
         const a = assets[id]
         refs[id] ??= { file: a.file, audio: a.audio }
@@ -4003,13 +4108,45 @@ export function editor(host) {
     $('burnCC').checked = !seq.muted.CC
     $('withCC').hidden = !captions.length
     const videoEnd = end(mainCuts(seq).at(-1))
-    $('tailRow').hidden = videoEnd === duration()
-    $('tailTime').textContent = tc(duration() - videoEnd)
-    const outputFrames = () => ($('stopAtVideo').checked ? videoEnd : duration())
+    const range = $('renderRange')
+    const cuts = mainCuts(seq)
+    const index = cuts.findIndex((c) => c.at <= at && at < end(c))
+    const regions = new Map([['all', { from: 0, to: duration(), name: '' }]])
+    const addRegion = (id, label, region) => {
+      regions.set(id, region)
+      range.append(new Option(label + ' · ' + tc(region.to - region.from), id))
+    }
+    if (index >= 0 && (cuts.length > 1 || videoEnd < duration())) {
+      const c = cuts[index],
+        name = '镜头 ' + (index + 1)
+      addRegion('shot', '当前' + name, { from: c.at, to: end(c), name })
+    }
+    const selectedCut = chosen()
+    if (selectedCut && selectedCut.track !== 'V1') {
+      const name = '所选 ' + selectedCut.track + ' 区间'
+      addRegion('selection', name, { from: selectedCut.at, to: end(selectedCut), name })
+    }
+    sections(seq).forEach((part, i) => addRegion('chapter-' + i, part.name, part))
+    $('rangeRow').hidden = regions.size === 1
+    function bounds() {
+      const { from, to: stop, name } = regions.get(range.value)
+      const hasTail = from < videoEnd && videoEnd < stop
+      const to = hasTail && $('stopAtVideo').checked ? videoEnd : stop
+      const suffix = name ? '-' + name.replace(/[\\/:*?"<>|\x00-\x1f]/g, '-') : ''
+      return { from, to, file: outputName() + suffix, hasTail, stop }
+    }
     const disk = typeof window.showSaveFilePicker === 'function'
     $('streamOut').hidden = !disk
     const mp4Info = $('codecInfo').textContent
     function sizes() {
+      const { from, to, file, hasTail, stop } = bounds()
+      const frames = to - from
+      $('tailRow').hidden = !hasTail
+      $('tailTime').textContent = tc(Math.max(0, stop - videoEnd))
+      $('rangeNote').hidden = range.value === 'all'
+      $('rangeNote').textContent =
+        tc(from) + ' → ' + tc(to) + ' · 不含出点。成片和 SRT 从零计时，原时间线不变。'
+      $('withCC').hidden = !captions.some((c) => c.at < to && end(c) > from)
       const master = $('movieFormat').value === 'mov'
       $('movieType').textContent = master ? 'MOV' : 'MP4'
       $('compressionRow').hidden = master
@@ -4020,10 +4157,10 @@ export function editor(host) {
         : mp4Info
       const cap = +$('quality').value,
         quality = $('bitrate').value
-      const { width, height, bitrate, mb, tooLarge } = exportSpec(seq, outputFrames(), cap, quality)
-      const alternative = !master && tooLarge && previewAlternative(seq, outputFrames(), cap, quality)
+      const { width, height, bitrate, mb, tooLarge } = exportSpec(seq, frames, cap, quality)
+      const alternative = !master && tooLarge && previewAlternative(seq, frames, cap, quality)
       $('summary').textContent =
-        outputName() + '  ·  ' + tc(outputFrames()) + '  /  ' + Number(seq.fps.toFixed(3)) + ' fps'
+        outputName() + '  ·  ' + tc(frames) + '  /  ' + Number(seq.fps.toFixed(3)) + ' fps'
       $('actualSize').textContent = width + ' × ' + height
       const [sourceW, sourceH] = dimensions(seq)
       $('capHint').textContent =
@@ -4037,9 +4174,8 @@ export function editor(host) {
             ? '书页按原文件渲染，MP4 会重新编码。需无损静帧可用监看器上的相机导出 PNG。'
             : '')
       if (master) {
-        const frames = outputFrames()
-        const audio = seq.clips.some((c) => c.at < frames && audibleSource(seq, assets, c))
-        const bound = fileSize(masterSpace(seq, frames, width, height, audio))
+        const audio = seq.clips.some((c) => c.at < to && end(c) > from && audibleSource(seq, assets, c))
+        const bound = fileSize(masterSpace(seq, frames, width, height, audio, from))
         $('estimate').textContent = audio ? '无损 RGB · 48 kHz / 16 位 PCM' : '无损 RGB · 无音轨'
         $('limit').hidden = false
         $('limit').textContent = disk
@@ -4049,7 +4185,7 @@ export function editor(host) {
         $('bounce').disabled = true
         $('streamOut').classList.add('primary')
         $('diskTip').hidden = true
-        return { width, height, master, name: outputName() + '-无损.mov' }
+        return { width, height, master, from, to, name: file + '-无损.mov' }
       }
       $('estimate').textContent = (bitrate / 1e6).toFixed(1) + ' Mbps   ·   预计 ' + mb + ' MB   ·   H.264'
       $('limit').hidden = !tooLarge
@@ -4081,24 +4217,25 @@ export function editor(host) {
       $('bounce').classList.toggle('primary', !tooLarge)
       $('streamOut').classList.toggle('primary', tooLarge)
       $('diskTip').hidden = !disk
-      return { width, height, quality }
+      return { width, height, quality, from, to, name: file + '.mp4' }
+    }
+    range.onchange = () => {
+      $('stopAtVideo').checked = false
+      sizes()
     }
     $('movieFormat').onchange =
       $('quality').onchange =
       $('bitrate').onchange =
       $('stopAtVideo').onchange =
         sizes
-    $('saveSRT').onclick = () =>
-      downloadText(
-        outputName() + '.srt',
-        asSrt(limitClips(captions, outputFrames()), seq.fps),
-        'application/x-subrip'
-      )
+    $('saveSRT').onclick = () => {
+      const { from, to, file } = bounds()
+      downloadText(file + '.srt', asSrt(captionRange(captions, from, to), seq.fps), 'application/x-subrip')
+    }
     sizes()
     $('streamOut').onclick = $('bounce').onclick = async (e) => {
       const params = sizes(),
         p = { ...seq, muted: { ...seq.muted, CC: !$('burnCC').checked } }
-      if ($('stopAtVideo').checked) p.clips = limitClips(p.clips, videoEnd)
       if (e.currentTarget.id === 'streamOut') {
         try {
           params.handle = await window.showSaveFilePicker({

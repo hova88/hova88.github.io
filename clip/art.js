@@ -5,7 +5,8 @@ export const captionStyles = [
   { name: '对白', face: 'sans', look: 'stroke', color: '#ffffff', size: 5.2, x: 50, y: 92 },
   { name: '暖黄', face: 'sans', look: 'stroke', color: '#ffdd78', size: 5.3, x: 50, y: 92 },
   { name: '底衬', face: 'sans', look: 'box', color: '#ffffff', size: 4.8, x: 50, y: 93 },
-  { name: '电影', face: 'serif', look: 'shadow', color: '#fff8ea', size: 5.5, x: 50, y: 90 }
+  { name: '电影', face: 'serif', look: 'shadow', color: '#fff8ea', size: 5.5, x: 50, y: 90 },
+  { name: '讲漫', face: 'sans', look: 'stroke', color: '#ffe36b', size: 5.6, x: 50, y: 96 }
 ]
 export const titleStyles = [
   { name: '片名', face: 'serif', look: 'shadow', color: '#ffffff', size: 10, x: 50, y: 47 },

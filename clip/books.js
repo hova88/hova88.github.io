@@ -1,10 +1,12 @@
 import { describeBook, isBook, isImage, pageSize, sourceImage, rasterPage, pagePng } from './page-source.js'
+import { matteOptions } from './page-matte.js'
 import { cameraPresets, parsePages, pageLengths } from './motion.js'
 import { observePage, releaseThumbs } from './page-thumbs.js'
 import { clamp, timecode } from './time.js'
 import { node, button } from './ui.js'
 import { spreadDesk } from './spread-ui.js'
 import { panelStrip } from './panels.js'
+import { volumeDesk } from './volume-ui.js'
 import { localPath, collection, albums } from './folders.js'
 const $ = (id) => document.getElementById(id)
 const order = new Intl.Collator('zh', { numeric: true, sensitivity: 'base' })
@@ -41,14 +43,29 @@ async function saveSource({ file, page, crop, parts }) {
 }
 export function pageShelf({ openPane, stop, host, project, canDrop, drag, dropEnd, insert, toast }) {
   const items = []
-  const direct = new URLSearchParams(location.search).get('layout') === 'spread'
-  let requestPair = direct
+  const layout = new URLSearchParams(location.search).get('layout')
+  const direct = layout === 'spread'
+  let requestPair = direct,
+    requestVolume = layout === 'volume'
+  $('startVolume').onclick = () => {
+    requestVolume = true
+    requestPair = false
+    $('bookFile').click()
+  }
   $('startSpread').onclick = () => {
     requestPair = true
+    requestVolume = false
     $('bookFile').click()
   }
   $('bookFile').oncancel = () => {
+    requestVolume = layout === 'volume'
     requestPair = direct
+  }
+  if (layout === 'volume') {
+    $('comicStart').querySelector('strong').textContent = '整卷分镜'
+    $('comicStart').querySelector('span').textContent = '拖入本地漫画，先核对镜头顺序，再加入时间线'
+    $('startVolume').className = 'primary'
+    $('startBook').hidden = true
   }
   if (direct) {
     $('comicStart').querySelector('strong').textContent = '拼页制作'
@@ -63,6 +80,7 @@ export function pageShelf({ openPane, stop, host, project, canDrop, drag, dropEn
     batch = 0,
     revision = 0,
     lastSeconds = 5,
+    lastMatte = 'black',
     lastMotion = 'still'
   const select = $('bookChoice'),
     grid = $('pageTiles')
@@ -231,7 +249,9 @@ export function pageShelf({ openPane, stop, host, project, canDrop, drag, dropEn
     const hasMain = p.clips.some((c) => c.track === 'V1')
     host.dialog(edit ? '调整拼页' : requestPair ? '拼页制作' : '书页剪入', $('pageOptions').innerHTML)
     const getRef = edit ? (n) => edit.parts[n - 1] : ref
-    const initial = requestPair
+    const initial = requestPair,
+      whole = requestVolume && !edit
+    requestVolume = layout === 'volume'
     requestPair = direct
     const extra = $('addMate')
     extra.hidden = edit || group.pages !== 1 || !group.files
@@ -282,6 +302,8 @@ export function pageShelf({ openPane, stop, host, project, canDrop, drag, dropEn
     }
     for (const [value, name] of cameraPresets) $('pageMotion').append(new Option(name, value))
     $('pageMotion').value = lastMotion
+    for (const [value, name] of matteOptions) $('paperMatte').append(new Option(name, value))
+    $('paperMatte').value = lastMatte
     let version = 0,
       working = false,
       ready = false
@@ -340,6 +362,7 @@ export function pageShelf({ openPane, stop, host, project, canDrop, drag, dropEn
       preview
     })
     const desk = spreadDesk({ group, ref: getRef, range, draw, panels, preview, edit, initial })
+    const volume = volumeDesk({ group, desk, panels, ref: getRef, selected, preview, edit })
     function preview() {
       if (edit) {
         $('commitPages').textContent = '应用拼页调整'
@@ -356,6 +379,7 @@ export function pageShelf({ openPane, stop, host, project, canDrop, drag, dropEn
       $('paperRate').hidden = !newProject
       const overlay = ['V2', 'G1'].includes(dest.value)
       $('pageMotion').disabled = overlay
+      $('matteRow').hidden = overlay
       const submit = $('commitPages')
       submit.disabled = true
       try {
@@ -409,6 +433,7 @@ export function pageShelf({ openPane, stop, host, project, canDrop, drag, dropEn
           fps,
           dest: dest.value,
           format: $('bookFormat').value,
+          matte: overlay ? undefined : $('paperMatte').value,
           motion: overlay ? 'still' : $('pageMotion').value
         }
       } catch (e) {
@@ -439,7 +464,7 @@ export function pageShelf({ openPane, stop, host, project, canDrop, drag, dropEn
     $('savePanelPng').onclick = () => download(panels.selected)
     $('commitPages').onclick = async () => {
       const config = preview()
-      if (!config || working || !ready || panels.scanning) return
+      if (!config || working || !ready || panels.scanning || volume?.open) return
       if (edit) {
         edit.apply(desk.current)
         $('modal').close()
@@ -449,10 +474,11 @@ export function pageShelf({ openPane, stop, host, project, canDrop, drag, dropEn
       $('commitPages').disabled = true
       plan.textContent = '正在准备时间线…'
       try {
-        const refs = config.shots.map((s) => ({ ...desk.source(s), crop: s.crop }))
+        const refs = config.shots.map((s) => ({ ...desk.source(s), crop: s.crop, turn: s.turn }))
         await insert(refs, { ...config, valid: () => proof.isConnected && $('modal').open })
         if (!proof.isConnected) return
         lastSeconds = Math.max(0.01, Math.min(3600, config.seconds))
+        if (config.matte) lastMatte = config.matte
         lastMotion = config.motion
         panels.done()
         selected = [...new Set(config.shots.flatMap((s) => (s.m ? [s.n, s.m] : [s.n])))]
@@ -468,6 +494,7 @@ export function pageShelf({ openPane, stop, host, project, canDrop, drag, dropEn
       }
     }
     desk.start(panels.cuts?.[group.draft.cursor])
+    if (whole && group.pages > 1) volume.show()
   }
   select.onchange = () => activate(+select.value)
   $('arrangePages').onclick = () => options()

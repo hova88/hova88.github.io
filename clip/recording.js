@@ -75,6 +75,7 @@ export async function beginRecording({
   onLevel,
   onMark,
   onLimit,
+  until,
   onInterrupted
 }) {
   if (!navigator.mediaDevices?.getUserMedia || !window.AudioContext)
@@ -105,7 +106,10 @@ export async function beginRecording({
     wanted = 0,
     started
   let ceiling = 240000000
-  const limit = () => samples * 2 >= ceiling
+  // Bound the PCM itself, not just the display clock. A partial last
+  // audio block must never push the next chapter a frame down the lane.
+  const planned = until ? Math.floor(until * rate + 1e-7) : Infinity
+  const limit = () => samples * 2 >= ceiling || samples >= planned
   function release() {
     if (disposed) return
     disposed = true
@@ -189,6 +193,8 @@ export async function beginRecording({
         onLevel(0, data.peak, data.clipped)
         return
       }
+      if (samples >= planned) return
+      if (samples + data.pcm.length > planned) data.pcm = data.pcm.subarray(0, planned - samples)
       samples += data.pcm.length
       clipped += data.clipped
       peak = Math.max(peak, data.peak)
@@ -200,7 +206,7 @@ export async function beginRecording({
         lastLevel = samples
         onLevel(samples / rate, data.peak, clipped)
       }
-      if (!closing && limit()) onLimit()
+      if (!closing && limit()) onLimit(samples >= planned)
     }
     const track = stream.getAudioTracks()[0]
     direct = trackCapture(track, rate, receive, onInterrupted)

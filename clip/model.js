@@ -5,7 +5,11 @@ export const tracks = ['CC', 'T1', 'G1', 'V2', 'V1', 'A1', 'A2', 'A3', 'A4']
 export const end = (c) => c.at + c.len
 export const limitClips = (clips, stop) =>
   clips.filter((c) => c.at < stop).map((c) => ({ ...c, len: Math.min(c.len, stop - c.at) }))
-export const length = (project) => Math.max(0, ...project.clips.map(end))
+export function length(project) {
+  let last = 0
+  for (const c of project.clips) last = Math.max(last, end(c))
+  return last
+}
 export const mainCuts = (p) => p.clips.filter((c) => c.track === 'V1').sort((a, b) => a.at - b.at)
 export const active = (p, t) => p.clips.filter((c) => c.at <= t && t < end(c))
 export const soundLane = (c) => (c.track === 'V1' ? 'A1' : c.track)
