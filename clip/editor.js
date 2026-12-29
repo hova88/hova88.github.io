@@ -4,6 +4,7 @@ import { sections, captionRange, chapterJobs } from './sections.js'
 import { trackWindow, overview } from './timeline-view.js'
 import { node, button } from './ui.js'
 import { takePlan, punchRemainder } from './narration.js'
+import { voiceMergeDialog } from './voice-merge-ui.js'
 import { voiceDialog, takeLibrary } from './voice.js'
 import { saveTake, loadTake, saveNarrationFolder } from './recording.js'
 import { cameraControls } from './camera-ui.js'
@@ -43,7 +44,7 @@ import { waves } from './waves.js'
 import { peakMax, peakBetween } from './voice-wave.js'
 import { shots, sampleFile, poster } from './reel.js'
 import { isZip, isProject } from './kit.js'
-import { readKit, projectsIn, projectChoices, expand, portable } from './kit-ui.js'
+import { readKit, projectsIn, projectChoices, expand, portable } from './kit-ui.js?v=2.6.1'
 import { serialize, projectIds, parseProject, matches, extract } from './project.js'
 import { transcript, downloadText } from './transcript.js'
 import { inRange, sidecarMatches, isSidecar, asSrt } from './subtitles.js'
@@ -1638,6 +1639,34 @@ export function editor(host) {
           ? '口播已加入 A4，原始 WAV 可在录音库中另存。'
           : '口播已加入 A4。请在检查器保存 WAV，便于重开工程。'
     )
+  }
+  function mergeNarration() {
+    const original = seq
+    voiceMergeDialog({
+      p: original,
+      existing: assets.filter((a) => a.visible && a.take).map((a) => a.file),
+      dialog: host.dialog,
+      apply({ entries, takes }) {
+        if (seq !== original) throw Error('工程已变更，请重新选择录音。')
+        checkpoint(true)
+        const imported = new Map()
+        for (const [name, take] of takes) {
+          const a = voiceAsset(take)
+          imported.set(name, a)
+          if (!a.analyzed) cache(a)
+        }
+        const add = entries.map(({ name, cut }) => ({ ...cut, id: ++uid, asset: imported.get(name).id }))
+        seq.clips.push(...add)
+        at = add[0].at
+        selected = add[0].id
+        multi.clear()
+        section = 'audio'
+        mode(true)
+        openPane('audio')
+        ensureVisible()
+        toast('已合并 ' + add.length + ' 段口播到 A4，可撤销。请另存工程并保留 WAV。')
+      }
+    })
   }
   $('takeLibrary').onclick = () => {
     host.pause()
@@ -3831,6 +3860,8 @@ export function editor(host) {
       }
       $('emptyProject').onclick = clear
     }
+    $('mergeVoice').hidden = !mainCuts(seq).length || !seq.clips.some((c) => c.track === 'CC')
+    $('mergeVoice').onclick = mergeNarration
     $('saveKit').disabled = !canSave()
     $('saveKit').onclick = () => {
       const sources = projectIds(seq).map((i) => assets[i].original || assets[i].file)

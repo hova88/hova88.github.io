@@ -2740,3 +2740,95 @@
     padding-left: 12px;
   }
 }
+
+#modal:has(#voiceMerge) {
+  width: min(530px, 94vw);
+}
+#voiceMerge p {
+  margin: 0 0 13px;
+}
+#voiceMerge .mergeControls {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+#voiceMerge .mergeControls:last-child {
+  margin-bottom: 0;
+}
+#voiceMerge button {
+  margin: 0;
+  flex: 1;
+  width: auto;
+  height: 35px;
+  font-size: 12px;
+}
+#voiceMerge #mergeCommit {
+  flex: 1.9;
+}
+#voiceMerge #mergeMissing {
+  width: 100%;
+  margin-bottom: 10px;
+  color: #f4cea2;
+}
+#mergeRows {
+  margin-top: 14px;
+  background: #15161b;
+  padding: 3px 12px;
+  border: 1px solid #36353f;
+  border-radius: 7px;
+  max-height: 37dvh;
+  overflow-y: auto;
+}
+#mergeRows .mergeKey {
+  padding: 7px 0;
+  color: var(--soft);
+  font-size: 11px;
+  border-bottom: 1px solid var(--line);
+}
+#mergeRows .mergeLine {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  column-gap: 10px;
+  padding: 9px 0;
+  align-items: baseline;
+  font-size: 12px;
+}
+#mergeRows .mergeLine + .mergeLine {
+  border-top: 1px solid var(--line);
+}
+#mergeRows .mono {
+  color: #c2b4fa;
+  font-size: 11px;
+}
+#mergeRows .mergeLine small {
+  grid-column: 2/-1;
+  margin: 0;
+  color: #9d9fb0;
+  font-size: 11px;
+}
+#mergeRows .mergeLine b {
+  font-weight: 500;
+  color: #edeef4;
+}
+#voiceMerge #mergeNote {
+  margin: 13px 0;
+  color: #c8c0df;
+  font-size: 12px;
+}
+#voiceMerge #mergeNote.error {
+  color: #ffc192;
+}
+@media (max-width: 410px) {
+  #message:has(#voiceMerge) {
+    padding: 14px;
+  }
+  #mergeRows .mergeLine {
+    column-gap: 7px;
+  }
+  #mergeRows .mergeLine small {
+    grid-column: 1/-1;
+  }
+  #voiceMerge button {
+    padding-inline: 5px;
+  }
+}

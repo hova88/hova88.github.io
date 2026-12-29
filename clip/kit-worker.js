@@ -1,4 +1,4 @@
-import { unpack, pack } from './kit.js'
+import { unpack, pack } from './kit.js?v=2.6.1'
 self.onmessage = async ({ data }) => {
   let last = -1
   function update(value, name) {
@@ -6,7 +6,9 @@ self.onmessage = async ({ data }) => {
     if (progress !== last) postMessage({ progress: (last = progress), name })
   }
   try {
-    const result = data.entries ? await pack(data.entries, update) : await unpack(data.archives, update)
+    const result = data.entries
+      ? await pack(data.entries, update)
+      : await unpack(data.archives, update, data.voiceOnly)
     postMessage({ result })
   } catch (error) {
     postMessage({ error: error.message || '请检查所选文件。' })

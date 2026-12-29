@@ -8,6 +8,8 @@ import { chromium } from 'playwright'
 import { server } from '../scripts/serve.mjs'
 import { makeMobi } from './clip-book-fixtures.mjs'
 import { parseProject } from '../clip/project.js'
+import { wavHeader } from '../clip/recording.js'
+import { pack } from '../clip/kit.js'
 import { textEntry } from '../clip/art.js'
 
 const site = server()
@@ -235,6 +237,78 @@ try {
   await wait('#gutterApply:enabled')
   assert.equal(await p.inputValue('#gutterShift'), '9')
   console.log('Verified divider review, chapter boundaries, spine adjustment, retiming, undo and relink.')
+  await hit('close')
+  // An independently recorded chapter is brought back without its media.
+  const take = 'VO-20220102-003000-00223aaf.wav'
+  const audio = new File([wavHeader(48000, 48000), new Uint8Array(96000)], take)
+  const q2 = JSON.parse(await readFile(file('scaled.clip.json')))
+  const from = q2.project.markers[2].at
+  q2.project.clips = q2.project.clips.filter((c) => ['V1', 'CC'].includes(c.track) && c.at >= from)
+  for (const c of q2.project.clips) c.at -= from
+  q2.project.markers = []
+  q2.assets.push({
+    music: true,
+    take: true,
+    audio: true,
+    name: take,
+    size: audio.size,
+    offset: null,
+    duration: 1
+  })
+  q2.project.clips.push({
+    id: 7000,
+    track: 'A4',
+    asset: q2.assets.length - 1,
+    at: 6,
+    len: 12,
+    src: 0.1,
+    gain: 82,
+    fadeIn: 0.1,
+    fadeOut: 0.05,
+    opacity: 100,
+    x: 50,
+    y: 50,
+    scale: 100
+  })
+  const json = JSON.stringify(q2)
+  await writeFile(file('recording.clip.json'), json)
+  await writeFile(file(take), new Uint8Array(await audio.arrayBuffer()))
+  const zip = await pack([
+    { path: 'Start.clip.json', file: new Blob([json]) },
+    { path: 'Media/' + take, file: audio }
+  ])
+  await writeFile(file('voice.clip.zip'), new Uint8Array(await zip.arrayBuffer()))
+  const merge = async (name) => {
+    await hit('project')
+    await hit('mergeVoice')
+    await p.setInputFiles('#mergeInput', file(name))
+  }
+  await merge('recording.clip.json')
+  await wait('#mergeMissing')
+  assert(await p.isDisabled('#mergeCommit'))
+  await p.setInputFiles('#mergeWav', file(take))
+  await wait('#mergeCommit:enabled')
+  await capture('return')
+  await hit('mergeCommit')
+  await wait('.A4 .cut')
+  const joined = (await project('with-take.clip.json')).project
+  assert.equal(joined.clips.length, shifted.clips.length + 1)
+  assert.deepEqual(joined.markers, shifted.markers)
+  const returned = joined.clips.find((c) => c.track === 'A4')
+  assert.deepEqual([returned.at, returned.len, returned.src, returned.gain], [from + 6, 12, 0.1, 82])
+  await merge('voice.clip.zip')
+  await wait('#mergeNote.error')
+  assert.match(await p.innerText('#mergeNote'), /重叠/)
+  assert(await p.isDisabled('#mergeCommit'))
+  await hit('mergeCancel')
+  await hit('undo')
+  assert.equal((await project('removed.clip.json')).project.clips.length, shifted.clips.length)
+  await merge('voice.clip.zip')
+  await wait('#mergeCommit:enabled')
+  await hit('mergeCommit')
+  await wait('.A4 .cut')
+  assert.equal(+(await p.inputValue('#shuttle')), from + 6)
+  console.log('Verified A4 merge from a matching chapter, missing WAV, ZIP, conflict protection and undo.')
   assert.deepEqual(errors, [])
 } finally {
   await browser?.close()

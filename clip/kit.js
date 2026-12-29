@@ -221,17 +221,20 @@ async function join(files, progress) {
   return [{ path: name, file: new File([blob], name, { type: type(name) }), joined: true }]
 }
 
-export async function unpack(files, progress = () => {}) {
+export async function unpack(files, progress = () => {}, voiceOnly = false) {
+  if (voiceOnly && files.some(isSplit)) throw Error('请选择录音工程包，书籍分包无需导入。')
   if (isSplit(files[0])) return join(files, progress)
   if (files.length !== 1) throw Error('请一次只打开一个工程包，或同一册的所有分包。')
   const entries = (await directory(files[0])).filter(
     ({ path }) =>
       isProject({ name: path }) ||
-      (/\.[a-z0-9]+$/i.test(path) &&
-        !/\.json$/i.test(path) &&
-        Object.hasOwn(types, path.split('.').pop().toLowerCase()))
+      (voiceOnly
+        ? /(?:^|\/)VO-[0-9a-f-]+\.wav$/i.test(path)
+        : /\.[a-z0-9]+$/i.test(path) &&
+          !/\.json$/i.test(path) &&
+          Object.hasOwn(types, path.split('.').pop().toLowerCase()))
   )
-  if (!entries.length) invalid('没找到 .clip.json、书籍或可用素材')
+  if (!entries.length) invalid(voiceOnly ? '没找到录音工程或 WAV' : '没找到 .clip.json、书籍或可用素材')
   if (entries.some((e) => /\.json$/i.test(e.path) && e.size > 12e6)) invalid('工程文件过大')
   const total = entries.reduce((s, e) => s + e.size, 0)
   if (total >= MAX32 || entries.reduce((s, e) => s + (e.method ? e.size : 0), 0) > maxInflated)

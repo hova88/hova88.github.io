@@ -9,9 +9,9 @@
 <title>Clip Studio — hova</title>
 <link rel="stylesheet" href="/assets/fonts.css">
 <link rel="stylesheet" href="./style.css">
-<link rel="stylesheet" href="./edit.css?v=2.6.0">
-<link rel="stylesheet" href="./precision.css?v=2.6.0">
-<link rel="stylesheet" href="./publishing.css?v=2.6.0">
+<link rel="stylesheet" href="./edit.css?v=2.6.1">
+<link rel="stylesheet" href="./precision.css?v=2.6.1">
+<link rel="stylesheet" href="./publishing.css?v=2.6.1">
 <link rel="icon" href="./mark.svg">
 </head>
 <body>
@@ -470,10 +470,25 @@
  <button id="backupVoice" hidden>备份工程与录音到文件夹</button>
  <small id="backupDetails" role="status" hidden></small>
  <button id="saveKit">打包工程与原素材</button>
+ <button id="mergeVoice" hidden>从其他工程合并口播</button>
  <button id="loadProject">打开工程</button>
  <small>支持 .clip.json 和工程 ZIP。可将工程与素材一起拖入，或一次选齐书籍分包。</small>
  <button id="newProject">新建空白工程</button>
  <input id="projectFile" type="file" accept=".json,.zip" multiple hidden>
+</template>
+<template id="voiceMergePanel">
+  <div id="voiceMerge">
+    <p>选择录完后保存的工程，可一次选多节。按时长、帧率和字幕逐句匹配到当前工程。只追加 A4 录音，保留当前画面、字幕与混音设置。</p>
+    <div class="mergeControls"><button id="mergeFiles">选工程或 ZIP</button><button id="mergeDirectory">选备份文件夹</button></div>
+    <input type="file" id="mergeInput" multiple accept=".json,.zip,.wav" hidden>
+    <input type="file" id="mergeFolder" multiple webkitdirectory hidden>
+    <input type="file" id="mergeWav" multiple accept=".wav" hidden>
+    <small>支持 .clip.json、工程 ZIP 和“备份工程与录音”文件夹。可一起选中 WAV，本机录音库也能自动关联。无需再选视频。</small>
+    <div id="mergeRows" hidden></div>
+    <p id="mergeNote" role="status">确认后可以一次撤销。重叠的录音不会覆盖。</p>
+    <button id="mergeMissing" hidden>补选录音 WAV</button>
+    <div class="mergeControls"><button id="mergeCancel">取消</button><button id="mergeCommit" disabled class="primary">加入 A4</button></div>
+  </div>
 </template>
 <template id="delivery">
  <p id="summary"></p>
@@ -597,7 +612,7 @@
 </template>
 <template id="install">
   <p>下载后打开安装器，点击「安装并启动」。首次安装会自动下载约 38–60 MB 媒体组件，无需手动安装依赖。</p>
-  <small>2.6.0 新增页内合缝、隔页分章和讲解调速。含页内合缝的工程请用 2.6 或更新版本打开。网页版可直接使用，兼容 2.x 引擎。更新离线版时，请先退出旧引擎再启动新版。</small>
+  <small>2.6.1 支持把分章工程的口播合回原画。也可分章、合缝、调速并免开麦试读。含页内合缝的工程请用 2.6 或更新版本打开。网页版可直接使用，兼容 2.x 引擎。更新离线版时，请先退出旧引擎再启动新版。</small>
   <select id="platform" aria-label="操作系统">
     <option value="windows-x64.exe">Windows · x64</option>
     <option value="mac-arm64.zip">macOS · Apple 芯片</option>
@@ -610,5 +625,5 @@
   <p>可勾选「登录电脑时启动」。浏览器首次询问时允许访问本地网络。若浏览器限制连接，可在安装器内打开本机工作台。</p>
   <small>安装器未签名，macOS 及 Windows 可能提示验证。原片和导出文件始终留在本机。</small>
 </template>
-<script type="module" src="./app.js?v=2.6.0"></script>
+<script type="module" src="./app.js?v=2.6.1"></script>
 </body></html>

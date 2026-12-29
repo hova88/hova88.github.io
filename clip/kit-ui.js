@@ -7,7 +7,7 @@ const $ = (id) => document.getElementById(id)
 function run(data, report, signal) {
   return new Promise((resolve, reject) => {
     signal.throwIfAborted()
-    const worker = new Worker('./kit-worker.js', { type: 'module' })
+    const worker = new Worker('./kit-worker.js?v=2.6.1', { type: 'module' })
     const close = () => {
       worker.terminate()
       signal.removeEventListener('abort', cancel)
@@ -35,10 +35,10 @@ function run(data, report, signal) {
     }
   })
 }
-export async function expand(files, report, signal) {
+export async function expand(files, report, signal, voiceOnly = false) {
   const archives = files.filter(isZip)
   if (!archives.length) return files
-  const parts = await run({ archives }, report, signal)
+  const parts = await run({ archives, voiceOnly }, report, signal)
   return [...files.filter((f) => !isZip(f)), ...parts.map(({ path, file }) => rememberPath(file, path))]
 }
 
