@@ -1,6 +1,7 @@
 import { pageSize, rasterPage } from './page-source.js'
 import { clamp } from './time.js'
 import { parsePages } from './motion.js'
+import { gutterFile } from './gutter.js'
 import { alignment, flatJoin, pairPages, spreadFile, insideEdges, topBand, sheetKey } from './spread.js'
 
 const $ = (id) => document.getElementById(id)
@@ -90,6 +91,7 @@ export function spreadDesk({ group, ref, range, draw, panels, preview, edit, ini
   $('modal').addEventListener('close', clearLoupe, { once: true })
   function source(shot) {
     const first = ref(shot.n)
+    if (shot.gutter) return { ...first, file: gutterFile(first.file, shot.gutter) }
     if (!shot.m) return first
     const second = ref(shot.m)
     return { file: spreadFile(first, second, shot), page: 1, parts: [first, second] }
@@ -125,7 +127,10 @@ export function spreadDesk({ group, ref, range, draw, panels, preview, edit, ini
   const ids = (shot) => (!shot.m ? [shot.n] : reverse ? [shot.m, shot.n] : [shot.n, shot.m])
   function show(shot) {
     serial++
-    current = shot.m ? { n: shot.n, m: shot.m, ...alignment(shot) } : { n: shot.n, turn: shot.turn }
+    current = shot.m
+      ? { n: shot.n, m: shot.m, ...alignment(shot) }
+      : { n: shot.n, turn: shot.turn, ...(shot.gutter ? { gutter: shot.gutter } : {}) }
+    if (shot.section) Object.assign(current, { section: shot.section, startPage: shot.startPage })
     if (shot.m) {
       paired = true
       settings.set(shot.n + ':' + shot.m, alignment(shot))

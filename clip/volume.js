@@ -1,15 +1,101 @@
 import { pairPages } from './spread.js'
 
+// A tiny grayscale proof can be mostly white, black or textured gray.
+// Only suggest low-contrast leaves for human review. Ignore alpha against
+// white, and reject colorful illustrations of otherwise similar luminance.
+export function separatorCandidate({ data }) {
+  if (!data.length) return false
+  const histogram = new Uint32Array(256)
+  let peak = 0
+  for (let i = 0; i < data.length; i += 4) {
+    const r = data[i],
+      g = data[i + 1],
+      b = data[i + 2],
+      alpha = data[i + 3] / 255
+    if ((Math.max(r, g, b) - Math.min(r, g, b)) * alpha > 24) continue
+    const ink = Math.round(255 * (1 - alpha) + ((r + g * 2 + b) * alpha) / 4)
+    if (++histogram[ink] > histogram[peak]) peak = ink
+  }
+  let similar = 0
+  for (let i = Math.max(0, peak - 27); i <= Math.min(255, peak + 27); i++) similar += histogram[i]
+  return similar >= (data.length / 4) * 0.955
+}
+
+export function pageRanges(numbers) {
+  const sorted = [...new Set(numbers)].sort((a, b) => a - b)
+  const ranges = []
+  for (let i = 0; i < sorted.length; i++) {
+    const first = sorted[i]
+    while (sorted[i + 1] === sorted[i] + 1) i++
+    ranges.push(first === sorted[i] ? String(first) : first + '-' + sorted[i])
+  }
+  return ranges.join(',')
+}
+
+// Split the selected order before binding pairs. Multiple separator pages
+// produce one break. Leading and trailing skips never create an empty part.
+export function planVolume(input, { omit, chapters, starts = new Set(), ...options }) {
+  const groups = []
+  let current
+  for (const n of input) {
+    if (omit.has(n)) {
+      current = null
+      continue
+    }
+    if (!current || (chapters && starts.has(n))) groups.push((current = []))
+    current.push(n)
+  }
+  const included = new Set(groups.flat())
+  if (chapters && [...starts].some((n) => !included.has(n))) throw Error('分章起始页必须在保留的页码内。')
+  if (!groups.length) throw Error('已跳过全部页码，请至少保留一页。')
+  if (chapters && groups.length > 500) throw Error('超过 500 个章节标记，请减少分章或关闭分章。')
+  const sheets = groups.flatMap((group, i) => {
+    const set = volumeSheets(group, { ...options, cover: options.cover && !i && group[0] === input[0] })
+    if (chapters)
+      for (const s of set) {
+        s.section = i + 1
+        s.startPage = s.m && options.rtl ? s.m : s.n
+      }
+    return set
+  })
+  return { pages: groups.flat(), sheets, parts: chapters ? groups.length : 0 }
+}
+
+// Look up the first surviving shot of each part after reordering, merging
+// or removing panels. A user's existing marker takes precedence.
+export function pageMarkers(existing, refs, additions) {
+  const chosen = new Map()
+  refs.forEach(({ section }, i) => {
+    if (section && !chosen.has(section)) chosen.set(section, i)
+  })
+  if (!chosen.size) return existing
+  const result = [...(existing || [])]
+  const positions = new Set(result.map((m) => m.at))
+  for (const i of chosen.values()) {
+    const at = additions[i].at
+    if (positions.has(at)) continue
+    positions.add(at)
+    const name = '第 ' + (result.length + 1) + ' 节 · P' + refs[i].startPage
+    result.push({ at, name })
+  }
+  if (result.length > 500) throw Error('超过 500 个章节标记，未写入。请减少分章或关闭分章。')
+  return result.sort((a, b) => a.at - b.at)
+}
+
 // The first page in a pair is read first. A cover, a rotated panorama or
 // a page-number jump starts a fresh pair instead of crossing the boundary.
-export function volumeSheets(pages, { paired, rtl, cover, turns, settings = new Map() }) {
+export function volumeSheets(
+  pages,
+  { paired, rtl, cover, turns, singles = new Set(), settings = new Map() }
+) {
   const sheets = []
   for (let i = 0; i < pages.length; i++) {
     const n = pages[i],
       m = pages[i + 1]
     if (turns.has(n)) sheets.push({ n, turn: 90 })
+    else if (singles.has(n)) sheets.push({ n })
     else if (paired && cover && i === 0) sheets.push({ n, keepWhole: true })
-    else if (paired && Math.abs(m - n) === 1 && !turns.has(m)) {
+    else if (paired && Math.abs(m - n) === 1 && !turns.has(m) && !singles.has(m)) {
       sheets.push(pairPages([n, m], true, rtl, settings)[0])
       i++
     } else sheets.push({ n })

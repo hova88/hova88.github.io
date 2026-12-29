@@ -85,7 +85,11 @@ export function panelStrip({ group, ref, draw, preview }) {
         }
         const first = draft.items.findIndex(belongs)
         const insertAt = first < 0 ? kept.length : first
-        kept.splice(insertAt, 0, ...boxes.map((crop) => ({ ...page, crop })))
+        kept.splice(
+          insertAt,
+          0,
+          ...boxes.map((crop) => ({ ...page, crop, section: draft.items[first]?.section ?? page.section }))
+        )
         draft.enabled = true
         replace(kept, insertAt)
         applied = chosen
@@ -93,7 +97,13 @@ export function panelStrip({ group, ref, draw, preview }) {
         layout.value = chosen.layout
         notice('本页识别到 ' + boxes.length + ' 格')
       }
-      const options = { seam, rtl: order.value === 'rtl', layout: layout.value, rotated: !!page.turn }
+      const options = {
+        seam,
+        rtl: order.value === 'rtl',
+        layout: layout.value,
+        rotated: !!page.turn,
+        compact: !!page.gutter
+      }
       createImageBitmap($('paper'))
         .then((image) => {
           if (!active()) return image.close()
@@ -221,11 +231,15 @@ export function panelStrip({ group, ref, draw, preview }) {
     $('nextSheet').disabled = neighbor(1) < 0
     const checkCount = items.filter((item) => item.review).length
     const rotated = new Set(items.filter((item) => item.turn).map((item) => item.n)).size
-    $('volumeResult').hidden = !(checkCount || rotated || items.length >= 30)
+    const compact = new Set(items.filter((item) => item.gutter).map((item) => item.n)).size
+    const sections = new Set(items.map((s) => s.section).filter(Boolean)).size
+    $('volumeResult').hidden = !(sections || checkCount || rotated || compact || items.length >= 30)
     $('volumeSummary').textContent =
       items.length +
       ' 镜' +
+      (sections ? ' · ' + sections + ' 节' : '') +
       (rotated ? ' · ' + rotated + ' 张转正' : '') +
+      (compact ? ' · ' + compact + ' 张合缝' : '') +
       (checkCount ? ' · ' + checkCount + ' 组未拆格' : '')
     $('volumeCheck').hidden = !checkCount
     $('panelEarlier').disabled = cursor < 1
@@ -370,6 +384,8 @@ export function panelStrip({ group, ref, draw, preview }) {
     stopScan,
     stage(items, append, direction) {
       const kept = append ? draft.items : []
+      const offset = kept.reduce((m, s) => Math.max(m, s.section || 0), 0)
+      if (offset) items = items.map((s) => (s.section ? { ...s, section: s.section + offset } : s))
       draft.enabled = true
       replace(kept.concat(items), kept.length, true)
       order.value = direction
@@ -387,7 +403,11 @@ export function panelStrip({ group, ref, draw, preview }) {
       const affected = (item) => sheetKey(item) === sheetKey(previous)
       if (!draft.items.some(affected)) return
       save()
-      draft.items = draft.items.map((item) => (affected(item) ? { ...sheet, crop: item.crop } : item))
+      draft.items = draft.items.map((item) =>
+        affected(item)
+          ? { ...sheet, crop: item.crop, section: item.section, startPage: item.startPage }
+          : item
+      )
     },
     get scanning() {
       return !!worker

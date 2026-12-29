@@ -3,6 +3,7 @@ import { letters, overlay, ratios, textKeys, effectKeys } from './art.js'
 import { knownSize } from './page-source.js'
 import { collection } from './folders.js'
 import { validCamera } from './motion.js'
+import { validGutter } from './gutter.js'
 import { validJoin } from './spread.js'
 import { fields } from './style-tools.js'
 import { adjustments } from './color.js'
@@ -54,13 +55,15 @@ export function serialize(p, assets) {
     p.levels?.A4 !== undefined ||
     p.solo === 'A4' ||
     p.muted.A4 !== undefined
-  const version = clips.some((c) => c.spread)
-    ? 'clip/5'
-    : modern
-      ? 'clip/4'
-      : !clips.length || clips.some((c) => c.gap)
-        ? 'clip/3'
-        : 'clip/2'
+  const version = clips.some((c) => c.gutter)
+    ? 'clip/6'
+    : clips.some((c) => c.spread)
+      ? 'clip/5'
+      : modern
+        ? 'clip/4'
+        : !clips.length || clips.some((c) => c.gap)
+          ? 'clip/3'
+          : 'clip/2'
   return JSON.stringify({ version, assets: list, project: { ...p, clips } }, null, 2)
 }
 const fits = (n, min, max) => Number.isFinite(n) && n >= min && n <= max
@@ -87,11 +90,12 @@ function validStyle(c) {
 }
 export function parseProject(text) {
   const { version, assets, project: p } = JSON.parse(text)
-  const modern = version === 'clip/4' || version === 'clip/5'
+  const paired = version === 'clip/5' || version === 'clip/6'
+  const modern = version === 'clip/4' || paired
   check(
-    ['clip/1', 'clip/2', 'clip/3', 'clip/4', 'clip/5'].includes(version) &&
+    ['clip/1', 'clip/2', 'clip/3', 'clip/4', 'clip/5', 'clip/6'].includes(version) &&
       Array.isArray(assets) &&
-      assets.length <= (version === 'clip/5' ? 12000 : modern ? 6000 : 500) &&
+      assets.length <= (paired ? 12000 : modern ? 6000 : 500) &&
       Array.isArray(p?.clips) &&
       p.clips.length <= 6000
   )
@@ -190,9 +194,10 @@ export function parseProject(text) {
     check(
       Number.isInteger(c.at) && c.at >= 0 && Number.isInteger(c.len) && c.len > 0 && end(c) <= 604800 * p.fps
     )
+    if (c.gutter !== undefined) check(version === 'clip/6' && c.still && !c.spread && validGutter(c.gutter))
     if (c.spread !== undefined) {
       const s = c.spread
-      check(version === 'clip/5' && c.still && validJoin(s))
+      check(paired && c.still && validJoin(s))
       const other = assets[s.asset]
       check(
         Number.isInteger(s.asset) &&
@@ -208,7 +213,7 @@ export function parseProject(text) {
     if (c.track === 'A4') check(modern)
     if (c.gap !== undefined) {
       check(
-        ['clip/3', 'clip/4', 'clip/5'].includes(version) &&
+        ['clip/3', 'clip/4', 'clip/5', 'clip/6'].includes(version) &&
           c.gap === true &&
           c.track === 'V1' &&
           c.asset === undefined &&
@@ -263,7 +268,7 @@ export function parseProject(text) {
     for (const [key, , min, max] of adjustments) check(c[key] === undefined || fits(c[key], min, max))
   }
   const selectsOnly =
-    ['clip/3', 'clip/4', 'clip/5'].includes(version) &&
+    ['clip/3', 'clip/4', 'clip/5', 'clip/6'].includes(version) &&
     !p.clips.length &&
     !assets.length &&
     (p.selections?.length || p.script?.trim())

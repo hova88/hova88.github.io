@@ -30,7 +30,7 @@ function saveBlob(blob, name) {
   setTimeout(() => URL.revokeObjectURL(a.href), 20000)
 }
 async function saveSource({ file, page, crop, parts, turn }) {
-  if (file.pair || crop || turn) {
+  if (file.pair || file.gutter || crop || turn) {
     const size = await pageSize(file, page)
     const bitmap = await rasterPage(file, page, { box: crop, ...(size.vector ? { edge: 4320 } : {}) })
     const png = await pagePng(uprightBitmap(bitmap, turn))
@@ -342,7 +342,7 @@ export function pageShelf({ imports, openPane, stop, host, project, canDrop, dra
         desk.ready(size)
         $('paperNote').textContent = ''
         $('paperSpec').textContent =
-          (shot.m ? '双页拼接' : shot.turn ? '已顺时针转正 90°' : group.note) +
+          (shot.gutter ? '已合缝' : shot.m ? '双页拼接' : shot.turn ? '已顺时针转正 90°' : group.note) +
           ' · ' +
           Math.round(shot.turn ? size.height : size.width) +
           ' × ' +
@@ -408,6 +408,7 @@ export function pageShelf({ imports, openPane, stop, host, project, canDrop, dra
         const lines = match && $('voiceFit').value === 'lines'
         const lengths = pageLengths(pages.length, len, match, lines ? starts : null)
         const duration = match || len * pages.length
+        const sections = new Set(shots.map((s) => s.section).filter(Boolean)).size
         const note =
           dest.value === 'voice'
             ? '只保留 A4 口播和文稿，移除样片和其他轨道。'
@@ -428,6 +429,11 @@ export function pageShelf({ imports, openPane, stop, host, project, canDrop, dra
           timecode(duration, fps) +
           '\n' +
           note +
+          (sections
+            ? overlay
+              ? ' 叠加轨不添加章节标记。'
+              : ' 按 ' + sections + ' 节添加标记，保留同位置原标记。'
+            : '') +
           (desk.paired && !cuts && !shots.at(-1).m ? ' 最后一页单独剪入。' : '') +
           (replacement && voiceEnd > duration ? '\n口播超出画面，尾段会留黑。' : '')
         plan.classList.remove('error')
@@ -469,7 +475,8 @@ export function pageShelf({ imports, openPane, stop, host, project, canDrop, dra
         if (proof.isConnected) $('paperNote').textContent = e.message
       }
     }
-    $('downloadPage').onclick = () => download({ ...desk.current, crop: undefined, turn: undefined })
+    $('downloadPage').onclick = () =>
+      download({ ...desk.current, crop: undefined, turn: undefined, gutter: undefined })
     $('savePanelPng').onclick = () => download(panels.selected)
     $('commitPages').onclick = async () => {
       const config = preview()
@@ -483,7 +490,13 @@ export function pageShelf({ imports, openPane, stop, host, project, canDrop, dra
       $('commitPages').disabled = true
       plan.textContent = '正在准备时间线…'
       try {
-        const refs = config.shots.map((s) => ({ ...desk.source(s), crop: sourceCrop(s), turn: s.turn }))
+        const refs = config.shots.map((s) => ({
+          ...desk.source(s),
+          crop: sourceCrop(s),
+          turn: s.turn,
+          section: s.section,
+          startPage: s.startPage ?? s.n
+        }))
         await insert(refs, { ...config, valid: () => proof.isConnected && $('modal').open })
         if (!proof.isConnected) return
         lastSeconds = Math.max(0.01, Math.min(3600, config.seconds))

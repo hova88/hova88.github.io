@@ -1,3 +1,4 @@
+import { gutterSize, gutterPieces } from './gutter.js'
 import { spreadSize, intersections } from './spread.js'
 // Keep only active volumes open. Never rasterize the library on import.
 export const isBook = (f) => /\.(mobi|azw3?|pdf)$/i.test(f.name)
@@ -140,6 +141,11 @@ async function measure(file, n) {
   let memo = images.get(file)
   if (!memo) images.set(file, (memo = new Map()))
   if (memo.has(n)) return memo.get(n)
+  if (file.originalPage) {
+    const size = gutterSize(await pageSize(file.originalPage, n), file.gutter)
+    memo.set(n, size)
+    return size
+  }
   if (file.pair) {
     const [a, b] = await Promise.all(file.pair.map((part) => pageSize(part.file, part.page)))
     const size = spreadSize(a, b, file.join)
@@ -233,12 +239,13 @@ export async function rasterPage(file, n = 1, options = {}) {
   const size = await pageSize(file, n)
   const box = options.box || fullPage
   const [w, h] = rasterSize(size, box, options)
-  if (file.pair) {
+  if (file.pair || file.originalPage) {
     const surface = new OffscreenCanvas(w, h)
     const ctx = surface.getContext('2d')
     ctx.imageSmoothingQuality = 'high'
-    for (const r of intersections(size, box, w, h)) {
-      const part = file.pair[r.index]
+    const regions = file.gutter ? gutterPieces(file.gutter, box, w, h) : intersections(size, box, w, h)
+    for (const r of regions) {
+      const part = file.pair ? file.pair[r.index] : { file: file.originalPage, page: n }
       const img = await rasterPage(part.file, part.page, { box: r.box, edge: Math.max(r.w, r.h) })
       try {
         ctx.drawImage(img, r.x, r.y, r.w, r.h)

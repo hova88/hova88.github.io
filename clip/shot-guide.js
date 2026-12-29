@@ -67,7 +67,7 @@ export function findShots(list, query) {
   return results
 }
 
-export function shotGuide({ dialog, select }) {
+export function shotGuide({ dialog, select, pace }) {
   const control = $('shotGuide'),
     number = $('shotNumber'),
     title = $('shotChapter')
@@ -93,7 +93,7 @@ export function shotGuide({ dialog, select }) {
     title.hidden = !chapter
     control.title = [number.textContent, chapter?.name, '打开镜头目录 (J)'].filter(Boolean).join(' · ')
   }
-  function open(p, at, assets) {
+  function open(p, at, assets, previous) {
     refresh(p)
     sync(at)
     if (!cuts.length) return
@@ -107,6 +107,12 @@ export function shotGuide({ dialog, select }) {
     const prev = $('shotPrev'),
       next = $('shotNext'),
       info = $('shotCount')
+    $('guidePace').hidden = !pace || !cuts.some((c) => c.still)
+    $('guidePace').onclick = () => {
+      if (!hits.length) return
+      releaseThumbs(rows)
+      pace(hits[cursor]?.cue?.at ?? hits[cursor]?.item.c.at ?? at, { query: search.value, cursor })
+    }
     const per = 12
     let hits = [],
       cursor = 0,
@@ -128,6 +134,7 @@ export function shotGuide({ dialog, select }) {
     function draw() {
       const first = Math.floor(cursor / per) * per
       const stop = Math.min(first + per, hits.length)
+      $('guidePace').disabled = !hits.length
       prev.disabled = first === 0
       next.disabled = stop === hits.length
       info.textContent = hits.length ? first + 1 + '–' + stop + ' / ' + hits.length + ' 镜' : '0 镜'
@@ -217,7 +224,9 @@ export function shotGuide({ dialog, select }) {
       e.preventDefault()
     }
     modal.addEventListener('close', () => releaseThumbs(rows), { once: true })
+    if (previous) search.value = previous.query
     filter()
+    if (previous) move(previous.cursor - cursor)
     rail.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' })
     search.focus({ preventScroll: true })
   }

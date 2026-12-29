@@ -138,7 +138,7 @@ npm run test:media
 
 ## Clip Studio
 
-[打开 Clip](https://hova88.github.io/clip/) · [漫画讲解空白工作台](https://hova88.github.io/clip/?source=comic) · [2.5.0 Windows x64](https://hova88.github.io/clip/install/v2.3/ClipStudio-windows-x64.exe) · [macOS Apple 芯片](https://hova88.github.io/clip/install/v2.3/ClipStudio-mac-arm64.zip) · [macOS Intel](https://hova88.github.io/clip/install/v2.3/ClipStudio-mac-x64.zip) · [Linux x64](https://hova88.github.io/clip/install/v2.3/ClipStudio-linux-x64.zip) · [Linux ARM64](https://hova88.github.io/clip/install/v2.3/ClipStudio-linux-arm64.zip) · [SHA-256](https://hova88.github.io/clip/install/v2.3/SHA256SUMS.txt) · [历史版本 2.0](https://github.com/hova88/hova88.github.io/releases/tag/clip-v2.0.0)
+[打开 Clip](https://hova88.github.io/clip/) · [漫画讲解空白工作台](https://hova88.github.io/clip/?source=comic) · [2.6.0 Windows x64](https://hova88.github.io/clip/install/v2.3/ClipStudio-windows-x64.exe) · [macOS Apple 芯片](https://hova88.github.io/clip/install/v2.3/ClipStudio-mac-arm64.zip) · [macOS Intel](https://hova88.github.io/clip/install/v2.3/ClipStudio-mac-x64.zip) · [Linux x64](https://hova88.github.io/clip/install/v2.3/ClipStudio-linux-x64.zip) · [Linux ARM64](https://hova88.github.io/clip/install/v2.3/ClipStudio-linux-arm64.zip) · [SHA-256](https://hova88.github.io/clip/install/v2.3/SHA256SUMS.txt) · [历史版本 2.0](https://github.com/hova88/hova88.github.io/releases/tag/clip-v2.0.0)
 
 1. 点击「本地引擎」，按系统和处理器选择安装器。Windows 运行 exe，macOS 和 Linux 解压后打开 Clip Studio。安装器未经 Windows 签名及 Apple 公证，如设备策略限制运行，仍可使用网页模式。
 2. 在本机安装页点击「安装并启动」。首次需要联网从 GitHub 下载并校验约 38–60 MB 的 FFmpeg 和 ffprobe。可以勾选登录时启动。程序只监听本机 127.0.0.1:39761。
@@ -149,7 +149,7 @@ npm run test:media
 
 ### 漫画讲解与口播
 
-在桌面 Chrome 或 Edge 打开 [漫画讲解工作台](https://hova88.github.io/clip/?source=comic)，从空白时间线开始。使用书页和麦克风无需安装引擎。网页会加载本站的程序和字体，书籍、图片、文稿、麦克风输入和成片只在本机处理。需要离线工作时可使用 2.5.0 安装器内的本机工作台。
+在桌面 Chrome 或 Edge 打开 [漫画讲解工作台](https://hova88.github.io/clip/?source=comic)，从空白时间线开始。使用书页和麦克风无需安装引擎。网页会加载本站的程序和字体，书籍、图片、文稿、麦克风输入和成片只在本机处理。需要离线工作时可使用 2.6.0 安装器内的本机工作台。
 
 **带走整套工程**
 
@@ -169,6 +169,12 @@ npm run test:media
 7. 一句话需要重录时，点「跟字幕 → 选句补录」。填写连续的起止编号，或点一句后按 Shift 连选。已在时间线连续选中的字幕会带入。跟随画面时倒计时会静音预放上下文，录音从首句入点开始，在末句出点停止。听完后勾选确认才可替换 A4 已有片段，区间两侧的源音频位置与淡入淡出保持不变。录音过短时只能重录或另存 WAV。
 8. 在「导出范围」中选全片、当前镜头、已选叠加片段区间或标记区间。MP4、无损 MOV 和另存的 SRT 都从区间零点开始计时。跨区间的运镜、淡入淡出与混音按原工程进度渲染。尾部出点不计入成片，工程不变。
 9. 有多个标记区间且浏览器支持文件夹写入时，可在「导出范围」选「按标记分章导出」。选首尾章、画质和是否另存各章 SRT。系统会在目标位置新建子文件夹，按顺序写入。中断后已完成的文件保留，重新选择剩余范围即可继续。长片请按估算大小预留磁盘空间。
+
+**调整书页与讲解节奏**
+
+- 在整卷分镜中展开「检查隔页与分章」，点击「查找隔页」。预览候选，确认后填入，点击缩略图可以恢复误选的插图。候选来自低对比度缩略图，扉页和广告请自行核对。勾选分章可在确认剪入主轨时按隔页生成标记。还可填写下一章首页。跨过隔页会重新开始双页配对。
+- 有些跨页在原书中已合为一张图片。展开「页内合缝」，填入要检测白缝的页码，可复用转正页。检查器中点击「页内合缝」可微调横缝或竖缝，拖动放大区检查人物和笔画是否接得上。手动调整两侧错位时仅显示重叠部分。可只改一镜或同时更新同页的镜头。工程保留原文件和取景参数，也能取消合缝。
+- 录音前按 J，搜到目标镜头，点「讲解节奏」。可调整整卷、标记区间或连续镜号。拖动倍率或输入目标时长（如 `02:15`、`00:02:15:04`、`3244f`）。可展开「试读调整后的字幕」，按「最快一句」检查最紧的一句，在不连接麦克风的情况下跟读。核对预计语速、字幕数量和后续位移后再应用。镜头、运镜、字幕与标记按同一时基调整，可一次撤销。涉及图层和后续录音会要求确认。范围内有声音、视频或需移动固定字幕时，先改选范围或解除固定。录音和视频保持原速。
 
 **拼接双页与跨页分镜**
 
@@ -206,7 +212,7 @@ npm run test:media
 
 ### 从一部电影开始
 
-- 打开[网页版](https://hova88.github.io/clip/)会载入可直接编辑的原创示例工程《海风来信》。拖入本机电影会切换到自己的工程。点击左上角工程名可新建空白工程或打开已有工程。建议使用桌面版 Chrome 或 Edge，网页版兼容已安装的 2.0 和 2.1 引擎。如需升级离线工作台，请先退出旧引擎，打开 2.5.0 安装器，点击「更新已安装的离线工作台」。启动偏好与媒体组件保持不变。
+- 打开[网页版](https://hova88.github.io/clip/)会载入可直接编辑的原创示例工程《海风来信》。拖入本机电影会切换到自己的工程。点击左上角工程名可新建空白工程或打开已有工程。建议使用桌面版 Chrome 或 Edge，网页版兼容已安装的 2.0 和 2.1 引擎。如需升级离线工作台，请先退出旧引擎，打开 2.6.0 安装器，点击「更新已安装的离线工作台」。启动偏好与媒体组件保持不变。
 - 在「选片」里点击时间码或按 G。播放器时间可输入 `49:32.500`，四段时码 `00:49:32:12` 则按非丢帧帧号定位。23.976、29.97 等非整数帧率下，两者会有差异。缩放时会尽量保留播放头在窗口内的位置。
 - 按 N 从当前帧新建候选区间，I 和 O 设置入点与出点，出点帧不计入片段。左右方向键逐帧移动，Z 聚焦选段，R 循环预览，B 收藏。选段夹可以命名、回看，同一部影片只需关联一次。还没开始合成也能按 Ctrl / ⌘ + S 保存选段夹。「单独导出选段」仅处理原片音画。
 - 从媒体池打开文件夹，会在同一目录匹配同名外挂字幕，例如 `scene.mkv` 和 `scene.zh.srt`。可以一起拖入视频和字幕。支持 SRT、WebVTT、ASS 和 SSA 的时间与对白，ASS 特效、矢量图形、图片字幕和压缩字幕不在支持范围内。
@@ -228,7 +234,7 @@ npm run test:media
 - 按 C 添加字幕，T 添加文字。选择片名、章节、注解或角标模板，拖入 PNG、JPEG 或 WebP 图片，在监看器直接拖动图层。画中画从选片页加入。检查器可以调整变换、字号、颜色、效果、对齐和渐变。
 - 「调色」提供六种预览、RGB 直方图和曝光、对比度、饱和度、色温、锐化、暗角。按住对比查看原片，双击滑块复位。直方图按低分辨率画面估算。监看器相机按钮可保存合成帧 PNG。
 - 原声在 A1，检查器可将其分离。在「音频」中导入配乐和音效，混音台调整 A1、A2、A3、A4 的整轨增益、静音和独听。选中音频后在检查器调节单段音量和淡入淡出。监听静音只影响预览。
-- Ctrl / ⌘ + S 下载本机工程 `.clip.json`，其中保存剪辑、字幕、图文、调色和混音参数以及素材引用。保留原始文件，重新打开时按名称与大小关联。支持读取 clip/1 至 clip/5。含主轨空段或只含选段夹的工程可保存为 clip/3。包含双页拼接时使用 clip/5，其他包含书页、文稿、口播或 A4 设置的工程仍使用 clip/4。建议另存新版并保留旧文件。
+- Ctrl / ⌘ + S 下载本机工程 `.clip.json`，其中保存剪辑、字幕、图文、调色和混音参数以及素材引用。保留原始文件，重新打开时按名称与大小关联。支持读取 clip/1 至 clip/6。使用页内合缝时保存为 clip/6。含主轨空段或只含选段夹的工程可保存为 clip/3。未合缝且包含双页拼接时使用 clip/5，其他包含书页、文稿、口播或 A4 设置的工程仍使用 clip/4。建议另存新版并保留旧文件。
 - 在监看器切换横屏、竖屏、方形或宽银幕画幅。导出时选择分辨率上限和编码质量，勾选压制字幕或另存 SRT。上限不会放大画面，最终以「实际输出」的像素尺寸为准。若配乐或图层长于主画面，导出时可选截去超出的尾段。默认在本机重新编码为 H.264 MP4，有声音时混为立体声 AAC。还可选择无损 MOV。
 - MP4 预览需在内存暂存成片，预估超过 350 MB 时禁用。桌面 Chrome 或 Edge 可直接写入本机文件并保留当前质量，也可改用推荐的较小设置再预览。直接写入后可回放文件，或打开定位到保存目录的系统文件选择器。浏览器不会向页面提供完整路径。
 
@@ -242,5 +248,6 @@ npm run test:media
 - 运行 `node tests/clip-books-browser.mjs`，使用合成 PDF、MOBI、PNG 和模拟麦克风核对图页、局部运镜、口播、打点、工程恢复、无损 PNG、带声 MP4 以及无损 MOV 解码后的像素和口播采样。可用 `CLIP_URL` 指定测试站点。
 - 运行 `node tests/clip-spread-browser.mjs` 和 `node tests/clip-auto-panels-browser.mjs` 验证双页对齐、分镜识别、拼缝与回读。
 - 运行 `node tests/clip-kit-browser.mjs` 验证本地 ZIP、侧放图的分镜与裁图、模拟麦克风补录、撤销重做及逐章视频和字幕。
+- 运行 `node tests/clip-paper-browser.mjs` 用生成的书页测试隔页分章、页内合缝、讲解节奏和保存还原。
 - 运行 `node tests/clip-volume-browser.mjs` 用生成的测试卷验证整卷草稿、转正、镜头检索、千镜时间线、跟字幕试读与模拟录音，逐采样核对分段 MOV 和从零计时的 SRT。
 - 更换内置样片后运行 `node scripts/clip-peaks.mjs` 重新生成媒体池和时间线的预览波形。

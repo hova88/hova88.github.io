@@ -1,7 +1,7 @@
 // Work on the bounded proof, never the full-resolution book. The summed area
 // table lets us test gutters within a column even if a tall neighbouring
 // panel crosses every horizontal divider in that column.
-function inkTable({ width, height, data }, rotated) {
+function inkTable({ width, height, data }, rotated, compact) {
   const pitch = width + 1
   const table = new Uint32Array(pitch * (height + 1))
   const histogram = new Uint32Array(256)
@@ -19,7 +19,10 @@ function inkTable({ width, height, data }, rotated) {
   // A sideways spread has two pages compressed into the same scan width.
   // Its pale hairline gutters lose contrast during downsampling. Still require
   // solid flanking strokes, so a faint fold alone cannot split a panorama.
-  const threshold = rotated ? Math.max(200, white - 44) : white - 15
+  // Clipping the binding takes one more resampling step. A true narrow
+  // rule can now look grey. Do not lower the floor for ordinary pages.
+  const threshold =
+    compact && rotated ? Math.max(174, white - 68) : rotated ? Math.max(200, white - 44) : white - 15
   for (let y = 0; y < height; y++) {
     let sum = 0
     for (let x = 0; x < width; x++) {
@@ -35,10 +38,13 @@ function inkTable({ width, height, data }, rotated) {
 // Rectangles have exclusive right and bottom edges. Split on full horizontal
 // rules first, then read columns in the chosen direction. Repeat within each
 // child, so a panel spanning several rows is emitted only once.
-export function detectPanels(image, { seam = 0, rtl = true, layout = 'auto', rotated = false } = {}) {
+export function detectPanels(
+  image,
+  { seam = 0, rtl = true, layout = 'auto', rotated = false, compact = false } = {}
+) {
   const { width, height } = image
   if (width < 24 || height < 24) return []
-  const ink = inkTable(image, rotated)
+  const ink = inkTable(image, rotated, compact)
   const fold = Math.round(width * seam)
   const scale = Math.min(height, fold ? Math.max(fold, width - fold) : width)
   const minimum = Math.max(6, Math.round(scale * 0.065))
@@ -164,6 +170,16 @@ export function detectPanels(image, { seam = 0, rtl = true, layout = 'auto', rot
           : [ink(first, y, i, y + rim), ink(first, b - rim, i, b)]
         if (Math.min(...edgeInk) > span * rim * 0.55) continue
       }
+      // A narrow vertical caption in a landscape panel can leave a broad
+      // white column next to it. Retain it unless the strip has real rails.
+      if (
+        !rows &&
+        rotated &&
+        span > scale * 0.022 &&
+        Math.min(first - last, end - i) < scale * 0.108 &&
+        banks < 0.8
+      )
+        continue
       const part = piece(last, first)
       if (!large(part) || !large(piece(i, end))) continue
       parts.push(part)

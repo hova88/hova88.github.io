@@ -1605,7 +1605,8 @@
 #pagePicker.editingJoin .pageProof {
   min-height: min(76dvh, 690px);
 }
-#editSpread {
+#editSpread,
+#editGutter {
   width: 100%;
   background: var(--tint);
   color: #dad5ff;
@@ -2094,7 +2095,7 @@
   min-height: 41px;
   white-space: nowrap;
 }
-#pagePicker :is(#volumeTurn, #volumeRange) {
+#pagePicker :is(#volumeTurn, #volumeRange, #gutterPages, #volumeOmit, #volumeStarts) {
   width: 100%;
   height: 34px;
   margin: 6px 0 5px;
@@ -2246,5 +2247,496 @@
 @media (max-width: 720px) {
   .rotateGrid {
     grid-template-columns: repeat(auto-fill, minmax(85px, 1fr));
+  }
+}
+
+#pagePicker .omitGrid button[aria-pressed='true'] {
+  background: #442f26;
+  border-color: #ecaf85;
+}
+#pagePicker .omitGrid button[aria-pressed='true'] span::after {
+  content: ' · 跳过';
+  color: #ffd5b1;
+}
+.omitGrid [aria-pressed='true'] img {
+  transform: none;
+  opacity: 0.64;
+}
+#volumeSeparators .check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 9px;
+  line-height: 1.5;
+}
+#volumeSeparators #applySeparators {
+  width: 100%;
+  margin-top: 8px;
+  color: #f9d7b5;
+}
+#volumeMore:not([hidden]) {
+  display: block;
+  margin-top: 9px;
+  color: var(--muted);
+  line-height: 1.9;
+}
+#volumeSkipTotal {
+  float: right;
+  color: #ecbf9e;
+}
+#volumeSeparators,
+#volumeGutter {
+  margin: 12px 0 6px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+#volumeSeparators summary,
+#volumeGutter summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: #d5c8fb;
+}
+#volumeSeparators small,
+#volumeGutter small,
+#gutterDialog small {
+  display: block;
+  line-height: 1.6;
+  margin-top: 7px;
+}
+#modal:has(#gutterDialog) {
+  width: min(1040px, 95vw);
+}
+#message:has(#gutterDialog) {
+  padding: 0;
+}
+#gutterDialog {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 304px;
+  text-align: left;
+}
+.gutterBoard {
+  background: #0e0e11;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+#gutterPaper {
+  max-width: 100%;
+  max-height: min(43dvh, 515px);
+  cursor: crosshair;
+  min-height: 0;
+}
+#gutterZoom {
+  width: min(100%, 62dvh);
+  border: 1px solid #42404c;
+  cursor: grab;
+  touch-action: none;
+  border-radius: 3px;
+}
+#gutterZoom:active {
+  cursor: grabbing;
+}
+.gutterView {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--soft);
+  font-size: 11px;
+}
+#gutterDialog fieldset {
+  border: 0;
+  min-width: 0;
+  padding: 0;
+  margin: 16px 0 0;
+}
+#gutterDialog .choices {
+  display: flex;
+  gap: 6px;
+}
+#gutterDialog .choices button {
+  flex: 1;
+}
+#gutterDialog #gutterAuto {
+  flex: 2.5;
+}
+#gutterDialog [aria-pressed='true'] {
+  color: #dacfff;
+  background: #43395e;
+}
+#gutterDialog :is(button, input) {
+  height: 31px;
+}
+#gutterDialog .gutterValues {
+  display: flex;
+  gap: 10px;
+  margin: 16px 0 10px;
+}
+#gutterDialog label {
+  color: var(--soft);
+  font-size: 12px;
+}
+#gutterDialog input[type='number'] {
+  width: 100%;
+  margin-top: 5px;
+  padding-inline: 7px;
+  text-align: left;
+  font: 13px var(--mono);
+}
+#gutterDialog input[type='checkbox'] {
+  height: 14px;
+}
+#gutterDialog .gutterView {
+  gap: 6px;
+  flex-wrap: wrap;
+}
+#gutterDialog #gutterHint {
+  margin-left: 5px;
+}
+#gutterDialog #gutterZoom:focus-visible {
+  outline: 2px solid var(--accent);
+}
+#gutterDialog .gutterView button {
+  width: auto;
+  padding: 0 12px;
+  flex-shrink: 0;
+}
+#gutterDialog .gutterValues label {
+  display: block;
+  flex: 1;
+  min-width: 0;
+}
+#gutterDialog .gutterValues input[type='number'] {
+  width: 100%;
+  display: block;
+}
+#gutterDialog .gutterAdjust {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+#gutterDialog #gutterShift {
+  flex: 1;
+  margin: 0;
+  min-width: 0;
+}
+#gutterDialog #gutterZero {
+  width: auto;
+  padding: 0 8px;
+}
+#gutterDialog #gutterLocation {
+  width: 100%;
+  display: block;
+  height: 4px;
+  margin: 12px 0 18px;
+}
+#gutterDialog #gutterScope {
+  display: flex;
+  white-space: normal;
+}
+#gutterDialog #gutterScope input {
+  width: 13px;
+  flex: none;
+}
+#gutterDialog .sheetOptions {
+  max-height: calc(89dvh - 55px);
+}
+#gutterDialog .gutterDepth {
+  display: block;
+  margin-top: 18px;
+}
+#gutterDialog .check {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin: 4px 0 10px;
+}
+#gutterDialog .report {
+  font-size: 12px;
+  line-height: 1.55;
+  color: #cfc1ff;
+  padding-block: 12px;
+}
+#gutterDialog .report.error {
+  color: #fda197;
+}
+#gutterDialog :is(#gutterApply, #gutterReset) {
+  width: 100%;
+  height: 36px;
+  margin-top: 4px;
+}
+@media (max-width: 730px) {
+  #gutterDialog {
+    grid-template-columns: 1fr;
+  }
+  #gutterDialog .sheetOptions {
+    max-height: none;
+  }
+  #gutterPaper {
+    max-height: 30dvh;
+  }
+  #gutterDialog #gutterHint {
+    flex-basis: 100%;
+    text-align: center;
+  }
+  .gutterBoard {
+    padding: 10px;
+  }
+}
+
+.shelfActions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 6px;
+}
+#shelf .shelfActions #arrangePages {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+#shelf .shelfActions #bookPace {
+  height: 31px;
+  padding-inline: 9px;
+  font-size: 12px;
+  background: #333339;
+}
+#shelf .shelfActions #bookPace:hover {
+  background: #444450;
+}
+#modal:has(#paceDialog) {
+  width: min(508px, 95vw);
+}
+#paceDialog {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 15px;
+  font-size: 12px;
+  line-height: 1.55;
+}
+#paceDialog .row {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#paceDialog :is(input, button) {
+  margin: 0;
+  font-size: 12px;
+}
+#paceDialog .row button {
+  width: auto;
+  height: 34px;
+  padding: 0 16px;
+}
+#paceDialog .row #paceConfirm {
+  margin-left: auto;
+}
+#paceDialog select {
+  font-size: 12px;
+  max-width: 70%;
+  min-width: 60%;
+  height: 32px;
+}
+#paceShots label {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+#paceShots input {
+  width: 82px;
+  height: 30px;
+}
+.paceDial {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  background: #15161b;
+  border: 1px solid #34343e;
+  padding: 12px 16px 14px;
+  border-radius: 7px;
+  gap: 9px;
+}
+#paceValue {
+  font-size: 21px;
+  color: var(--accent);
+  text-align: right;
+  line-height: 1.3;
+}
+#paceDialog #paceSpeed {
+  margin: 2px 0 8px;
+  grid-column: span 2;
+}
+#paceRates {
+  grid-column: span 2;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+}
+#paceRates button {
+  background: #292932;
+  color: #c6c6cf;
+  border-radius: 4px;
+  height: 28px;
+  padding-inline: 2px;
+}
+#paceRates button:hover {
+  background: #353541;
+}
+#paceRates button[aria-pressed='true'] {
+  background: #41375f;
+  color: #dfd4ff;
+  box-shadow: 0 0 0 1px #8471bf inset;
+}
+.paceTimes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 6px;
+  color: #a8a9ba;
+  text-align: center;
+}
+.paceTimes .mono {
+  display: block;
+  width: 100%;
+  height: 30px;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: center;
+  line-height: 30px;
+  color: #e2e3e9;
+  white-space: nowrap;
+}
+#paceDialog .paceTimes input {
+  width: 100%;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  padding: 3px 0;
+}
+#paceDialog #paceStats {
+  color: #cdc3e8;
+}
+#paceDialog #paceStats:empty {
+  display: none;
+}
+#paceNote {
+  color: #bbbdcd;
+  margin-top: -5px;
+}
+#paceDialog #paceNote.error {
+  color: #ffb58d;
+}
+#paceRisk:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #ffca95;
+  cursor: pointer;
+}
+#paceRisk input {
+  flex: none;
+}
+@media (max-width: 440px) {
+  #message:has(#paceDialog) {
+    padding: 13px;
+  }
+  #paceDialog .paceTimes .mono {
+    font-size: clamp(10px, 3vw, 11px);
+  }
+  #paceDialog .paceDial {
+    padding: 10px;
+  }
+  #paceDialog #paceRates button {
+    font-size: 11px;
+  }
+  #paceDialog #paceShots input {
+    width: 64px;
+  }
+  #shotBrowser .guideFooter {
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  #shotBrowser .guideFooter button {
+    padding-inline: 7px;
+  }
+}
+
+#paceRead {
+  background: #15161b;
+  border: 1px solid #36353f;
+  border-radius: 7px;
+  padding: 10px 13px;
+}
+#paceRead summary {
+  cursor: pointer;
+  color: #d9cffe;
+}
+#paceRead #paceHint {
+  float: right;
+  font-size: 11px;
+  color: #aaa7b9;
+}
+#paceRead .trialMeter {
+  display: flex;
+  justify-content: space-between;
+  margin: 13px 0 4px;
+  color: #bdb6ce;
+  font-size: 11px;
+}
+#paceRead #paceCount.dense {
+  color: #f2bd98;
+}
+#paceRead #paceSpoken {
+  font-size: 19px;
+  font-weight: 550;
+  color: #ffe692;
+  line-height: 1.44;
+}
+#paceRead #paceSpoken.ready {
+  color: #d3cbe2;
+}
+#paceRead #paceFollowing {
+  font-size: 13px;
+  min-height: 20px;
+  margin-top: 4px;
+  color: #a9a8b6;
+}
+#paceRead #paceProgress {
+  height: 3px;
+  accent-color: #ffe692;
+  margin: 10px 0 11px;
+}
+#paceRead .trialControls {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.35fr);
+  gap: 5px;
+}
+#paceRead .trialControls button {
+  height: 30px;
+  padding: 0 3px;
+}
+#paceRead #pacePlay {
+  background: #493b72;
+  color: #efeaff;
+}
+#paceRead #pacePlay:hover {
+  background: #5b4992;
+}
+#paceRead .trialControls button:hover {
+  background: #383944;
+}
+@media (max-width: 370px) {
+  #paceRead {
+    padding: 9px;
+  }
+  #paceRead #paceHint {
+    float: none;
+    display: block;
+    padding-left: 12px;
   }
 }

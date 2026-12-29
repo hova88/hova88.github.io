@@ -9,9 +9,9 @@
 <title>Clip Studio — hova</title>
 <link rel="stylesheet" href="/assets/fonts.css">
 <link rel="stylesheet" href="./style.css">
-<link rel="stylesheet" href="./edit.css?v=2.5.0">
-<link rel="stylesheet" href="./precision.css?v=2.5.0">
-<link rel="stylesheet" href="./publishing.css?v=2.5.0">
+<link rel="stylesheet" href="./edit.css?v=2.6.0">
+<link rel="stylesheet" href="./precision.css?v=2.6.0">
+<link rel="stylesheet" href="./publishing.css?v=2.6.0">
 <link rel="icon" href="./mark.svg">
 </head>
 <body>
@@ -61,7 +61,7 @@
         <div id="folio"><button id="pageBack" title="上一组" data-icon="back"></button><input id="pageNumber" aria-label="跳至书页" type="number" min="1" value="1" class="mono"><span id="pageCount"></span><button id="pageNext" title="下一组" data-icon="next"></button><span class="grow"></span><button id="allPages">全选</button></div>
         <div id="pageTiles"></div>
         <div id="pageStatus" role="status"></div>
-        <button class="primary" id="arrangePages" data-icon="timeline">加入时间线</button>
+        <div class="shelfActions"><button class="primary" id="arrangePages" data-icon="timeline">加入时间线</button><button id="bookPace" type="button" hidden title="按章节或镜号同步调整画面与字幕时长">讲解节奏</button></div>
       </div>
     </div>
     <div class="pane" id="audioPane" hidden>
@@ -389,6 +389,16 @@
       <fieldset id="volumeFields">
         <div class="sheetHeading"><label for="volumeRange">扫描页码</label><button id="volumeSelected">已选</button><button id="volumeAll">全卷</button></div>
         <input id="volumeRange" class="mono" placeholder="1-12, 14-26">
+        <details id="volumeSeparators"><summary>检查隔页与分章<span id="volumeSkipTotal"></span></summary>
+          <div class="sheetHeading"><label for="volumeOmit">跳过页码</label><button id="findSeparators">查找隔页</button><button id="clearOmit">清空</button></div>
+          <input id="volumeOmit" class="mono" placeholder="可选，例 2, 20-21">
+          <button id="applySeparators" hidden>填入候选页</button>
+          <label class="check"><input type="checkbox" id="volumeChapters">按跳过的页分章，剪入主轨时加标记</label>
+          <label id="volumeMore" hidden>补充分章起始页
+            <input class="mono" id="volumeStarts" placeholder="没有隔页时，填下一章首页，如 25, 84">
+          </label>
+          <small id="omitAdvice">查找近似纯色、少字页。先核对缩略图，确认后才会跳过，原书不变。</small>
+        </details>
         <label class="row">排版<select id="volumeBinding"><option value="single">单页依次识别</option><option value="pair">相邻两页拼接</option></select></label>
         <label class="row">阅读顺序<select id="volumeDirection"><option value="rtl">日漫 · 先右后左</option><option value="ltr">先左后右</option></select></label>
         <div id="volumeJoin" hidden><label><input type="checkbox" id="volumeCover">首张单独保留</label><label><input type="checkbox" id="volumeTrim" checked>去中缝白边</label></div>
@@ -397,6 +407,11 @@
         <input id="volumeTurn" placeholder="可选，填写横放的页码" class="mono">
         <button id="volumeApply" hidden>填入建议页码</button>
         <small id="turnAdvice">转正后按所选方式分镜，不与相邻页拼接。</small>
+        <details id="volumeGutter"><summary>页内合缝 · 已合成的跨页</summary>
+          <div class="sheetHeading"><label for="gutterPages">检查页码</label><button id="gutterUseTurn">填入转正页</button></div>
+          <input id="gutterPages" class="mono" placeholder="如 4, 7-9">
+          <small>这些页单独处理。仅去掉中间贯穿的白缝，原图保留。请核对分格，剪入后可单独微调。</small>
+        </details>
         <label class="row" id="volumeWrite">已有分镜<select id="volumeMerge"><option value="append">追加到草稿末尾</option><option value="replace">替换草稿 · 可撤销</option></select></label>
       </fieldset>
       <p id="volumeInfo"></p>
@@ -480,6 +495,42 @@
  <button id="bounce" class="primary">导出并预览</button>
  <button id="streamOut">直接写入本机文件</button><small id="diskTip" hidden>先选择保存位置，再分块写入，不需要将整个成片存入内存。</small>
 </template>
+<template id="pacePanel">
+  <div id="paceDialog">
+    <label class="row">调整范围<select id="pacePart"><option value="all">整条时间线</option><option value="shots">自选镜号</option></select></label>
+    <div id="paceShots" class="row" hidden>
+      <label>从第 <input type="number" min="1" id="paceFirst" class="mono"> 镜</label>
+      <span>—</span>
+      <label>到第 <input type="number" min="1" id="paceLast" class="mono"> 镜</label>
+    </div>
+    <div class="paceDial">
+      <label for="paceSpeed">讲解速度</label><output id="paceValue" class="mono"></output>
+      <input id="paceSpeed" type="range" value="100" min="50" max="200" step="1">
+      <div id="paceRates"><button data-rate="80">0.80×</button><button data-rate="90">0.90×</button><button data-rate="100">原速</button><button data-rate="110">1.10×</button><button data-rate="125">1.25×</button></div>
+    </div>
+    <div class="paceTimes">
+      <span>原时长<b id="paceInput" class="mono"></b></span>
+      <label>目标时长<input class="mono" id="paceLength" autocomplete="off" aria-describedby="paceNote" title="时:分:秒:帧，也可输入分:秒或数字加 f 表示帧数" spellcheck="false"></label>
+      <span>调整后全片<b id="paceOutput" class="mono"></b></span>
+    </div>
+    <div id="paceStats"></div>
+    <details id="paceRead" hidden>
+      <summary>试读调整后的字幕<span id="paceHint">免开麦</span></summary>
+      <div class="trialMeter"><span id="paceCount"></span><span id="paceLeft" class="mono"></span></div>
+      <div id="paceSpoken"></div>
+      <div id="paceFollowing"></div>
+      <progress id="paceProgress" value="0" max="1" aria-label="本句试读进度"></progress>
+      <div class="trialControls">
+        <button id="pacePlay" aria-pressed="false">试读</button>
+        <button id="pacePrev">上句</button><button id="paceNext">下句</button>
+        <button id="paceDensest" title="定位到所选范围中文字最密的一句">最快一句</button>
+      </div>
+    </details>
+    <div id="paceNote" role="status"></div>
+    <label class="check" id="paceRisk" hidden><input type="checkbox" id="paceConsent"><span id="paceList"></span></label>
+    <div class="row"><button id="paceBack">回到目录</button><button class="primary" id="paceConfirm" disabled>应用调整</button></div>
+  </div>
+</template>
 <template id="guidePanel">
   <div id="shotBrowser">
     <input type="search" id="shotQuery" autocomplete="off" spellcheck="false" aria-label="查镜号、页码、台词、字幕编号或素材" placeholder="输入镜号、P 加页码、台词或 @ 加字幕编号" role="combobox" aria-expanded="true" aria-controls="shotRows" aria-autocomplete="list">
@@ -488,6 +539,7 @@
       <div id="shotRows" role="listbox" aria-label="匹配镜头"></div>
     </div>
     <div class="guideFooter">
+      <button id="guidePace" hidden title="按章、按镜头或调整整卷，字幕和运镜同步">讲解节奏</button>
       <small>↑ ↓ 选择　回车定位　Esc 关闭</small>
       <span class="grow"></span>
       <span id="shotCount" class="mono" role="status"></span>
@@ -545,7 +597,7 @@
 </template>
 <template id="install">
   <p>下载后打开安装器，点击「安装并启动」。首次安装会自动下载约 38–60 MB 媒体组件，无需手动安装依赖。</p>
-  <small>2.5.0 新增工程 ZIP、书籍分包导入、转正后分镜、按句补录和批量分章导出。网页版可直接使用，兼容 2.x 引擎。更新离线版时，请先退出旧引擎再启动新版。</small>
+  <small>2.6.0 新增页内合缝、隔页分章和讲解调速。含页内合缝的工程请用 2.6 或更新版本打开。网页版可直接使用，兼容 2.x 引擎。更新离线版时，请先退出旧引擎再启动新版。</small>
   <select id="platform" aria-label="操作系统">
     <option value="windows-x64.exe">Windows · x64</option>
     <option value="mac-arm64.zip">macOS · Apple 芯片</option>
@@ -558,5 +610,5 @@
   <p>可勾选「登录电脑时启动」。浏览器首次询问时允许访问本地网络。若浏览器限制连接，可在安装器内打开本机工作台。</p>
   <small>安装器未签名，macOS 及 Windows 可能提示验证。原片和导出文件始终留在本机。</small>
 </template>
-<script type="module" src="./app.js?v=2.5.0"></script>
+<script type="module" src="./app.js?v=2.6.0"></script>
 </body></html>

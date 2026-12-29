@@ -1,3 +1,4 @@
+import { paceDialog } from './pace-ui.js'
 import { shotGuide } from './shot-guide.js'
 import { sections, captionRange, chapterJobs } from './sections.js'
 import { trackWindow, overview } from './timeline-view.js'
@@ -6,6 +7,8 @@ import { takePlan, punchRemainder } from './narration.js'
 import { voiceDialog, takeLibrary } from './voice.js'
 import { saveTake, loadTake, saveNarrationFolder } from './recording.js'
 import { cameraControls } from './camera-ui.js'
+import { pageMarkers } from './volume.js'
+import { gutterDialog } from './gutter-ui.js'
 import { cropDialog } from './crop.js'
 import { pageView, warmPage } from './page-view.js'
 import { alignment, sheetAsset } from './spread.js'
@@ -651,7 +654,26 @@ export function editor(host) {
       }
     })
   }
+  function pace(atFrame, fromGuide) {
+    stop()
+    paceDialog({
+      p: seq,
+      at: atFrame,
+      dialog: host.dialog,
+      back: fromGuide ? () => guide.open(seq, at, assets, fromGuide) : null,
+      apply(plan) {
+        checkpoint()
+        seq = plan.project
+        at = plan.map(at)
+        refresh()
+        seek(at)
+        toast('节奏已调整 · ' + plan.shots + ' 镜 · ' + plan.cc + ' 句 · 可撤销')
+      }
+    })
+  }
+  $('bookPace').onclick = () => pace(at)
   const guide = shotGuide({
+    pace,
     dialog: host.dialog,
     select(id, frame) {
       seek(frame)
@@ -952,6 +974,7 @@ export function editor(host) {
     if (main) {
       cuts.splice(pos < 0 ? cuts.length : pos, 0, ...additions)
       pack(cuts)
+      if (refs.some((r) => r.section)) base.markers = pageMarkers(base.markers, refs, additions)
       followShots(base, before)
     }
     base.clips.push(...additions)
@@ -997,6 +1020,9 @@ export function editor(host) {
         additions[i].asset = register(left)
         additions[i].page = left.page
         additions[i].spread = { asset: register(right), page: right.page, ...ref.file.join }
+      } else if (ref.file.originalPage) {
+        additions[i].asset = register({ ...ref, file: ref.file.originalPage })
+        additions[i].gutter = { ...ref.file.gutter }
       } else additions[i].asset = register(ref)
     }
     seq = base
@@ -2975,6 +3001,36 @@ export function editor(host) {
         adjust.id = 'editSpread'
         icon(adjust, 'compare')
         box.append(adjust)
+      } else {
+        const adjust = button(
+          c.gutter ? '调整页内合缝' : '页内合缝',
+          '已合成一张图的跨页，移除中间的白缝',
+          () => {
+            stop()
+            const related = seq.clips.filter(
+              (shot) => shot.still && !shot.spread && shot.asset === c.asset && shot.page === c.page
+            )
+            gutterDialog({
+              c,
+              file: asset.file,
+              related,
+              dimensions: dimensions(seq),
+              dialog: host.dialog,
+              commit(plan) {
+                change()
+                for (const { c, copy } of plan) {
+                  if (!copy.gutter) delete c.gutter
+                  Object.assign(c, copy)
+                }
+                refresh()
+                toast('已更新 ' + plan.length + ' 镜 · 可撤销')
+              }
+            })
+          }
+        )
+        adjust.id = 'editGutter'
+        icon(adjust, 'compare')
+        box.append(adjust)
       }
       if (c.track === 'V1') {
         const mat = node('select')
@@ -3413,6 +3469,7 @@ export function editor(host) {
     $('programLength').textContent = tc(duration())
     $('shuttle').max = Math.max(1, duration() - 1)
     $('snapshot').disabled = !mainCuts(seq).length
+    $('bookPace').hidden = !seq.clips.some((c) => c.track === 'V1' && c.still)
     $('projectSpec').textContent = width + ' × ' + height + '  /  ' + Number(seq.fps.toFixed(3)) + ' fps'
     $('seqDuration').textContent = tc(duration())
     $('count').textContent = mainCuts(seq).length || ''

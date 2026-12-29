@@ -1,3 +1,4 @@
+import { gutterKey, gutterFile } from './gutter.js'
 // A spread is a view of two original pages. Keep the sources separate even
 // after cutting across the gutter. No flattened preview is stored in an edit.
 export const flatJoin = Object.freeze({ left: 0, right: 0, shift: 0, match: false })
@@ -16,7 +17,9 @@ export function validJoin(s) {
 }
 export const joinKey = (s) => [s.left, s.right, s.shift, +s.match].join(',')
 export const sheetKey = (s) =>
-  s.m ? [s.n, s.m, joinKey(s)].join(':') : String(s.n) + (s.turn ? ':' + s.turn : '')
+  s.m
+    ? [s.n, s.m, joinKey(s)].join(':')
+    : String(s.n) + (s.turn ? ':' + s.turn : '') + (s.gutter ? '/' + gutterKey(s.gutter) : '')
 export function pairPages(pages, paired, reverse, settings) {
   const out = []
   for (let i = 0; i < pages.length; i++) {
@@ -114,6 +117,7 @@ export function spreadFile(a, b, options) {
 export function sheetAsset(assets, c) {
   const a = assets[c.asset],
     b = c.spread
+  if (c.gutter) return { id: c.asset + '#' + gutterKey(c.gutter), file: gutterFile(a.file, c.gutter) }
   if (!b) return a
   return {
     id: [c.asset, b.asset, b.page, joinKey(b)].join('/'),

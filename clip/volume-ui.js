@@ -1,9 +1,10 @@
 import { node, button } from './ui.js'
 import { observePage, releaseThumbs } from './page-thumbs.js'
 import { pageSize, rasterPage, uprightBitmap } from './page-source.js'
+import { sampleGutter } from './gutter.js'
 import { insideEdges } from './spread.js'
 import { edgeSample } from './spread-ui.js'
-import { volumeSheets, volumeShots, wideLeaves, sparseLeaf } from './volume.js'
+import { planVolume, pageRanges, separatorCandidate, volumeShots, wideLeaves, sparseLeaf } from './volume.js'
 import { parsePages } from './motion.js'
 const $ = (id) => document.getElementById(id)
 const title = (s) => (s.m ? '左 P' + s.n + ' · 右 P' + s.m : 'P' + s.n)
@@ -29,6 +30,21 @@ export function volumeDesk({ group, desk, panels, ref, selected, preview, edit }
   const turns = $('volumeTurn'),
     suggested = $('volumeApply'),
     advice = $('turnAdvice')
+  const gutterPages = $('gutterPages')
+  const omit = $('volumeOmit'),
+    omitHint = $('omitAdvice'),
+    divide = $('volumeChapters')
+  const pickOmissions = $('applySeparators'),
+    omitReset = omitHint.textContent
+  const readField = (field) => new Set(field.value.trim() ? parsePages(field.value, group.pages) : [])
+  let separators = [],
+    checkingOmissions = false
+  function list() {
+    return checkingOmissions ? separators : candidates
+  }
+  function galleryInput() {
+    return checkingOmissions ? omit : turns
+  }
   const all = '1-' + group.pages,
     gallery = $('widthProof')
   function closeGallery() {
@@ -39,13 +55,16 @@ export function volumeDesk({ group, desk, panels, ref, selected, preview, edit }
   }
   function highlight() {
     if (gallery.hidden) return
-    let nums = []
+    let marked = new Set()
     try {
-      if (turns.value.trim()) nums = parsePages(turns.value, group.pages)
+      marked = readField(galleryInput())
     } catch {}
-    const marked = new Set(nums)
-    for (const b of gallery.querySelectorAll('[data-turn]'))
-      b.setAttribute('aria-pressed', marked.has(+b.dataset.turn))
+    for (const b of gallery.querySelectorAll('[data-leaf]'))
+      b.setAttribute('aria-pressed', marked.has(+b.dataset.leaf))
+    if (checkingOmissions) {
+      omitHint.textContent = separators.length + ' 张候选，已填 ' + marked.size + ' 页。点图切换跳过或保留。'
+      return
+    }
     advice.textContent =
       '已选 ' +
       marked.size +
@@ -55,38 +74,43 @@ export function volumeDesk({ group, desk, panels, ref, selected, preview, edit }
   }
   function galleryPage(start = 0) {
     closeGallery()
-    if (!candidates.length) return
+    const pages = list(),
+      field = galleryInput()
+    if (!pages.length) return
+    gallery.setAttribute('aria-label', checkingOmissions ? '选择要跳过的页' : '选择要转正的页')
     gallery.hidden = false
     picker.classList.add('checkingWidths')
-    const grid = node('div', 'rotateGrid')
+    const grid = node('div', checkingOmissions ? 'omitGrid rotateGrid' : 'rotateGrid')
     gallery.append(grid)
-    for (const n of candidates.slice(start, start + 24)) {
-      const pick = button('', '转正第 ' + n + ' 页', () => {
+    for (const n of pages.slice(start, start + 24)) {
+      const pick = button('', (checkingOmissions ? '跳过第 ' : '转正第 ') + n + ' 页', () => {
         let marked
         try {
-          marked = new Set(turns.value.trim() ? parsePages(turns.value, group.pages) : [])
+          marked = readField(field)
         } catch (e) {
           return info(e.message, true)
         }
         if (marked.has(n)) marked.delete(n)
         else marked.add(n)
-        turns.value = [...marked].sort((a, b) => a - b).join(',')
+        field.value = pageRanges(marked)
         highlight()
         refresh()
       })
-      pick.dataset.turn = n
-      if (sparse.has(n)) pick.title = '留白较多 · 可手选转正第 ' + n + ' 页'
+      pick.dataset.leaf = n
+      if (checkingOmissions) pick.dataset.omit = n
+      else pick.dataset.turn = n
+      const empty = !checkingOmissions && sparse.has(n)
+      if (empty) pick.title = '留白较多 · 可手选转正第 ' + n + ' 页'
       const img = node('img', 'pageThumb'),
         { file, page } = ref(n)
       observePage(img, file, page)
-      pick.append(img, node('span', 'mono', 'P ' + n + (sparse.has(n) ? ' · 留白' : '')))
+      pick.append(img, node('span', 'mono', 'P ' + n + (empty ? ' · 留白' : '')))
       grid.append(pick)
     }
-    if (candidates.length > 24) {
+    if (pages.length > 24) {
       const bar = node('div', 'choices')
-      if (start) bar.append(button('上一批', '上一批宽页', () => galleryPage(start - 24)))
-      if (start + 24 < candidates.length)
-        bar.append(button('下一批', '下一批宽页', () => galleryPage(start + 24)))
+      if (start) bar.append(button('上一批', '上一批图页', () => galleryPage(start - 24)))
+      if (start + 24 < pages.length) bar.append(button('下一批', '下一批图页', () => galleryPage(start + 24)))
       gallery.append(bar)
     }
     highlight()
@@ -100,31 +124,55 @@ export function volumeDesk({ group, desk, panels, ref, selected, preview, edit }
     status.classList.toggle('error', error)
   }
   function plan() {
-    const pages = parsePages(range.value, group.pages)
+    const input = parsePages(range.value, group.pages)
+    const omitted = readField(omit)
+    const starts = divide.checked ? readField($('volumeStarts')) : new Set()
+    $('volumeSkipTotal').textContent = omitted.size ? ' · 跳过 ' + omitted.size + ' 页' : ''
+
     const rotate = turns.value.trim() ? parsePages(turns.value, group.pages) : []
-    const included = new Set(pages)
+    const singles = new Set(gutterPages.value.trim() ? parsePages(gutterPages.value, group.pages) : [])
+    const included = new Set(input)
+    if ([...omitted].some((n) => !included.has(n))) throw Error('跳过页码必须在扫描范围内。')
+    if ([...singles].some((n) => !included.has(n))) throw Error('合缝页必须在扫描范围内。')
     if (rotate.some((n) => !included.has(n))) throw Error('转正页必须在扫描范围内。')
     const rtl = direction.value === 'rtl'
-    const sheets = volumeSheets(pages, {
+    const { pages, sheets, parts } = planVolume(input, {
+      omit: omitted,
+      chapters: divide.checked,
+      starts,
       paired: binding.value === 'pair',
       rtl,
       cover: cover.checked,
       turns: new Set(rotate),
+      singles,
       settings: group.joins
     })
-    return { pages, sheets, rtl, pace: $('volumePace').value, append: $('volumeMerge').value === 'append' }
+    return {
+      pages,
+      sheets,
+      rtl,
+      singles,
+      parts,
+      skipped: input.length - pages.length,
+      pace: $('volumePace').value,
+      append: $('volumeMerge').value === 'append'
+    }
   }
   function refresh() {
     $('volumeJoin').hidden = binding.value !== 'pair'
     $('volumeWrite').hidden = !group.draft.items.length
+    $('volumeMore').hidden = !divide.checked
+    $('clearOmit').disabled = !omit.value.trim()
     try {
-      const { pages, sheets, pace } = plan()
+      const { pages, sheets, pace, skipped, parts } = plan()
       const pairs = sheets.filter((s) => s.m).length
       $('volumeInfo').textContent =
         pages.length +
         ' 页 · ' +
         sheets.length +
         ' 组' +
+        (skipped ? ' · 跳过 ' + skipped + ' 页' : '') +
+        (parts ? ' · ' + parts + ' 节' : '') +
         (pairs ? ' · ' + pairs + ' 组双页' : '') +
         '\n' +
         sheets.slice(0, 3).map(title).join('　/　') +
@@ -142,10 +190,23 @@ export function volumeDesk({ group, desk, panels, ref, selected, preview, edit }
       $('volumeInfo').textContent = ''
     }
   }
+  function resetClues() {
+    separators = []
+    candidates = []
+    sparse = new Set()
+    pickOmissions.hidden = suggested.hidden = true
+    omitHint.textContent = omitReset
+    $('volumeSkipTotal').textContent = ''
+    closeGallery()
+  }
   function changePages(text) {
     range.value = text
-    closeGallery()
+    resetClues()
+    omit.value = ''
+    divide.checked = false
+    $('volumeStarts').value = ''
     turns.value = ''
+    gutterPages.value = ''
     advice.textContent = '转正后按所选方式分镜，不与相邻页拼接。'
     suggested.hidden = true
     cover.checked = +range.value.match(/^\s*(\d+)/)?.[1] === 1 && group.pages > 2
@@ -166,16 +227,20 @@ export function volumeDesk({ group, desk, panels, ref, selected, preview, edit }
     refresh()
     form.parentElement.scrollTop = 0
   }
+  $('gutterUseTurn').onclick = () => {
+    if (!turns.value.trim()) return info('请先在上方填写转正页码。', true)
+    gutterPages.value = turns.value
+    refresh()
+  }
   mode.onclick = show
   $('volumeSelected').onclick = () => changePages(selected.join(','))
   $('volumeAll').onclick = () => changePages(all)
   fields.oninput = (e) => {
     if (e.target === range) {
-      suggested.hidden = true
-      closeGallery()
+      resetClues()
       advice.textContent = '转正后按所选方式分镜，不与相邻页拼接。'
     }
-    if (e.target === turns) highlight()
+    if (e.target === turns || e.target === omit) highlight()
     refresh()
   }
   function visible(result) {
@@ -269,6 +334,7 @@ export function volumeDesk({ group, desk, panels, ref, selected, preview, edit }
     } catch (e) {
       return info(e.message, true)
     }
+    checkingOmissions = false
     const t = begin(),
       found = []
     suggested.hidden = true
@@ -317,11 +383,80 @@ export function volumeDesk({ group, desk, panels, ref, selected, preview, edit }
       info(e.message, true)
     }
   }
+  $('clearOmit').onclick = () => {
+    omit.value = ''
+    highlight()
+    refresh()
+  }
+  function useOmissions() {
+    try {
+      omit.value = pageRanges([...readField(omit), ...separators])
+      if (!checkingOmissions || gallery.hidden) {
+        checkingOmissions = true
+        galleryPage()
+      }
+      highlight()
+      refresh()
+    } catch (e) {
+      info(e.message, true)
+    }
+  }
+  pickOmissions.onclick = useOmissions
+  $('findSeparators').onclick = async () => {
+    let pages
+    try {
+      pages = [...new Set(parsePages(range.value, group.pages))]
+    } catch (e) {
+      return info(e.message, true)
+    }
+    const t = begin(),
+      found = []
+    checkingOmissions = true
+    pickOmissions.hidden = true
+    const canvas = new OffscreenCanvas(128, 128)
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })
+    try {
+      for (const [i, n] of pages.entries()) {
+        await checkPause(t)
+        if (!active(t)) return
+        const { file, page } = ref(n)
+        info('正在查找隔页 · P' + n + ' · ' + (i + 1) + ' / ' + pages.length)
+        const bitmap = await rasterPage(file, page, { edge: 128 })
+        try {
+          if (!active(t)) return
+          const { width, height } = bitmap
+          ctx.clearRect(0, 0, width, height)
+          ctx.drawImage(bitmap, 0, 0)
+          if (separatorCandidate(ctx.getImageData(0, 0, width, height))) found.push(n)
+        } finally {
+          bitmap.close()
+        }
+        progress.value = (i + 1) / pages.length
+        if (i % 16 === 15) await new Promise((done) => setTimeout(done, 0))
+      }
+      if (!active(t)) return
+      end(t)
+      separators = found
+      pickOmissions.hidden = !found.length
+      pickOmissions.textContent = '填入候选的 ' + found.length + ' 页'
+      if (found.length) galleryPage()
+      else omitHint.textContent = '没有明显隔页，可手动填写跳过页码。'
+      $('volumeSeparators').scrollIntoView({ block: 'nearest' })
+    } catch (e) {
+      if (!active(t)) return
+      end(t)
+      info(e.message, true)
+    }
+  }
   suggested.onclick = () => {
+    if (checkingOmissions || gallery.hidden) {
+      checkingOmissions = false
+      galleryPage()
+    }
     try {
       const existing = turns.value.trim() ? parsePages(turns.value, group.pages) : []
       const plan = new Set([...existing, ...candidates.filter((n) => !sparse.has(n))])
-      turns.value = [...plan].sort((a, b) => a - b).join(',')
+      turns.value = pageRanges(plan)
     } catch (e) {
       return info(e.message, true)
     }
@@ -357,8 +492,19 @@ export function volumeDesk({ group, desk, panels, ref, selected, preview, edit }
     proof.hidden = false
     picker.classList.add('scanningVolume')
   }
-  async function inspect(t, original, { rtl, pace }) {
+  async function inspect(t, original, { rtl, pace, singles }) {
     let sheet = { ...original }
+    if (singles.has(sheet.n) && !sheet.m) {
+      const { file, page } = ref(sheet.n)
+      const proof = await rasterPage(file, page, { edge: 2304, limit: 4900000 })
+      try {
+        if (!active(t)) return
+        const gutter = sampleGutter(proof, sheet.turn ? 'y' : 'x')
+        if (gutter) sheet.gutter = gutter
+      } finally {
+        proof.close()
+      }
+    }
     if (sheet.m && $('volumeTrim').checked && !sheet.left && !sheet.right && !sheet.shift) {
       const left = await edgeSample(ref(sheet.n), true)
       if (!active(t)) return
@@ -380,7 +526,15 @@ export function volumeDesk({ group, desk, panels, ref, selected, preview, edit }
         sample(image)
         t.drawn = performance.now()
       }
-      const boxes = scan ? await detect(t, image, { seam, rtl, layout: 'auto', rotated: !!sheet.turn }) : []
+      const boxes = scan
+        ? await detect(t, image, {
+            seam,
+            rtl,
+            layout: 'auto',
+            rotated: !!sheet.turn,
+            compact: !!sheet.gutter
+          })
+        : []
       return volumeShots(sheet, boxes, seam, pace)
     } finally {
       image.close()
