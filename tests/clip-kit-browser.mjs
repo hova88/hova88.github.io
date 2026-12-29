@@ -149,6 +149,34 @@ try {
     await wait('.V1.stillPage[data-ready=true]')
   }
   await load('duo.zip')
+  const retakes = [
+    '试读稿　补录清单',
+    '试读 1.00×\t24 fps\t全卷 3 句\t补录 2 句',
+    '全卷编号\t全卷时间\t节\t节内编号\t节内时间\t镜号\t帧数\t节名\t口播稿',
+    '@1\t00:00:00,000\t01\t@1\t00:00:00,000\t#001\t24\t01 A\t甲。',
+    '@3\t00:00:02,000\t02\t@1\t00:00:00,583\t#003\t24\tB\t丙。'
+  ].join('\r\n')
+  const setList = (s) =>
+    p.setInputFiles('#pickListFile', { name: 'queue.txt', mimeType: 'text/plain', buffer: Buffer.from(s) })
+  await click('quickRecord')
+  if (await p.isHidden('#timedPaper')) await click('timedMode')
+  await click('timedPick')
+  await setList(retakes)
+  await wait('#retakeStrip')
+  await click('nextRetake')
+  assert.equal(await p.inputValue('#pickFirst'), '3')
+  await setList(retakes.replace('丙。', '丁。'))
+  await wait('#voiceStatus.error')
+  assert.equal(await p.inputValue('#pickLast'), '3')
+  await fill('pickFirst', '1')
+  assert.equal(await p.inputValue('#pickLast'), '1')
+  await pick('retakeChoice', '2')
+  assert.equal(await p.inputValue('#pickFirst'), '3')
+  assert.equal(await p.inputValue('#pickLast'), '3')
+  await click('timedPlay')
+  assert(await p.isHidden('#retakeStrip'))
+  await click('timedPlay')
+  await click('close')
   async function record(first, last, partial = false) {
     await click('quickRecord')
     if (await p.isHidden('#timedPaper')) await click('timedMode')
@@ -175,6 +203,14 @@ try {
   await click('putTake')
   const count = (n) => p.waitForFunction((n) => document.querySelectorAll('.A4 .cut').length === n, n)
   await count(3)
+  await click('quickRecord')
+  if (await p.isHidden('#timedPaper')) await click('timedMode')
+  await click('timedPick')
+  await wait('#retakeStrip')
+  assert.match(await p.locator('#retakeChoice option').nth(1).textContent(), /✓/)
+  await click('clearRetakes')
+  assert(await p.isHidden('#retakeStrip'))
+  await click('close')
   await click('undo')
   await count(1)
   await click('redo')

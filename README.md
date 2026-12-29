@@ -138,7 +138,7 @@ npm run test:media
 
 ## Clip Studio
 
-[打开 Clip](https://hova88.github.io/clip/) · [漫画讲解空白工作台](https://hova88.github.io/clip/?source=comic) · [2.6.1 Windows x64](https://hova88.github.io/clip/install/v2.3/ClipStudio-windows-x64.exe) · [macOS Apple 芯片](https://hova88.github.io/clip/install/v2.3/ClipStudio-mac-arm64.zip) · [macOS Intel](https://hova88.github.io/clip/install/v2.3/ClipStudio-mac-x64.zip) · [Linux x64](https://hova88.github.io/clip/install/v2.3/ClipStudio-linux-x64.zip) · [Linux ARM64](https://hova88.github.io/clip/install/v2.3/ClipStudio-linux-arm64.zip) · [SHA-256](https://hova88.github.io/clip/install/v2.3/SHA256SUMS.txt) · [历史版本 2.0](https://github.com/hova88/hova88.github.io/releases/tag/clip-v2.0.0)
+[打开 Clip](https://hova88.github.io/clip/) · [漫画讲解空白工作台](https://hova88.github.io/clip/?source=comic) · [2.6.2 Windows x64](https://hova88.github.io/clip/install/v2.3/ClipStudio-windows-x64.exe) · [macOS Apple 芯片](https://hova88.github.io/clip/install/v2.3/ClipStudio-mac-arm64.zip) · [macOS Intel](https://hova88.github.io/clip/install/v2.3/ClipStudio-mac-x64.zip) · [Linux x64](https://hova88.github.io/clip/install/v2.3/ClipStudio-linux-x64.zip) · [Linux ARM64](https://hova88.github.io/clip/install/v2.3/ClipStudio-linux-arm64.zip) · [SHA-256](https://hova88.github.io/clip/install/v2.3/SHA256SUMS.txt) · [历史版本 2.0](https://github.com/hova88/hova88.github.io/releases/tag/clip-v2.0.0)
 
 1. 点击「本地引擎」，按系统和处理器选择安装器。Windows 运行 exe，macOS 和 Linux 解压后打开 Clip Studio。安装器未经 Windows 签名及 Apple 公证，如设备策略限制运行，仍可使用网页模式。
 2. 在本机安装页点击「安装并启动」。首次需要联网从 GitHub 下载并校验约 38–60 MB 的 FFmpeg 和 ffprobe。可以勾选登录时启动。程序只监听本机 127.0.0.1:39761。
@@ -149,7 +149,7 @@ npm run test:media
 
 ### 漫画讲解与口播
 
-在桌面 Chrome 或 Edge 打开 [漫画讲解工作台](https://hova88.github.io/clip/?source=comic)，从空白时间线开始。使用书页和麦克风无需安装引擎。网页会加载本站的程序和字体，书籍、图片、文稿、麦克风输入和成片只在本机处理。需要离线工作时可使用 2.6.1 安装器内的本机工作台。
+在桌面 Chrome 或 Edge 打开 [漫画讲解工作台](https://hova88.github.io/clip/?source=comic)，从空白时间线开始。使用书页和麦克风无需安装引擎。网页会加载本站的程序和字体，书籍、图片、文稿、麦克风输入和成片只在本机处理。需要离线工作时可使用 2.6.2 安装器内的本机工作台。
 
 **带走整套工程**
 
@@ -166,9 +166,15 @@ npm run test:media
 4. 检查器的「画幅补边」提供黑色、纸白、原画虚化。可以只改当前镜头，也可同步给主轨所有图页。选「轻推」能在推近时保留画面边缘。解说字幕可用「讲漫」的暖黄色描边。
 5. 在合成监看上方点镜号或按 J 打开镜头目录。点左侧标记直达章节，也可输入镜号、原书页码（如 P12）、字幕编号（如 @20）或台词。双页中的任一页都能查到对应镜头。按上下键选择，回车定位。按 Z 放大选中片段，0 适配全片。
 6. 已有字幕时，打开「口播录音 → 跟字幕」，选标记区间或点一句定位。「试读」不接入麦克风。勾选「到段尾停止」会按采样数截到下一标记或片尾。录完拖动试听条可以对照画面与提词。确认后加入 A4，保留原字幕和文稿。
-7. 一句话需要重录时，点「跟字幕 → 选句补录」。填写连续的起止编号，或点一句后按 Shift 连选。已在时间线连续选中的字幕会带入。跟随画面时倒计时会静音预放上下文，录音从首句入点开始，在末句出点停止。听完后勾选确认才可替换 A4 已有片段，区间两侧的源音频位置与淡入淡出保持不变。录音过短时只能重录或另存 WAV。
+7. 一句话需要重录时，点「跟字幕 → 选句补录」。单句时改起始编号，终点会一起移动。改结束编号可选连续多句，或点一句后按 Shift 连选。已在时间线连续选中的字幕会带入。跟随画面时倒计时会静音预放上下文，录音从首句入点开始，在末句出点停止。听完后勾选确认才可替换 A4 已有片段，区间两侧的源音频位置与淡入淡出保持不变。录音过短时只能重录或另存 WAV。
 8. 在「导出范围」中选全片、当前镜头、已选叠加片段区间或标记区间。MP4、无损 MOV 和另存的 SRT 都从区间零点开始计时。跨区间的运镜、淡入淡出与混音按原工程进度渲染。尾部出点不计入成片，工程不变。
 9. 有多个标记区间且浏览器支持文件夹写入时，可在「导出范围」选「按标记分章导出」。选首尾章、画质和是否另存各章 SRT。系统会在目标位置新建子文件夹，按顺序写入。中断后已完成的文件保留，重新选择剩余范围即可继续。长片请按估算大小预留磁盘空间。
+
+**按清单逐句补录**
+
+在对稿台按 M 标记，保存补录清单 TXT。用同速工程打开「口播录音 → 跟字幕 → 选句补录 → 读入清单」。整卷按全卷编号，分章工程按章名和章内编号定位。工具会对照选中台词的帧率、时间、帧数和字幕内容，单章只读入本章的句子。点击「下一条」或展开清单切换目标。试读无需开麦，确认之前不会改动时间线。
+
+清单和已加入 A4 的勾号供当前会话使用，不写入工程。重新打开工程、撤销或大幅调整时间线后可重新读入 TXT。保存录音请另存工程与 WAV。
 
 **把分章录音合回原画**
 
@@ -219,7 +225,7 @@ npm run test:media
 
 ### 从一部电影开始
 
-- 打开[网页版](https://hova88.github.io/clip/)会载入可直接编辑的原创示例工程《海风来信》。拖入本机电影会切换到自己的工程。点击左上角工程名可新建空白工程或打开已有工程。建议使用桌面版 Chrome 或 Edge，网页版兼容已安装的 2.0 和 2.1 引擎。如需升级离线工作台，请先退出旧引擎，打开 2.6.1 安装器，点击「更新已安装的离线工作台」。启动偏好与媒体组件保持不变。
+- 打开[网页版](https://hova88.github.io/clip/)会载入可直接编辑的原创示例工程《海风来信》。拖入本机电影会切换到自己的工程。点击左上角工程名可新建空白工程或打开已有工程。建议使用桌面版 Chrome 或 Edge，网页版兼容已安装的 2.0 和 2.1 引擎。如需升级离线工作台，请先退出旧引擎，打开 2.6.2 安装器，点击「更新已安装的离线工作台」。启动偏好与媒体组件保持不变。
 - 在「选片」里点击时间码或按 G。播放器时间可输入 `49:32.500`，四段时码 `00:49:32:12` 则按非丢帧帧号定位。23.976、29.97 等非整数帧率下，两者会有差异。缩放时会尽量保留播放头在窗口内的位置。
 - 按 N 从当前帧新建候选区间，I 和 O 设置入点与出点，出点帧不计入片段。左右方向键逐帧移动，Z 聚焦选段，R 循环预览，B 收藏。选段夹可以命名、回看，同一部影片只需关联一次。还没开始合成也能按 Ctrl / ⌘ + S 保存选段夹。「单独导出选段」仅处理原片音画。
 - 从媒体池打开文件夹，会在同一目录匹配同名外挂字幕，例如 `scene.mkv` 和 `scene.zh.srt`。可以一起拖入视频和字幕。支持 SRT、WebVTT、ASS 和 SSA 的时间与对白，ASS 特效、矢量图形、图片字幕和压缩字幕不在支持范围内。

@@ -1934,6 +1934,39 @@
 #pickLength {
   color: #d7ccff;
 }
+#retakeStrip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+#voiceDialog #retakeStrip select {
+  flex: 1;
+  min-width: 0;
+  width: 0;
+  color: #e4daff;
+  background-color: #272335;
+  border-color: #453e5a;
+  font-size: 12px;
+  text-overflow: ellipsis;
+}
+#voiceDialog #retakeStrip button {
+  margin: 0;
+  width: auto;
+  min-width: 28px;
+  height: 29px;
+  padding-inline: 8px;
+  font-size: 12px;
+}
+#voiceDialog #retakeStrip #clearRetakes {
+  font-size: 17px;
+}
+#voiceDialog #timedBar:has(#loadPickList:not([hidden])) {
+  gap: 7px;
+}
+#voiceDialog #timedBar:has(#loadPickList:not([hidden])) button {
+  padding-inline: 8px;
+}
 #pickInfo {
   line-height: 1.5;
   color: var(--soft);
@@ -2024,9 +2057,62 @@
     padding-inline: 5px;
   }
 }
-@media (max-width: 720px) {
-  .prompter:has(#timedPaper:not([hidden])) {
-    min-height: 365px;
+@media (max-width: 750px) {
+  #voiceDialog:has(#timedPaper:not([hidden])) .prompter {
+    height: clamp(340px, 40dvh, 430px);
+    min-height: 0;
+  }
+  #voiceDialog[data-state='review']:has(#timedPaper:not([hidden])) .prompter {
+    height: 220px;
+  }
+  #voiceDialog:not([data-state='ready']):has(#timedPaper:not([hidden])) .readSettings {
+    display: none;
+  }
+  #voiceDialog[data-state='ready']:has(#timedPaper:not([hidden])) #voicePreview {
+    height: clamp(84px, 14dvh, 126px);
+    min-height: 0;
+  }
+  #voiceDialog #timedBar:has(#loadPickList:not([hidden])) {
+    padding-block: 5px;
+    gap: 4px;
+  }
+  #voiceDialog #timedBar:has(#loadPickList:not([hidden])) button {
+    font-size: 11px;
+    padding-inline: 5px;
+  }
+  #pickSpan {
+    gap: 4px;
+  }
+  #pickSpan input {
+    appearance: textfield;
+    width: 47px;
+    padding-inline: 4px;
+  }
+  #pickSpan input::-webkit-inner-spin-button {
+    appearance: none;
+  }
+  #retakeStrip {
+    margin-bottom: 4px;
+  }
+  #pickInfo {
+    font-size: 11px;
+  }
+  .timedHead {
+    padding-block: 6px;
+  }
+  #timedLines {
+    mask-image: none;
+    padding: 4px 0 8px;
+    scrollbar-gutter: auto;
+  }
+  #voiceDialog #timedLines p {
+    line-height: 1.38;
+    padding: 0.2em 0.28em;
+    margin: 0;
+  }
+  /* In a short prompter the previous line must not cover the spoken one. */
+  #timedLines .past:has(+ :is(.speaking, .soon)) {
+    display: none;
   }
   #voiceDialog #timedBar,
   #voiceDialog #timedActions,
@@ -2036,6 +2122,11 @@
   }
   #voiceDialog #timedBar button {
     padding-inline: 5px;
+  }
+}
+@media (max-width: 520px) {
+  #pickLength {
+    display: none;
   }
 }
 #message:has(#summary) #renderRange {

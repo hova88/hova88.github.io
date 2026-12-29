@@ -2,6 +2,7 @@ import { timecode, clamp } from './time.js'
 import { sections, upcoming } from './sections.js'
 import { length, end } from './model.js'
 import { spokenLines, punchPlan } from './narration.js'
+import { retakeControls } from './retakes.js'
 import { node } from './ui.js'
 const $ = (id) => document.getElementById(id)
 
@@ -47,6 +48,14 @@ export function timedReader({ p, cues, selection = [], origin, change, monitor, 
     current = -1,
     stamp,
     raf
+  const retakes = retakeControls({
+    p,
+    cues,
+    choose,
+    status,
+    current: () => chosen,
+    ready: () => enabled && phase === 'ready' && !!chosen
+  })
   const section = () => chosen || segments[+range.value]
   const bound = () => (chosen || stop.checked ? section().to : total)
   const tc = (f) => timecode(f, p.fps)
@@ -129,6 +138,10 @@ export function timedReader({ p, cues, selection = [], origin, change, monitor, 
   function fieldsChanged(e) {
     const a = +first.value - 1,
       b = +last.value - 1
+    // A one-line jump should stay one line in both directions. Keeping
+    // the old end on a backwards jump could replace a whole chapter.
+    if (e.target === first && chosen.first === chosen.last && first.value && first.validity.valid)
+      return choose(a, a)
     if (!first.value || !last.value || !first.validity.valid || !last.validity.valid || a > b) {
       const resolved = e.target === last ? b : a
       if (Number.isInteger(resolved) && resolved >= 0 && resolved < cues.length)
@@ -166,6 +179,8 @@ export function timedReader({ p, cues, selection = [], origin, change, monitor, 
     paper.hidden = $('timedBar').hidden = !enabled
     $('timedActions').hidden = !enabled || key !== 'ready'
     info.hidden = !enabled || !chosen || key === 'review'
+    $('loadPickList').hidden = !enabled || !chosen || key !== 'ready'
+    retakes.sync()
     if (!enabled) return
     pick.hidden = !mainPicture || key !== 'ready'
     pick.setAttribute('aria-pressed', !!chosen)
@@ -297,6 +312,7 @@ export function timedReader({ p, cues, selection = [], origin, change, monitor, 
       if (enabled) step(f)
     },
     setState,
+    placed: retakes.placed,
     close() {
       cancelAnimationFrame(raf)
     }

@@ -9,9 +9,9 @@
 <title>Clip Studio — hova</title>
 <link rel="stylesheet" href="/assets/fonts.css">
 <link rel="stylesheet" href="./style.css">
-<link rel="stylesheet" href="./edit.css?v=2.6.1">
-<link rel="stylesheet" href="./precision.css?v=2.6.1">
-<link rel="stylesheet" href="./publishing.css?v=2.6.1">
+<link rel="stylesheet" href="./edit.css?v=2.6.2">
+<link rel="stylesheet" href="./precision.css?v=2.6.2">
+<link rel="stylesheet" href="./publishing.css?v=2.6.2">
 <link rel="icon" href="./mark.svg">
 </head>
 <body>
@@ -280,11 +280,18 @@
         <label title="勾选后精确录到下一标记或片尾"><input type="checkbox" id="timedStop">到段尾停止</label>
         <button id="timedPick" title="按连续的字幕编号试读或补录，试听后再决定是否替换 A4" aria-pressed="false">选句补录</button>
         <div id="pickSpan" hidden>
-          <label>第<input type="number" id="pickFirst" min="1" value="1" aria-label="补录起始字幕"></label>
+          <label>第<input type="number" id="pickFirst" min="1" value="1" aria-label="补录起始字幕" title="单句时输入编号直接跳转，再改终点可连选"></label>
           <label>至<input type="number" id="pickLast" min="1" value="1" aria-label="补录结束字幕">句</label>
           <span id="pickLength" class="mono"></span>
         </div>
+        <button id="loadPickList" hidden title="从本机读取对稿台保存的补录清单 TXT，自动核对字幕编号和时间">读入清单</button>
+        <input type="file" id="pickListFile" hidden accept=".txt,text/plain">
         <button id="timedPlay" title="静音试读，不申请麦克风权限">试读</button>
+      </div>
+      <div id="retakeStrip" hidden>
+        <select id="retakeChoice" aria-label="清单里的补录点" title="选择一句，勾号表示本次已加入 A4"></select>
+        <button id="nextRetake" title="选择清单里的下一句">下一条</button>
+        <button id="clearRetakes" title="只关闭清单，保留当前选句和录音" aria-label="关闭补录清单">×</button>
       </div>
       <small id="pickInfo" role="status" hidden></small>
       <div id="timedPaper" hidden>
@@ -607,12 +614,12 @@
     </section>
   </div>
   <p>时间码依次为时、分、秒、帧。出点是下一段的第一帧。搜索原片台词后，按 Enter 定位到第一条结果，按 Shift + Enter 选取整句。</p>
-  <p>导入时可用「框选分镜」跨页拖框。在时间线上选中书页后，拖动画面平移，滚轮对着细节缩放。录音时打开「逐句打点」，用 Enter 标记下一句，Backspace 撤回。文稿每行一句，可指定本次录制范围。</p>
+  <p>导入时可用「框选分镜」跨页拖框。在时间线上选中书页后，拖动画面平移，滚轮对着细节缩放。录音时打开「逐句打点」，用 Enter 标记下一句，Backspace 撤回。文稿每行一句，可指定本次录制范围。已有字幕时选「跟字幕 → 选句补录」，可读入对稿台保存的补录清单 TXT。</p>
   <a class="practice" href="?source=afterglow" target="_blank" rel="noopener">打开单镜头练习 · Afterglow ↗</a>
 </template>
 <template id="install">
   <p>下载后打开安装器，点击「安装并启动」。首次安装会自动下载约 38–60 MB 媒体组件，无需手动安装依赖。</p>
-  <small>2.6.1 支持把分章工程的口播合回原画。也可分章、合缝、调速并免开麦试读。含页内合缝的工程请用 2.6 或更新版本打开。网页版可直接使用，兼容 2.x 引擎。更新离线版时，请先退出旧引擎再启动新版。</small>
+  <small>2.6.2 支持读入补录清单、逐句复录，也能把分章口播合回原画。也可分章、合缝、调速并免开麦试读。含页内合缝的工程请用 2.6 或更新版本打开。网页版可直接使用，兼容 2.x 引擎。更新离线版时，请先退出旧引擎再启动新版。</small>
   <select id="platform" aria-label="操作系统">
     <option value="windows-x64.exe">Windows · x64</option>
     <option value="mac-arm64.zip">macOS · Apple 芯片</option>
@@ -625,5 +632,5 @@
   <p>可勾选「登录电脑时启动」。浏览器首次询问时允许访问本地网络。若浏览器限制连接，可在安装器内打开本机工作台。</p>
   <small>安装器未签名，macOS 及 Windows 可能提示验证。原片和导出文件始终留在本机。</small>
 </template>
-<script type="module" src="./app.js?v=2.6.1"></script>
+<script type="module" src="./app.js?v=2.6.2"></script>
 </body></html>

@@ -1,5 +1,5 @@
 import { takePlan, punchPlan } from './narration.js'
-import { timedReader } from './timed-reader.js'
+import { timedReader } from './timed-reader.js?v=2.6.2'
 import { promptCues } from './prompter.js'
 import { beginRecording, saveTake, removeTake, listTakes } from './recording.js'
 import { node, button } from './ui.js'
@@ -491,6 +491,7 @@ export function voiceDialog({ p, at, selection, dialog, monitor, restore, script
     placed = true
     close()
     insert(take, plan)
+    timed.placed()
   }
   const oldClose = $('close').onclick
   function close() {
