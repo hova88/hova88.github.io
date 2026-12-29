@@ -9,9 +9,9 @@
 <title>Clip Studio — hova</title>
 <link rel="stylesheet" href="/assets/fonts.css">
 <link rel="stylesheet" href="./style.css">
-<link rel="stylesheet" href="./edit.css?v=2.4.0">
-<link rel="stylesheet" href="./precision.css?v=2.4.0">
-<link rel="stylesheet" href="./publishing.css?v=2.4.0">
+<link rel="stylesheet" href="./edit.css?v=2.5.0">
+<link rel="stylesheet" href="./precision.css?v=2.5.0">
+<link rel="stylesheet" href="./publishing.css?v=2.5.0">
 <link rel="icon" href="./mark.svg">
 </head>
 <body>
@@ -29,7 +29,7 @@
   <button id="open" class="secondary" data-icon="import" title="导入素材">导入</button>
   <button id="deliver" class="primary" data-icon="export" hidden>导出</button>
   <input id="audioFile" type="file" accept="audio/*,.flac,.m4a,.wav,.mp3,.ogg" multiple hidden>
-  <input id="file" type="file" multiple accept="video/*,audio/*,.mkv,.mov,.m4v,.ts,.srt,.ass,.vtt,.ssa,.jpg,.jpeg,.png,.webp,.avif,.bmp,.gif,.pdf,.mobi,.azw,.azw3" hidden>
+  <input id="file" type="file" multiple accept="video/*,audio/*,.mkv,.mov,.m4v,.ts,.srt,.ass,.vtt,.ssa,.jpg,.jpeg,.png,.webp,.avif,.bmp,.gif,.pdf,.mobi,.azw,.azw3,.zip,.clip.json" hidden>
 </header>
 <main id="trim">
   <section id="pool">
@@ -43,7 +43,7 @@
     </nav>
     <div class="pane" id="libraryPane">
       <div class="bar"><b>媒体池</b><span id="assetCount" class="mono">0</span><span class="grow"></span><button id="gridView" data-icon="grid" title="切换网格或列表视图"></button><button id="folder" data-icon="folder" title="打开本地文件夹，自动匹配同名字幕"></button><button id="moreFiles" data-icon="plus" title="批量添加素材"></button></div>
-      <input id="files" type="file" accept="audio/*,video/*,.mkv,.mov,.flac,.m4a,.srt,.vtt,.ass,.ssa,.png,.jpg,.jpeg,.webp,.avif,.bmp,.gif,.pdf,.mobi,.azw,.azw3" multiple hidden>
+      <input id="files" type="file" accept="audio/*,video/*,.mkv,.mov,.flac,.m4a,.srt,.vtt,.ass,.ssa,.png,.jpg,.jpeg,.webp,.avif,.bmp,.gif,.pdf,.mobi,.azw,.azw3,.zip,.clip.json" multiple hidden>
       <input id="folderFiles" type="file" multiple webkitdirectory hidden>
       <input id="findAsset" type="search" placeholder="筛选素材名称" aria-label="筛选素材名称" hidden>
       <div id="assets"></div>
@@ -54,8 +54,8 @@
     <div class="pane" id="booksPane" hidden>
       <div class="bar"><b>书页</b><span class="mono" id="bookTotal"></span><span class="grow"></span><button id="bookFolder" title="打开整个漫画文件夹" data-icon="folder"></button><button id="chooseBook" data-icon="import" title="导入 PDF、MOBI 或高清图片">导入</button></div>
       <input id="bookDirectory" type="file" webkitdirectory multiple hidden>
-      <input id="bookFile" type="file" accept=".pdf,.mobi,.azw,.azw3,.jpg,.jpeg,.png,.webp,.avif,.bmp,.gif" multiple hidden>
-      <div id="emptyBooks"><i data-icon="book"></i><b>把书页剪成镜头</b><p>拖入本地 PDF、MOBI 或图片。选择文件夹后，可按卷切换或打开分章图片。</p><button id="firstBook" class="secondary" data-icon="plus">导入漫画或图片</button><button id="openBookDirectory" data-icon="folder">打开漫画文件夹</button><a id="comicLink" href="?source=comic" target="_blank" rel="noopener">在新标签页开始漫画讲解 ↗</a></div>
+      <input id="bookFile" type="file" accept=".zip,.pdf,.mobi,.azw,.azw3,.jpg,.jpeg,.png,.webp,.avif,.bmp,.gif" multiple hidden>
+      <div id="emptyBooks"><i data-icon="book"></i><b>把书页剪成镜头</b><p>拖入 PDF、MOBI、图片或整组 Clip 分包。也可以选文件夹，按卷切换。</p><button id="firstBook" class="secondary" data-icon="plus">导入漫画或图片</button><button id="openBookDirectory" data-icon="folder">打开漫画文件夹</button><a id="comicLink" href="?source=comic" target="_blank" rel="noopener">在新标签页开始漫画讲解 ↗</a></div>
       <div id="shelf" hidden>
         <select id="bookChoice" aria-label="选择卷册"></select>
         <div id="folio"><button id="pageBack" title="上一组" data-icon="back"></button><input id="pageNumber" aria-label="跳至书页" type="number" min="1" value="1" class="mono"><span id="pageCount"></span><button id="pageNext" title="下一组" data-icon="next"></button><span class="grow"></span><button id="allPages">全选</button></div>
@@ -94,7 +94,7 @@
     </div>
     <div class="pane" id="artPane" hidden>
       <div class="bar"><b>文字与图片</b><span class="grow"></span><button id="openPicture" data-icon="picture">图片</button></div>
-      <input id="pictureFile" type="file" accept=".png,.jpg,.jpeg,.webp,.avif,.bmp,.gif,.pdf,.mobi,.azw,.azw3" multiple hidden>
+      <input id="pictureFile" type="file" accept=".png,.jpg,.jpeg,.webp,.avif,.bmp,.gif,.pdf,.mobi,.azw,.azw3,.zip,.clip.json" multiple hidden>
       <div class="paneScroll">
         <div id="titleForms"></div>
         <button id="addPicture" data-icon="plus">导入图片或透明水印</button>
@@ -199,7 +199,7 @@
       <div id="comicStart" hidden>
         <div class="comicStrip" aria-hidden="true"><i></i><i></i><i></i></div>
         <strong>漫画讲解</strong>
-        <span>拖入书页开始分镜，或先对着文稿录制口播</span>
+        <span>拖入书页、整组分包或工程 ZIP，素材仅在本机处理</span>
         <div class="comicActions">
           <button class="primary" id="startBook" data-icon="book">导入书页</button>
           <button class="secondary" id="startSpread" data-icon="compare">拼页制作</button>
@@ -258,7 +258,7 @@
   <div class="grow"></div>
   <span id="footKeys"><kbd>Space</kbd> 播放 <kbd>←</kbd><kbd>→</kbd> 逐帧 <kbd>I</kbd><kbd>O</kbd> 入点 / 出点 <kbd>R</kbd> 预览选段</span>
 </footer>
-<div id="drop" hidden>松手导入视频、书页、图片、音频或字幕</div>
+<div id="drop" hidden>松手打开素材、工程或整组 Clip 分包</div>
 <dialog id="modal" aria-labelledby="title">
   <div class="bar"><b id="title"></b><div class="grow"></div><button data-icon="close" id="close" title="关闭"></button></div>
   <div class="content" id="message"></div>
@@ -278,8 +278,15 @@
       <div id="timedBar" hidden>
         <select id="timedRange" aria-label="选择开始位置或标记区间"></select>
         <label title="勾选后精确录到下一标记或片尾"><input type="checkbox" id="timedStop">到段尾停止</label>
+        <button id="timedPick" title="按连续的字幕编号试读或补录，试听后再决定是否替换 A4" aria-pressed="false">选句补录</button>
+        <div id="pickSpan" hidden>
+          <label>第<input type="number" id="pickFirst" min="1" value="1" aria-label="补录起始字幕"></label>
+          <label>至<input type="number" id="pickLast" min="1" value="1" aria-label="补录结束字幕">句</label>
+          <span id="pickLength" class="mono"></span>
+        </div>
         <button id="timedPlay" title="静音试读，不申请麦克风权限">试读</button>
       </div>
+      <small id="pickInfo" role="status" hidden></small>
       <div id="timedPaper" hidden>
         <div class="timedHead"><span class="mono" id="timedClock"></span><span id="timedHint"></span><span class="grow"></span><span class="mono" id="timedCount"></span></div>
         <div class="timedRail"><i id="timedProgress"></i></div>
@@ -318,6 +325,7 @@
         <label class="row" id="extendRow" hidden>延长最后一张图至录音结束<input type="checkbox" id="extendStill"></label>
         <div id="cueReview" hidden><div class="row"><label><input id="includeVoiceCC" type="checkbox" checked><span id="includeCount"></span></label><button id="saveVoiceSRT" title="相对原始 WAV，从零开始">保存 SRT</button></div><small class="error" id="cueWarning"></small></div>
         <small id="voiceImpact"></small>
+        <label id="replaceRow" hidden><input type="checkbox" id="replaceVoice">确认仅替换这段 A4，保留两侧录音</label>
         <button class="primary" id="putTake">加入 A4 口播</button>
       </div>
       <div role="status" id="voiceStatus">点击试音或录音才会申请麦克风权限。录音时合成静音。文稿随工程保存，录音仅保存在本机。</div>
@@ -388,7 +396,7 @@
         <div class="sheetHeading"><label for="volumeTurn">顺时针转正 90°</label><button id="volumeFind" title="按宽高比查找可能侧放的跨页，不自动旋转">查找宽页</button></div>
         <input id="volumeTurn" placeholder="可选，填写横放的页码" class="mono">
         <button id="volumeApply" hidden>填入建议页码</button>
-        <small id="turnAdvice">转正页独立成镜，加入后可调整角度。</small>
+        <small id="turnAdvice">转正后按所选方式分镜，不与相邻页拼接。</small>
         <label class="row" id="volumeWrite">已有分镜<select id="volumeMerge"><option value="append">追加到草稿末尾</option><option value="replace">替换草稿 · 可撤销</option></select></label>
       </fieldset>
       <p id="volumeInfo"></p>
@@ -446,14 +454,20 @@
  <button class="primary" id="saveProject">保存工程</button>
  <button id="backupVoice" hidden>备份工程与录音到文件夹</button>
  <small id="backupDetails" role="status" hidden></small>
+ <button id="saveKit">打包工程与原素材</button>
  <button id="loadProject">打开工程</button>
+ <small>支持 .clip.json 和工程 ZIP。可将工程与素材一起拖入，或一次选齐书籍分包。</small>
  <button id="newProject">新建空白工程</button>
- <input id="projectFile" type="file" accept=".json" hidden>
+ <input id="projectFile" type="file" accept=".json,.zip" multiple hidden>
 </template>
 <template id="delivery">
  <p id="summary"></p>
  <div id="outputDetail"><span>实际输出</span><strong id="actualSize" class="mono"></strong><b id="movieType">MP4</b></div>
  <label class="row" id="rangeRow">导出范围<select id="renderRange"><option value="all">完整时间线</option></select></label>
+ <div id="batchOptions" hidden>
+  <div class="row"><label>从 <select id="batchFirst" aria-label="首个章节"></select></label><label>到 <select id="batchLast" aria-label="最后章节"></select></label></div>
+  <label id="batchCaptions"><input type="checkbox" id="batchSRT" checked>同时保存各章 SRT，时码从零算起</label>
+ </div>
  <small id="rangeNote" hidden></small>
  <label class="row">输出格式<select id="movieFormat"><option value="mp4">MP4 · H.264</option><option value="mov">MOV · 无损母版</option></select></label>
  <label class="row">分辨率上限<select id="quality"><option value="0">原画幅分辨率</option><option value="2160">上限 4K · 2160p</option><option value="1440">上限 1440p</option><option value="1080">上限 1080p</option><option value="720">上限 720p</option></select></label>
@@ -531,7 +545,7 @@
 </template>
 <template id="install">
   <p>下载后打开安装器，点击「安装并启动」。首次安装会自动下载约 38–60 MB 媒体组件，无需手动安装依赖。</p>
-  <small>2.4.0 支持 PDF、MOBI、整卷分镜、拼页运镜、镜头目录、跟字幕录音和分段导出。网页版可直接使用，兼容 2.x 引擎。更新离线版时，请先退出旧引擎再启动新版。</small>
+  <small>2.5.0 新增工程 ZIP、书籍分包导入、转正后分镜、按句补录和批量分章导出。网页版可直接使用，兼容 2.x 引擎。更新离线版时，请先退出旧引擎再启动新版。</small>
   <select id="platform" aria-label="操作系统">
     <option value="windows-x64.exe">Windows · x64</option>
     <option value="mac-arm64.zip">macOS · Apple 芯片</option>
@@ -544,5 +558,5 @@
   <p>可勾选「登录电脑时启动」。浏览器首次询问时允许访问本地网络。若浏览器限制连接，可在安装器内打开本机工作台。</p>
   <small>安装器未签名，macOS 及 Windows 可能提示验证。原片和导出文件始终留在本机。</small>
 </template>
-<script type="module" src="./app.js?v=2.4.0"></script>
+<script type="module" src="./app.js?v=2.5.0"></script>
 </body></html>

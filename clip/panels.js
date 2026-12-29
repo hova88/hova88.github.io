@@ -2,6 +2,7 @@ import { clamp } from './time.js'
 import { panelGrid, panelBox } from './motion.js'
 import { node, button } from './ui.js'
 import { observePage, releaseThumbs } from './page-thumbs.js'
+import { sourceCrop } from './volume.js'
 import { sheetKey } from './spread.js'
 import { icon } from './icons.js'
 
@@ -92,7 +93,7 @@ export function panelStrip({ group, ref, draw, preview }) {
         layout.value = chosen.layout
         notice('本页识别到 ' + boxes.length + ' 格')
       }
-      const options = { seam, rtl: order.value === 'rtl', layout: layout.value }
+      const options = { seam, rtl: order.value === 'rtl', layout: layout.value, rotated: !!page.turn }
       createImageBitmap($('paper'))
         .then((image) => {
           if (!active()) return image.close()
@@ -219,7 +220,7 @@ export function panelStrip({ group, ref, draw, preview }) {
     $('prevSheet').disabled = neighbor(-1) < 0
     $('nextSheet').disabled = neighbor(1) < 0
     const checkCount = items.filter((item) => item.review).length
-    const rotated = items.filter((item) => item.turn).length
+    const rotated = new Set(items.filter((item) => item.turn).map((item) => item.n)).size
     $('volumeResult').hidden = !(checkCount || rotated || items.length >= 30)
     $('volumeSummary').textContent =
       items.length +
@@ -254,8 +255,7 @@ export function panelStrip({ group, ref, draw, preview }) {
         const el = button('', label, () => choose(i))
         el.setAttribute('aria-pressed', cursor === i)
         const image = node('img', 'pageThumb')
-        if (items[i].turn) image.style.transform = 'rotate(90deg) scale(.72)'
-        observePage(image, file, page, crop)
+        observePage(image, file, page, sourceCrop(items[i]), items[i].turn)
         el.append(image, node('span', 'mono', String(i + 1) + ' · P' + n + (m ? '+' + m : '')))
         strip.append(el)
         if (i === cursor) active = el

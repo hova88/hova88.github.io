@@ -1,9 +1,9 @@
 import { node, button } from './ui.js'
 import { observePage, releaseThumbs } from './page-thumbs.js'
-import { pageSize, rasterPage } from './page-source.js'
+import { pageSize, rasterPage, uprightBitmap } from './page-source.js'
 import { insideEdges } from './spread.js'
 import { edgeSample } from './spread-ui.js'
-import { volumeSheets, volumeShots, wideLeaves } from './volume.js'
+import { volumeSheets, volumeShots, wideLeaves, sparseLeaf } from './volume.js'
 import { parsePages } from './motion.js'
 const $ = (id) => document.getElementById(id)
 const title = (s) => (s.m ? '左 P' + s.n + ' · 右 P' + s.m : 'P' + s.n)
@@ -46,7 +46,12 @@ export function volumeDesk({ group, desk, panels, ref, selected, preview, edit }
     const marked = new Set(nums)
     for (const b of gallery.querySelectorAll('[data-turn]'))
       b.setAttribute('aria-pressed', marked.has(+b.dataset.turn))
-    advice.textContent = '已选 ' + marked.size + ' 张。点击左侧缩略图切换方向。'
+    advice.textContent =
+      '已选 ' +
+      marked.size +
+      ' 张。' +
+      (sparse.size ? sparse.size + ' 张留白较多，未列入建议。' : '') +
+      '点图切换方向。'
   }
   function galleryPage(start = 0) {
     closeGallery()
@@ -70,10 +75,11 @@ export function volumeDesk({ group, desk, panels, ref, selected, preview, edit }
         refresh()
       })
       pick.dataset.turn = n
+      if (sparse.has(n)) pick.title = '留白较多 · 可手选转正第 ' + n + ' 页'
       const img = node('img', 'pageThumb'),
         { file, page } = ref(n)
       observePage(img, file, page)
-      pick.append(img, node('span', 'mono', 'P ' + n))
+      pick.append(img, node('span', 'mono', 'P ' + n + (sparse.has(n) ? ' · 留白' : '')))
       grid.append(pick)
     }
     if (candidates.length > 24) {
@@ -87,6 +93,7 @@ export function volumeDesk({ group, desk, panels, ref, selected, preview, edit }
   }
   let job,
     candidates = [],
+    sparse = new Set(),
     opened = false
   function info(text, error = false) {
     status.textContent = text
@@ -139,6 +146,7 @@ export function volumeDesk({ group, desk, panels, ref, selected, preview, edit }
     range.value = text
     closeGallery()
     turns.value = ''
+    advice.textContent = '转正后按所选方式分镜，不与相邻页拼接。'
     suggested.hidden = true
     cover.checked = +range.value.match(/^\s*(\d+)/)?.[1] === 1 && group.pages > 2
     refresh()
@@ -165,7 +173,7 @@ export function volumeDesk({ group, desk, panels, ref, selected, preview, edit }
     if (e.target === range) {
       suggested.hidden = true
       closeGallery()
-      advice.textContent = '转正页独立成镜，加入后可调整角度。'
+      advice.textContent = '转正后按所选方式分镜，不与相邻页拼接。'
     }
     if (e.target === turns) highlight()
     refresh()
@@ -272,14 +280,35 @@ export function volumeDesk({ group, desk, panels, ref, selected, preview, edit }
         info('正在检查尺寸 · P' + n + ' · ' + (found.length + 1) + ' / ' + pages.length)
         found.push({ n, ...(await pageSize(file, page)) })
         if (!active(t)) return
-        progress.value = found.length / pages.length
+        progress.value = (found.length / pages.length) * 0.9
         if (found.length % 32 === 0) await new Promise((done) => setTimeout(done, 0))
       }
-      candidates = wideLeaves(found)
+      const leaves = wideLeaves(found)
+      const separators = new Set()
+      for (const [i, n] of leaves.entries()) {
+        await checkPause(t)
+        if (!active(t)) return
+        info('正在核对宽页 · P' + n + ' · ' + (i + 1) + ' / ' + leaves.length)
+        const { file, page } = ref(n)
+        const image = await rasterPage(file, page, { edge: 128 })
+        try {
+          if (!active(t)) return
+          const { width, height } = image
+          const ctx = new OffscreenCanvas(width, height).getContext('2d')
+          ctx.drawImage(image, 0, 0)
+          if (sparseLeaf(ctx.getImageData(0, 0, width, height))) separators.add(n)
+        } finally {
+          image.close()
+        }
+        progress.value = 0.9 + 0.1 * ((i + 1) / leaves.length)
+      }
+      if (!active(t)) return
+      candidates = leaves
+      sparse = separators
       end(t)
-      suggested.hidden = !candidates.length
+      suggested.hidden = candidates.length === sparse.size
       if (candidates.length) {
-        suggested.textContent = '选中全部 ' + candidates.length + ' 页'
+        suggested.textContent = '选中建议的 ' + (candidates.length - sparse.size) + ' 页'
         galleryPage()
       } else advice.textContent = '没有明显宽页，可手动填写转正页码。'
     } catch (e) {
@@ -289,7 +318,13 @@ export function volumeDesk({ group, desk, panels, ref, selected, preview, edit }
     }
   }
   suggested.onclick = () => {
-    turns.value = candidates.join(',')
+    try {
+      const existing = turns.value.trim() ? parsePages(turns.value, group.pages) : []
+      const plan = new Set([...existing, ...candidates.filter((n) => !sparse.has(n))])
+      turns.value = [...plan].sort((a, b) => a - b).join(',')
+    } catch (e) {
+      return info(e.message, true)
+    }
     highlight()
     refresh()
   }
@@ -337,15 +372,15 @@ export function volumeDesk({ group, desk, panels, ref, selected, preview, edit }
     const size = await pageSize(file, page)
     if (!active(t)) return
     const seam = size.parts ? size.parts[1].x / size.width : 0
-    const scan = pace !== 'whole' && !sheet.turn && !sheet.keepWhole
-    const image = await rasterPage(file, page, { edge: scan ? 1420 : 600 })
+    const scan = pace !== 'whole' && !sheet.keepWhole
+    const image = uprightBitmap(await rasterPage(file, page, { edge: scan ? 1420 : 600 }), sheet.turn)
     try {
       if (!active(t)) return
       if (!t.drawn || performance.now() - t.drawn > 220) {
         sample(image)
         t.drawn = performance.now()
       }
-      const boxes = scan ? await detect(t, image, { seam, rtl, layout: 'auto' }) : []
+      const boxes = scan ? await detect(t, image, { seam, rtl, layout: 'auto', rotated: !!sheet.turn }) : []
       return volumeShots(sheet, boxes, seam, pace)
     } finally {
       image.close()

@@ -1,4 +1,4 @@
-import { takePlan } from './narration.js'
+import { takePlan, punchPlan } from './narration.js'
 import { timedReader } from './timed-reader.js'
 import { promptCues } from './prompter.js'
 import { beginRecording, saveTake, removeTake, listTakes } from './recording.js'
@@ -21,7 +21,7 @@ const reason = (e) => {
   if (e.name === 'QuotaExceededError') return '本机存储空间不足，未能写入录音。'
   return e.message
 }
-export function voiceDialog({ p, at, dialog, monitor, restore, script, insert, keep }) {
+export function voiceDialog({ p, at, selection, dialog, monitor, restore, script, insert, keep }) {
   dialog('口播录音 · A4', $('voicePanel').innerHTML)
   const modal = $('modal'),
     root = $('voiceDialog'),
@@ -127,6 +127,7 @@ export function voiceDialog({ p, at, dialog, monitor, restore, script, insert, k
     p,
     cues,
     origin: at,
+    selection,
     change: state,
     status,
     monitor: (frame, running) => {
@@ -190,7 +191,7 @@ export function voiceDialog({ p, at, dialog, monitor, restore, script, insert, k
       status('检测到过载，请降低麦克风输入音量。', true)
     }
     if (phase === 'running') {
-      const target = timed.at + Math.floor(sec * p.fps)
+      const target = Math.min(timed.pick ? timed.pick.to - 1 : Infinity, timed.at + Math.floor(sec * p.fps))
       timed.step(target)
       if (follow.checked) monitor(screen, target, true)
     }
@@ -208,6 +209,10 @@ export function voiceDialog({ p, at, dialog, monitor, restore, script, insert, k
     scrollId = requestAnimationFrame(scrollText)
   }
   function run() {
+    if (phase === 'counting' && timed.pick) {
+      timed.step(timed.at)
+      if (follow.checked) monitor(screen, timed.at, false)
+    }
     state('running', '录音中')
     lastTime = elapsed
     scroll = lastY = area.scrollTop
@@ -216,30 +221,48 @@ export function voiceDialog({ p, at, dialog, monitor, restore, script, insert, k
   }
   function halt() {
     cancelAnimationFrame(scrollId)
-    if (hasPicture) monitor(screen, timed.at + Math.floor((follow.checked ? elapsed : 0) * p.fps), false)
+    if (hasPicture)
+      monitor(
+        screen,
+        Math.min(
+          timed.pick ? timed.pick.to - 1 : Infinity,
+          timed.at + Math.floor((follow.checked ? elapsed : 0) * p.fps)
+        ),
+        false
+      )
   }
   const takeAt = $('takeAt')
   const extend = $('extendStill')
   function impact() {
-    const spec = takePlan(p, take.seconds, Number(takeAt.value), extend.checked)
+    const pick = timed.pick
+    const spec = pick
+      ? punchPlan(p, pick, take)
+      : takePlan(p, take.seconds, Number(takeAt.value), extend.checked)
+    const replacing = !!spec.affected?.length && !spec.error
+    $('replaceRow').hidden = !replacing
+    $('putTake').textContent = replacing ? '替换所选 A4 口播' : '加入 A4 口播'
     $('extendRow').hidden = !spec.canExtend
     $('voiceImpact').textContent = spec.error || spec.description
     $('voiceImpact').classList.toggle('error', !!spec.error)
-    $('putTake').disabled = !!spec.error
+    $('putTake').disabled = !!spec.error || (replacing && !$('replaceVoice').checked)
     return reader.review(take, spec)
   }
   function present() {
     state('review', '录音完成')
     const n = Math.ceil(take.seconds * p.fps - 1e-7)
     const at = timed.at
+    takeAt.disabled = !!timed.pick
+    $('replaceVoice').checked = false
     takeAt.replaceChildren(
       new Option((timed.enabled ? '提词起点 · ' : '播放头 · ') + timecode(at, p.fps), at)
     )
-    if (at) takeAt.append(new Option('从片头开始', 0))
+    if (!timed.pick && at) takeAt.append(new Option('从片头开始', 0))
     const free = nextFree(p, 'A4', at, n)
     const last = p.clips.reduce((t, c) => (c.track === 'A4' ? Math.max(t, c.at + c.len) : t), 0)
-    if (last && last !== at) takeAt.append(new Option('接在最后一段口播后 · ' + timecode(last, p.fps), last))
-    if (free !== at && free !== last) takeAt.append(new Option('下一段空位 · ' + timecode(free, p.fps), free))
+    if (!timed.pick && last && last !== at)
+      takeAt.append(new Option('接在最后一段口播后 · ' + timecode(last, p.fps), last))
+    if (!timed.pick && free !== at && free !== last)
+      takeAt.append(new Option('下一段空位 · ' + timecode(free, p.fps), free))
     link = URL.createObjectURL(take.file)
     audio.src = link
     const warning =
@@ -309,6 +332,7 @@ export function voiceDialog({ p, at, dialog, monitor, restore, script, insert, k
     mic?.discard().catch(() => {})
     mic = null
     state('ready', '准备录音')
+    if (hasPicture) monitor(screen, timed.at, false)
     status(msg, !!msg.includes('中断'))
   }
   checkMic.onclick = async () => {
@@ -348,6 +372,10 @@ export function voiceDialog({ p, at, dialog, monitor, restore, script, insert, k
   }
   start.onclick = async () => {
     if (phase !== 'ready' || !reader.prepare()) return
+    if (timed.pick) {
+      const spec = punchPlan(p, timed.pick)
+      if (spec.error) return status(spec.error, true)
+    }
     if (timed.until !== undefined && timed.until < 0.08)
       return status('距段尾不足 80 毫秒，请选择较早的句子或取消自动停止。', true)
     if (
@@ -391,6 +419,7 @@ export function voiceDialog({ p, at, dialog, monitor, restore, script, insert, k
           clock(mic.secondsLeft).slice(0, 8)
       )
       let n = +delay.value
+      if (follow.checked) timed.countIn(n)
       function countDown() {
         if (!live()) return
         if (n <= 0) return run()
@@ -454,10 +483,10 @@ export function voiceDialog({ p, at, dialog, monitor, restore, script, insert, k
     impact()
     previewTake()
   }
-  extend.onchange = impact
+  extend.onchange = $('replaceVoice').onchange = impact
   $('putTake').onclick = () => {
     const plan = impact()
-    if (plan.error) return
+    if (plan.error || $('putTake').disabled) return
     releaseAudio()
     placed = true
     close()

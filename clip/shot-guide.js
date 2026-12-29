@@ -1,6 +1,7 @@
 import { node, button } from './ui.js'
 import { mainCuts, end } from './model.js'
 import { sections, upcoming } from './sections.js'
+import { readingTurn } from './volume.js'
 import { observePage, releaseThumbs } from './page-thumbs.js'
 import { sheetAsset } from './spread.js'
 import { timecode } from './time.js'
@@ -155,8 +156,8 @@ export function shotGuide({ dialog, select }) {
           if (c.still) {
             const img = node('img', 'pageThumb')
             const angle = c.motion?.[0]?.angle ?? c.angle
-            if (angle) img.style.transform = 'rotate(' + angle + 'deg)'
-            observePage(img, sheetAsset(assets, c).file, c.page, c.crop)
+            if (angle && !readingTurn(c)) img.style.transform = 'rotate(' + angle + 'deg)'
+            observePage(img, sheetAsset(assets, c).file, c.page, c.crop, readingTurn(c))
             thumb.append(img)
           } else if (assets[c.asset]?.images?.length) {
             const img = node('img')

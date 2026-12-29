@@ -1,4 +1,13 @@
-import { describeBook, isBook, isImage, pageSize, sourceImage, rasterPage, pagePng } from './page-source.js'
+import {
+  describeBook,
+  isBook,
+  isImage,
+  pageSize,
+  sourceImage,
+  rasterPage,
+  pagePng,
+  uprightBitmap
+} from './page-source.js'
 import { matteOptions } from './page-matte.js'
 import { cameraPresets, parsePages, pageLengths } from './motion.js'
 import { observePage, releaseThumbs } from './page-thumbs.js'
@@ -6,6 +15,7 @@ import { clamp, timecode } from './time.js'
 import { node, button } from './ui.js'
 import { spreadDesk } from './spread-ui.js'
 import { panelStrip } from './panels.js'
+import { sourceCrop } from './volume.js'
 import { volumeDesk } from './volume-ui.js'
 import { localPath, collection, albums } from './folders.js'
 const $ = (id) => document.getElementById(id)
@@ -19,12 +29,11 @@ function saveBlob(blob, name) {
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 20000)
 }
-async function saveSource({ file, page, crop, parts }) {
-  if (file.pair || crop) {
+async function saveSource({ file, page, crop, parts, turn }) {
+  if (file.pair || crop || turn) {
     const size = await pageSize(file, page)
-    const png = await pagePng(
-      await rasterPage(file, page, { box: crop, ...(size.vector ? { edge: 4320 } : {}) })
-    )
+    const bitmap = await rasterPage(file, page, { box: crop, ...(size.vector ? { edge: 4320 } : {}) })
+    const png = await pagePng(uprightBitmap(bitmap, turn))
     const base = file.name.replace(/\.[^.]+$/, '')
     const title = parts
       ? '-双页' + (parts[0].book ? '-' + parts.map((r) => r.page).join('-') : '')
@@ -41,7 +50,7 @@ async function saveSource({ file, page, crop, parts }) {
       : file.name.replace(/\.[^.]+$/, '') + '-P' + String(page).padStart(3, '0') + '.' + ext
   )
 }
-export function pageShelf({ openPane, stop, host, project, canDrop, drag, dropEnd, insert, toast }) {
+export function pageShelf({ imports, openPane, stop, host, project, canDrop, drag, dropEnd, insert, toast }) {
   const items = []
   const layout = new URLSearchParams(location.search).get('layout')
   const direct = layout === 'spread'
@@ -318,7 +327,7 @@ export function pageShelf({ openPane, stop, host, project, canDrop, drag, dropEn
       $('downloadPage').disabled = true
       try {
         const size = await pageSize(file, page)
-        const image = await rasterPage(file, page, { edge: 1420 })
+        const image = uprightBitmap(await rasterPage(file, page, { edge: 1420 }), shot.turn)
         if (!proof.isConnected || id !== version) {
           image.close()
           return
@@ -326,18 +335,18 @@ export function pageShelf({ openPane, stop, host, project, canDrop, drag, dropEn
         proof.width = image.width
         proof.height = image.height
         proof.getContext('bitmaprenderer').transferFromImageBitmap(image)
-        $('paperBoard').style.setProperty('--paper-ratio', size.width / size.height)
+        $('paperBoard').style.setProperty('--paper-ratio', proof.width / proof.height)
         proof.hidden = $('paperBoard').hidden = false
         ready = true
         panels.ready(desk.current, size.parts ? size.parts[1].x / size.width : 0)
         desk.ready(size)
         $('paperNote').textContent = ''
         $('paperSpec').textContent =
-          (shot.m ? '双页拼接' : group.note) +
+          (shot.m ? '双页拼接' : shot.turn ? '已顺时针转正 90°' : group.note) +
           ' · ' +
-          Math.round(size.width) +
+          Math.round(shot.turn ? size.height : size.width) +
           ' × ' +
-          Math.round(size.height) +
+          Math.round(shot.turn ? size.width : size.height) +
           (size.vector ? ' pt' : ' px')
         $('paperDetail').textContent = size.vector
           ? '矢量内容按输出尺寸重绘，扫描件取决于原扫描。'
@@ -455,12 +464,12 @@ export function pageShelf({ openPane, stop, host, project, canDrop, drag, dropEn
     const download = async (shot) => {
       if (!shot) return
       try {
-        await saveSource({ ...desk.source(shot), crop: shot.crop })
+        await saveSource({ ...desk.source(shot), crop: sourceCrop(shot), turn: shot.turn })
       } catch (e) {
         if (proof.isConnected) $('paperNote').textContent = e.message
       }
     }
-    $('downloadPage').onclick = () => download({ ...desk.current, crop: undefined })
+    $('downloadPage').onclick = () => download({ ...desk.current, crop: undefined, turn: undefined })
     $('savePanelPng').onclick = () => download(panels.selected)
     $('commitPages').onclick = async () => {
       const config = preview()
@@ -474,7 +483,7 @@ export function pageShelf({ openPane, stop, host, project, canDrop, drag, dropEn
       $('commitPages').disabled = true
       plan.textContent = '正在准备时间线…'
       try {
-        const refs = config.shots.map((s) => ({ ...desk.source(s), crop: s.crop, turn: s.turn }))
+        const refs = config.shots.map((s) => ({ ...desk.source(s), crop: sourceCrop(s), turn: s.turn }))
         await insert(refs, { ...config, valid: () => proof.isConnected && $('modal').open })
         if (!proof.isConnected) return
         lastSeconds = Math.max(0.01, Math.min(3600, config.seconds))
@@ -512,7 +521,9 @@ export function pageShelf({ openPane, stop, host, project, canDrop, drag, dropEn
   }
   $('chooseBook').onclick = $('firstBook').onclick = () => $('bookFile').click()
   $('bookFile').onchange = (e) => {
-    add([...e.target.files])
+    const files = [...e.target.files]
+    if (files.some((f) => /\.zip$/i.test(f.name))) imports(files)
+    else add(files)
     e.target.value = ''
   }
   $('pageNumber').onchange = (e) => {

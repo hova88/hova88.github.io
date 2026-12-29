@@ -1,6 +1,10 @@
 // Keep directory metadata out of the media content. Only the part below
 // the folder chosen by the user is useful for matching pages across volumes.
 const paths = new WeakMap()
+export function rememberPath(file, path) {
+  paths.set(file, path)
+  return file
+}
 export const localPath = (file) => paths.get(file) || file.webkitRelativePath || file.name
 export const collection = (file) => localPath(file).split('/').slice(1, -1).join('/').slice(-512)
 export function albums(images) {

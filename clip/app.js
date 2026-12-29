@@ -9,7 +9,7 @@ const $ = (id) => document.getElementById(id)
 const movie = document.querySelector('video'),
   modal = $('modal'),
   track = $('track')
-const worker = () => new Worker('./media-worker.js?v=2.4.0', { type: 'module' })
+const worker = () => new Worker('./media-worker.js?v=2.5.0', { type: 'module' })
 const token =
   location.hostname === '127.0.0.1' && /^#[a-f0-9]{48}$/.test(location.hash) ? location.hash.slice(1) : null
 const api = token ? '/api/' + token + '/' : bridge.base
@@ -162,7 +162,7 @@ function engineDialog() {
   if (/Linux/i.test(platform))
     dl.value = /arm64|aarch64/i.test(navigator.platform) ? 'linux-arm64.zip' : 'linux-x64.zip'
   const choose = () =>
-    ($('download').href = 'https://hova88.github.io/clip/install/v2.3/ClipStudio-' + dl.value + '?v=2.4.0')
+    ($('download').href = 'https://hova88.github.io/clip/install/v2.3/ClipStudio-' + dl.value + '?v=2.5.0')
   dl.onchange = choose
   choose()
   $('download').onclick = () => {
@@ -1160,24 +1160,88 @@ function selection() {
     }
   return params
 }
-function encode(params) {
+function encode({ batch, ...params }) {
   locked = true
   dialog(
-    params.still !== undefined ? '正在生成画面' : params.master ? '正在写入无损母版' : '正在合成',
-    '<p>正在渲染画面并混合音轨</p><progress id="progress" max="1"></progress><output id="pct"></output><button id="cancel">取消</button>'
+    batch
+      ? '正在分章导出'
+      : params.still !== undefined
+        ? '正在生成画面'
+        : params.master
+          ? '正在写入无损母版'
+          : '正在合成',
+    '<p id="exportLabel">正在渲染画面并混合音轨</p><progress id="progress" max="1"></progress><output id="pct"></output><button id="cancel">取消</button>'
   )
   const w = new Worker('./render.js', { type: 'module' })
-  let closed = false
+  const ctrl = new AbortController()
+  let closed = false,
+    queue
   cleanup = () => {
     closed = true
+    ctrl.abort()
     w.terminate()
     locked = false
   }
-  $('cancel').onclick = () => modal.close()
+  $('cancel').onclick = () => {
+    if (!queue) return modal.close()
+    const { folder, index } = queue
+    cleanup()
+    dialog('已停止分章导出', '<p id="batchStopped"></p>')
+    $('batchStopped').textContent =
+      '已保留 ' + index + ' 个完成的章节 · ' + folder.name + '。再次导出时可选择剩余章节。'
+  }
   function fail(text) {
+    if (closed || !modal.open) return
     w.terminate()
+    queue?.tidy()
+    if (queue)
+      text +=
+        ' 已完成 ' + queue.index + ' 章，保存在“' + queue.folder.name + '”。请检查本章文件后再导出剩余章节。'
     dialog('合成未完成', '<p></p>')
     $('message').firstChild.textContent = text
+  }
+  async function advance() {
+    try {
+      if (!queue) {
+        const { chapterWriter } = await import('./chapter-export.js')
+        queue = await chapterWriter(batch, params.p.fps, params.master, ctrl.signal)
+      } else if (await queue.finish()) {
+        if (closed || !modal.open) return
+        w.terminate()
+        dialog(
+          '分章导出完成',
+          '<strong id="savedName"></strong><small id="savedInfo"></small><button id="locateSaved">打开所在文件夹（系统选择器）</button><small id="savedHelp"></small>'
+        )
+        $('savedName').textContent = [batch.dir.name, queue.folder.name].filter(Boolean).join(' / ')
+        $('savedInfo').textContent =
+          params.width +
+          ' × ' +
+          params.height +
+          ' · ' +
+          queue.total +
+          (params.master ? ' 个无损 MOV' : ' 个 MP4') +
+          ' · ' +
+          queue.srt +
+          ' 份单章 SRT'
+        $('locateSaved').hidden = typeof window.showOpenFilePicker !== 'function'
+        $('locateSaved').onclick = async (e) => {
+          const button = e.currentTarget
+          try {
+            await window.showOpenFilePicker({ startIn: queue.folder })
+          } catch (error) {
+            if (button.isConnected && error.name !== 'AbortError')
+              $('savedHelp').textContent = '请在所选位置查找上方子文件夹。'
+          }
+        }
+        return
+      }
+      if (closed || !modal.open) return
+      $('exportLabel').textContent = queue.label
+      const job = await queue.start()
+      if (!closed && modal.open) w.postMessage({ ...params, ...job })
+    } catch (error) {
+      fail('未能写入分章文件，请核对保存权限和磁盘空间。' + error.message)
+    }
   }
   w.onerror = () => fail('浏览器编码失败，请尝试最新版 Chrome 或 Edge。')
   w.onmessage = ({ data }) => {
@@ -1211,6 +1275,7 @@ function encode(params) {
       return
     }
     if (data.saved) {
+      if (batch) return advance()
       w.terminate()
       // Web File System handles intentionally hide absolute paths. A native
       // picker with a file startIn opens its parent without reading a directory.
@@ -1274,12 +1339,14 @@ function encode(params) {
         params.name || 'Clip-Studio-' + Date.now() + '.mp4'
       )
     } else {
-      $('progress').value = data.progress
+      const progress = queue ? queue.progress(data.progress) : data.progress
+      $('progress').value = progress
       $('pct').textContent =
-        Math.round(100 * data.progress) + '%' + (data.bytes ? '  ·  ' + fileSize(data.bytes) : '')
+        Math.round(100 * progress) + '%' + (data.bytes ? '  ·  ' + fileSize(data.bytes) : '')
     }
   }
-  w.postMessage(params)
+  if (batch) advance()
+  else w.postMessage(params)
 }
 const studio = editor({
   pause,

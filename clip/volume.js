@@ -42,9 +42,47 @@ export function narrationRows(boxes, seam = 0) {
 }
 
 export function volumeShots(sheet, boxes, seam, mode) {
-  if (mode === 'whole' || sheet.turn || sheet.keepWhole) return [{ ...sheet }]
+  if (mode === 'whole' || sheet.keepWhole) return [{ ...sheet }]
   if (!boxes.length) return [{ ...sheet, review: true }]
   return (mode === 'group' ? narrationRows(boxes, seam) : boxes).map((crop) => ({ ...sheet, crop }))
+}
+
+// The proof and the draft always use the upright reading direction.
+// Persist the crop in original pixels' coordinates before turning the camera.
+export function readingTurn(c) {
+  const a = c.motion?.[0]?.angle ?? c.angle
+  if (!a || a % 90 || c.motion?.some((key) => key.angle !== a)) return 0
+  return ((a % 360) + 360) % 360
+}
+
+export function turnedCrop(crop, angle) {
+  if (!angle || !crop) return crop
+  const [x, y, w, h] = crop
+  const right = Math.max(0, 1 - x - w)
+  const bottom = Math.max(0, 1 - y - h)
+  switch (((angle % 360) + 360) % 360) {
+    case 90:
+      return [bottom, x, h, w]
+    case 180:
+      return [right, bottom, w, h]
+    case 270:
+      return [y, right, h, w]
+    default:
+      return crop
+  }
+}
+export function sourceCrop({ turn, crop }) {
+  return turnedCrop(crop, -turn)
+}
+
+// Only sample width outliers. A bright, almost empty separator or colophon
+// stays in the gallery and in the book, but not in the suggested rotations.
+export function sparseLeaf({ data }) {
+  let ink = 0
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] >= 32 && Math.min(data[i], data[i + 1], data[i + 2]) < 230) ink++
+  }
+  return ink < (data.length / 4) * 0.075
 }
 
 // A width outlier is only a review suggestion. Never assume the page is

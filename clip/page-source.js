@@ -256,6 +256,24 @@ export async function rasterPage(file, n = 1, options = {}) {
     return photoBitmap(book.image(n), size, box, w, h)
   })
 }
+// Consumes an ImageBitmap. The book and its cached full-resolution source
+// remain unchanged, including when a panel is saved as an upright PNG.
+export function uprightBitmap(bitmap, turn) {
+  if (!turn) return bitmap
+  try {
+    const { width, height } = bitmap
+    const canvas = turn === 180 ? new OffscreenCanvas(width, height) : new OffscreenCanvas(height, width)
+    const ctx = canvas.getContext('2d')
+    if (turn === 180) ctx.setTransform(-1, 0, 0, -1, width, height)
+    else if (turn === 270) ctx.setTransform(0, -1, 1, 0, 0, width)
+    else ctx.setTransform(0, 1, -1, 0, height, 0)
+    ctx.drawImage(bitmap, 0, 0)
+    return canvas.transferToImageBitmap()
+  } finally {
+    bitmap.close()
+  }
+}
+
 export async function pagePng(bitmap) {
   const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
   canvas.getContext('bitmaprenderer').transferFromImageBitmap(bitmap)

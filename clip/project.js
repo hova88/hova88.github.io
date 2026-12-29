@@ -7,10 +7,14 @@ import { validJoin } from './spread.js'
 import { fields } from './style-tools.js'
 import { adjustments } from './color.js'
 
+const sources = (c) => (c.spread ? [c.asset, c.spread.asset] : [c.asset])
+const mediaClips = (p) => p.clips.filter((c) => !letters(c) && !c.gap)
+export function projectIds(p) {
+  return [...new Set(mediaClips(p).flatMap(sources))]
+}
 export function serialize(p, assets) {
-  const media = p.clips.filter((c) => !letters(c) && !c.gap)
-  const sources = (c) => (c.spread ? [c.asset, c.spread.asset] : [c.asset])
-  const ids = [...new Set(media.flatMap(sources))]
+  const media = mediaClips(p)
+  const ids = projectIds(p)
   const indices = new Map(ids.map((id, i) => [id, i]))
   const stills = new Set(media.filter((c) => c.still).flatMap(sources))
   const list = ids.map((id) => {

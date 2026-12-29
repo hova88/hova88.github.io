@@ -24,6 +24,26 @@ export function captionRange(cues, from, to) {
     })
 }
 
+// A numeric prefix keeps order stable even for duplicate or empty marker
+// names. Reserve space for extensions, including on filesystems using UTF-8.
+export function chapterJobs(parts, from, to) {
+  const pad = Math.max(2, String(parts.length).length)
+  return parts.flatMap((part, i) => {
+    const a = Math.max(part.from, from)
+    const b = Math.min(part.to, to)
+    if (b <= a) return []
+    const label = Array.from(part.name.replace(/[\\/:*?"<>|\x00-\x1f]/g, '-'))
+      .slice(0, 48)
+      .join('')
+      .trim()
+      .replace(/[. ]+$/, '')
+    const prefix = String(i + 1).padStart(pad, '0')
+    const clean = label.replace(new RegExp('^' + prefix + '\\s+'), '')
+    const name = prefix + (clean ? ' ' + clean : '')
+    return [{ from: a, to: b, name }]
+  })
+}
+
 // First cue that has not ended yet. This includes the next line in a pause.
 export function upcoming(cues, frame) {
   let lo = 0,

@@ -1,7 +1,7 @@
 // Work on the bounded proof, never the full-resolution book. The summed area
 // table lets us test gutters within a column even if a tall neighbouring
 // panel crosses every horizontal divider in that column.
-function inkTable({ width, height, data }) {
+function inkTable({ width, height, data }, rotated) {
   const pitch = width + 1
   const table = new Uint32Array(pitch * (height + 1))
   const histogram = new Uint32Array(256)
@@ -16,7 +16,10 @@ function inkTable({ width, height, data }) {
   let white = 255,
     count = 0
   while (white > 220 && (count += histogram[white]) < paper.length * 0.025) white--
-  const threshold = white - 15
+  // A sideways spread has two pages compressed into the same scan width.
+  // Its pale hairline gutters lose contrast during downsampling. Still require
+  // solid flanking strokes, so a faint fold alone cannot split a panorama.
+  const threshold = rotated ? Math.max(200, white - 44) : white - 15
   for (let y = 0; y < height; y++) {
     let sum = 0
     for (let x = 0; x < width; x++) {
@@ -32,14 +35,14 @@ function inkTable({ width, height, data }) {
 // Rectangles have exclusive right and bottom edges. Split on full horizontal
 // rules first, then read columns in the chosen direction. Repeat within each
 // child, so a panel spanning several rows is emitted only once.
-export function detectPanels(image, { seam = 0, rtl = true, layout = 'auto' } = {}) {
+export function detectPanels(image, { seam = 0, rtl = true, layout = 'auto', rotated = false } = {}) {
   const { width, height } = image
   if (width < 24 || height < 24) return []
-  const ink = inkTable(image)
+  const ink = inkTable(image, rotated)
   const fold = Math.round(width * seam)
   const scale = Math.min(height, fold ? Math.max(fold, width - fold) : width)
   const minimum = Math.max(6, Math.round(scale * 0.065))
-  const minGap = Math.max(2, Math.round(scale * 0.004))
+  const minGap = Math.max(2, Math.round(scale * (rotated ? 0.0027 : 0.004)))
   const reach = Math.max(3, Math.round(scale * 0.014))
   const ordered = (parts) => (rtl ? parts.reverse() : parts)
   function trim({ x, y, r, b }) {

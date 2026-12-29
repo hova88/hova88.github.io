@@ -15,7 +15,8 @@ export function validJoin(s) {
   )
 }
 export const joinKey = (s) => [s.left, s.right, s.shift, +s.match].join(',')
-export const sheetKey = (s) => (s.m ? [s.n, s.m, joinKey(s)].join(':') : String(s.n))
+export const sheetKey = (s) =>
+  s.m ? [s.n, s.m, joinKey(s)].join(':') : String(s.n) + (s.turn ? ':' + s.turn : '')
 export function pairPages(pages, paired, reverse, settings) {
   const out = []
   for (let i = 0; i < pages.length; i++) {

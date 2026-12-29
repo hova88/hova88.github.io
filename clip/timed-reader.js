@@ -1,7 +1,7 @@
 import { timecode, clamp } from './time.js'
 import { sections, upcoming } from './sections.js'
 import { length, end } from './model.js'
-import { spokenLines } from './narration.js'
+import { spokenLines, punchPlan } from './narration.js'
 import { node } from './ui.js'
 const $ = (id) => document.getElementById(id)
 
@@ -15,7 +15,7 @@ export function promptLines(cues, script) {
     : cues.map((c) => c.text)
 }
 
-export function timedReader({ p, cues, origin, change, monitor, status }) {
+export function timedReader({ p, cues, selection = [], origin, change, monitor, status }) {
   const toggle = $('timedMode'),
     range = $('timedRange'),
     stop = $('timedStop')
@@ -25,12 +25,20 @@ export function timedReader({ p, cues, origin, change, monitor, status }) {
     home = $('timedHome')
   const paper = $('timedPaper'),
     body = $('timedLines')
+  const pick = $('timedPick'),
+    span = $('pickSpan'),
+    info = $('pickInfo')
+  const first = $('pickFirst'),
+    last = $('pickLast')
+  first.max = last.max = Math.max(1, cues.length)
+  let chosen, savedStart
   const total = length(p),
     parts = sections(p)
   const segments = [
     { from: origin, to: parts.find((r) => r.to > origin)?.to || total, name: '播放头' },
     ...(parts.length ? parts : origin ? [{ from: 0, to: total, name: '片头' }] : [])
   ]
+  const mainPicture = p.clips.some((c) => c.track === 'V1')
   let enabled = false,
     phase = 'ready',
     lines,
@@ -39,41 +47,47 @@ export function timedReader({ p, cues, origin, change, monitor, status }) {
     current = -1,
     stamp,
     raf
-  const section = () => segments[+range.value]
-  const bound = () => (stop.checked ? section().to : total)
+  const section = () => chosen || segments[+range.value]
+  const bound = () => (chosen || stop.checked ? section().to : total)
   const tc = (f) => timecode(f, p.fps)
   const step = (f) => {
     frame = clamp(f, 0, Math.max(0, total - 1))
-    const i = upcoming(cues, frame)
+    const i = chosen ? clamp(upcoming(cues, frame), chosen.first, chosen.last) : upcoming(cues, frame)
     const active = cues[i]?.at <= frame
     const cue = cues[i],
       gap = cue && !active ? cue.at - frame : 0
-    const stopAt = phase === 'review' ? total : bound()
+    const stopAt = phase === 'review' && !chosen ? total : bound()
     const done = frame >= stopAt
     const key = [i, active, phase, done, stopAt, frame === section().from].join()
     if (stamp !== key) {
       current = i
       stamp = key
       const ready = phase === 'ready'
-      prev.disabled = !ready || i <= 0 || end(cues[i - 1]) <= section().from
+      prev.disabled = !ready || i <= 0 || (!chosen && end(cues[i - 1]) <= section().from)
       const nextLine = cues[active ? i + 1 : i]
-      next.disabled = !ready || !nextLine || nextLine.at >= bound()
+      next.disabled = !ready || !nextLine || (!chosen && nextLine.at >= bound())
       home.disabled = !ready || frame === section().from
       $('timedCount').textContent = Math.min(cues.length, i + 1) + ' / ' + cues.length
       body.replaceChildren()
       for (let j = Math.max(0, i - 1); j < Math.min(cues.length, i + 7); j++) {
-        if (cues[j].at >= stopAt) break
+        if (!chosen && cues[j].at >= stopAt) break
         const row = node('p', j < i ? 'past' : j === i ? (active ? 'speaking' : 'soon') : '', lines[j])
         row.dataset.index = j
-        if (ready && end(cues[j]) > section().from) {
+        if (chosen && (j < chosen.first || j > chosen.last)) row.className = 'past'
+        if (ready && (chosen || end(cues[j]) > section().from)) {
           row.tabIndex = 0
           row.setAttribute('role', 'button')
-          row.title = '定位到 ' + tc(Math.max(section().from, cues[j].at))
-          row.onclick = () => go(cues[j].at)
+          row.title = chosen
+            ? '仅补第 ' + (j + 1) + ' 句 · Shift 连选'
+            : '定位到 ' + tc(Math.max(section().from, cues[j].at))
+          row.onclick = (event) => {
+            if (!chosen) return go(cues[j].at)
+            choose(j, event.shiftKey ? chosen.first : j)
+          }
           row.onkeydown = (event) => {
             if (event.key === 'Enter' || event.key === ' ') {
               event.preventDefault()
-              row.click()
+              row.onclick(event)
             }
           }
         }
@@ -97,12 +111,68 @@ export function timedReader({ p, cues, origin, change, monitor, status }) {
     step(start)
     monitor(start, false)
   }
+  function choose(a, b) {
+    const lo = clamp(Math.min(a, b), 0, cues.length - 1)
+    const hi = clamp(Math.max(a, b), lo, cues.length - 1)
+    chosen = { from: cues[lo].at, to: end(cues[hi]), first: lo, last: hi }
+    first.value = lo + 1
+    last.value = hi + 1
+    const spec = punchPlan(p, chosen)
+    info.textContent = spec.error || spec.description
+    info.classList.toggle('error', !!spec.error)
+    $('pickLength').textContent = ((chosen.to - chosen.from) / p.fps).toFixed(2) + ' 秒'
+    stamp = undefined
+    setState('ready')
+    go(chosen.from)
+    status(spec.error || '点句子单选，Shift 连选。录音到末句自动停止，试听确认后才会写入。', !!spec.error)
+  }
+  function fieldsChanged(e) {
+    const a = +first.value - 1,
+      b = +last.value - 1
+    if (!first.value || !last.value || !first.validity.valid || !last.validity.valid || a > b) {
+      const resolved = e.target === last ? b : a
+      if (Number.isInteger(resolved) && resolved >= 0 && resolved < cues.length)
+        return choose(resolved, resolved)
+      first.value = chosen.first + 1
+      last.value = chosen.last + 1
+      return status('请输入 1 到 ' + cues.length + ' 之间的字幕编号。', true)
+    }
+    choose(a, b)
+  }
+  first.onchange = last.onchange = fieldsChanged
+  for (const input of [first, last])
+    input.onkeydown = (e) => {
+      if (e.key === 'Enter') input.blur()
+    }
+  pick.onclick = () => {
+    if (!enabled || phase !== 'ready') return
+    if (chosen) {
+      chosen = undefined
+      stamp = undefined
+      setState('ready')
+      go(savedStart)
+      return status('已退出补录，回到原提词位置。')
+    }
+    savedStart = start
+    const i = Math.min(upcoming(cues, start), cues.length - 1)
+    const ids = selection.map((c) => cues.indexOf(c)).filter((n) => n >= 0)
+    const contiguous = ids.length && ids.at(-1) - ids[0] + 1 === ids.length
+    choose(contiguous ? ids[0] : i, contiguous ? ids.at(-1) : i)
+    if (ids.length && !contiguous) status('所选字幕不连续。已取当前一句，请确认连续的起止编号。')
+  }
   const setState = (key) => {
     phase = key
     toggle.disabled = key !== 'ready'
     paper.hidden = $('timedBar').hidden = !enabled
     $('timedActions').hidden = !enabled || key !== 'ready'
+    info.hidden = !enabled || !chosen || key === 'review'
     if (!enabled) return
+    pick.hidden = !mainPicture || key !== 'ready'
+    pick.setAttribute('aria-pressed', !!chosen)
+    pick.textContent = chosen ? '退出补录' : '选句补录'
+    span.hidden = !chosen
+    first.disabled = last.disabled = key !== 'ready'
+    range.hidden = stop.parentNode.hidden = !!chosen
     $('voiceScript').hidden = $('readFlow').hidden = true
     $('loadText').disabled = $('fromCC').disabled = true
     range.disabled = stop.disabled = key !== 'ready'
@@ -112,6 +182,10 @@ export function timedReader({ p, cues, origin, change, monitor, status }) {
   }
   const set = (on) => {
     enabled = on
+    if (!on && chosen) {
+      chosen = undefined
+      start = savedStart
+    }
     toggle.setAttribute('aria-pressed', String(enabled))
     if (on) {
       if ($('cueMode').getAttribute('aria-pressed') === 'true') $('cueMode').click()
@@ -162,8 +236,9 @@ export function timedReader({ p, cues, origin, change, monitor, status }) {
     go(start >= bound() ? section().from : start)
     status(stop.checked ? '录到 ' + tc(bound()) + ' 自动停止。' : '手动停止，可连续录制多段。')
   }
-  prev.onclick = () => go(cues[current - 1].at)
-  next.onclick = () => go(cues[cues[current].at <= frame ? current + 1 : current].at)
+  prev.onclick = () => (chosen ? choose(current - 1, current - 1) : go(cues[current - 1].at))
+  next.onclick = () =>
+    chosen ? choose(current + 1, current + 1) : go(cues[cues[current].at <= frame ? current + 1 : current].at)
   home.onclick = () => go(section().from)
   function finish() {
     cancelAnimationFrame(raf)
@@ -191,7 +266,7 @@ export function timedReader({ p, cues, origin, change, monitor, status }) {
   }
   return {
     init() {
-      if (cues.length >= 20 && !p.demo && parts.length && p.script?.trim()) set(true)
+      if (selection.length || (cues.length >= 20 && !p.demo && parts.length && p.script?.trim())) set(true)
     },
     get enabled() {
       return enabled
@@ -199,8 +274,24 @@ export function timedReader({ p, cues, origin, change, monitor, status }) {
     get at() {
       return enabled ? start : origin
     },
+    get pick() {
+      return enabled ? chosen : undefined
+    },
+    countIn(seconds) {
+      if (!enabled || !chosen || seconds <= 0) return
+      const zero = performance.now()
+      function tick(now) {
+        if (phase !== 'counting' || !paper.isConnected) return
+        const remaining = Math.max(0, seconds - Math.max(0, now - zero) / 1000)
+        const cursor = Math.max(0, start - Math.ceil(remaining * p.fps))
+        step(cursor)
+        monitor(cursor, cursor > 0)
+        if (remaining) raf = requestAnimationFrame(tick)
+      }
+      raf = requestAnimationFrame(tick)
+    },
     get until() {
-      return enabled && stop.checked ? (bound() - start) / p.fps : undefined
+      return enabled && (chosen || stop.checked) ? (bound() - start) / p.fps : undefined
     },
     step(f) {
       if (enabled) step(f)

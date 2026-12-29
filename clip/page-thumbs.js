@@ -1,4 +1,4 @@
-import { rasterPage } from './page-source.js'
+import { rasterPage, uprightBitmap } from './page-source.js'
 
 // One low-resolution poster per page, shared by the book strip and the
 // timeline. Don't retain large file URLs as background images for hundreds
@@ -8,9 +8,9 @@ const urls = new Map(),
   files = new WeakMap()
 let counter = 0,
   running = 0
-function key(file, n, crop) {
+function key(file, n, crop, turn = 0) {
   if (!files.has(file)) files.set(file, ++counter)
-  return [files.get(file), n, ...(crop || [])].join('-')
+  return [files.get(file), n, turn, ...(crop || [])].join('-')
 }
 // Reuse the decoded page under the pointer until the monitor render is ready.
 // Keep only small posters here (at most 48 x 248 x 248 pixels). URL hits for
@@ -63,12 +63,12 @@ export function draftPage(file, page, crop) {
   remember(id, tile)
   return tile
 }
-async function make(file, page, crop) {
-  const id = key(file, page, crop)
+async function make(file, page, crop, turn) {
+  const id = key(file, page, crop, turn)
   if (urls.has(id)) return urls.get(id)
   if (!pending.has(id)) {
     const job = (async () => {
-      const image = await rasterPage(file, page, { edge: 248, box: crop })
+      const image = uprightBitmap(await rasterPage(file, page, { edge: 248, box: crop }), turn)
       const canvas = new OffscreenCanvas(image.width, image.height)
       canvas.getContext('bitmaprenderer').transferFromImageBitmap(image)
       const blob = await canvas.convertToBlob({ type: 'image/webp', quality: 0.84 })
@@ -113,8 +113,8 @@ function pump() {
     if (!el.isConnected) continue
     io.unobserve(el)
     running++
-    const { file, page, crop } = el.thumbRef
-    make(file, page, crop)
+    const { file, page, crop, turn } = el.thumbRef
+    make(file, page, crop, turn)
       .then((url) => {
         if (el.isConnected) {
           show(el, url)
@@ -133,14 +133,14 @@ function pump() {
       })
   }
 }
-export function observePage(el, file, page, crop) {
-  const cached = urls.get(key(file, page, crop))
+export function observePage(el, file, page, crop, turn) {
+  const cached = urls.get(key(file, page, crop, turn))
   el.alt = ''
   el.draggable = false
   if (cached) show(el, cached)
   else {
     el.classList.add('loadingPage')
-    el.thumbRef = { file, page, crop }
+    el.thumbRef = { file, page, crop, turn }
     io.observe(el)
   }
 }

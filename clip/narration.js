@@ -34,6 +34,70 @@ export function takePlan(p, seconds, pos, extend = false) {
   }
 }
 
+// Half-open, frame-accurate replacement on A4 only. The plan never mutates
+// the live sequence. Allocate IDs for split tails only when it is accepted.
+export function punchPlan(p, { from, to }, take) {
+  const frames = to - from
+  if (
+    !Number.isSafeInteger(from) ||
+    !Number.isSafeInteger(to) ||
+    from < 0 ||
+    frames < 1 ||
+    to > 604800 * p.fps ||
+    !mainCuts(p).length
+  )
+    return { error: '请选择画面内的起止字幕。' }
+  const affected = p.clips.filter((c) => c.track === 'A4' && c.at < to && end(c) > from)
+  const before = affected.filter((c) => c.at < from).length
+  const after = affected.filter((c) => end(c) > to).length
+  const impact = { pos: from, stop: to, frames, affected, before, after }
+  if (p.clips.length + 1 - affected.length + before + after > 6000)
+    return { ...impact, error: '补录后超过 6000 个片段，请先整理时间线。' }
+  if (
+    take &&
+    (!Number.isFinite(take.rate) ||
+      take.rate <= 0 ||
+      take.samples !== Math.floor((frames / p.fps) * take.rate + 1e-7))
+  )
+    return { ...impact, error: '本次录音未覆盖所选范围，原声保留。请重录或单独保存 WAV。' }
+  const where = timecode(from, p.fps) + ' → ' + timecode(to, p.fps)
+  const what = affected.length
+    ? '仅替换此范围内 ' + affected.length + ' 段口播的重叠部分，前后保留。'
+    : '写入 A4 空位，其他轨道不变。'
+  return { ...impact, description: where + ' · ' + what }
+}
+
+export function punchRemainder(p, plan, nextId) {
+  if (plan.error || !plan.affected?.length) return p.clips
+  const { pos, stop, affected } = plan
+  const cut = new Set(affected)
+  const kept = []
+  for (const c of p.clips) {
+    if (!cut.has(c)) {
+      kept.push(c)
+      continue
+    }
+    if (c.at < pos) {
+      const left = { ...c, len: pos - c.at }
+      if (c.fadeOut) left.fadeTail = (c.fadeTail || 0) + end(c) - pos
+      kept.push(left)
+    }
+    if (end(c) > stop) {
+      const offset = stop - c.at
+      const right = {
+        ...c,
+        id: c.at < pos ? nextId() : c.id,
+        at: stop,
+        len: end(c) - stop,
+        src: c.src + offset / p.fps
+      }
+      if (c.fadeIn) right.fadeHead = (c.fadeHead || 0) + offset
+      kept.push(right)
+    }
+  }
+  return kept
+}
+
 export const spokenLines = (script) =>
   script
     .split(/\r?\n/)

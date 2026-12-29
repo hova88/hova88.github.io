@@ -1084,6 +1084,33 @@ dialog::backdrop {
 #message #withCC label {
   font-size: 12px;
 }
+#batchOptions {
+  padding: 10px 12px;
+  background: #20212a;
+  border: 1px solid #3b3b47;
+  border-radius: 6px;
+}
+#batchOptions .row label {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+#batchOptions .row select {
+  min-width: 0;
+  width: 0;
+  flex: 1;
+}
+#batchCaptions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--soft);
+  padding-top: 7px;
+  font-size: 12px;
+}
 #withCC #saveSRT {
   width: auto;
   height: 27px;
@@ -2293,4 +2320,28 @@ dialog::backdrop {
   #shotBrowser .guideFooter small {
     display: none;
   }
+}
+
+#kitProject {
+  min-width: 0;
+  max-width: 82%;
+}
+#kitInfo,
+#kitStatus,
+.kitSummary {
+  overflow-wrap: anywhere;
+}
+#kitList {
+  font-size: 12px;
+  overflow: auto;
+  max-height: 28vh;
+}
+#kitList summary {
+  cursor: pointer;
+  padding-block: 5px;
+}
+#kitList > div {
+  padding: 4px 0;
+  overflow-wrap: anywhere;
+  color: var(--soft);
 }

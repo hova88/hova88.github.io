@@ -1,8 +1,8 @@
 import { shotGuide } from './shot-guide.js'
-import { sections, captionRange } from './sections.js'
+import { sections, captionRange, chapterJobs } from './sections.js'
 import { trackWindow, overview } from './timeline-view.js'
 import { node, button } from './ui.js'
-import { takePlan } from './narration.js'
+import { takePlan, punchRemainder } from './narration.js'
 import { voiceDialog, takeLibrary } from './voice.js'
 import { saveTake, loadTake, saveNarrationFolder } from './recording.js'
 import { cameraControls } from './camera-ui.js'
@@ -12,6 +12,7 @@ import { alignment, sheetAsset } from './spread.js'
 import { matteOptions } from './page-matte.js'
 import { pageShelf } from './books.js'
 import { referenceIndex, droppedDirectory } from './folders.js'
+import { readingTurn } from './volume.js'
 import { observePage, releaseThumbs } from './page-thumbs.js'
 import { isBook, isImage, pageSize, knownSize, describeBook, paperSize } from './page-source.js'
 import { applyCamera, poseAt, writePose, pageLabel, zoomPose, turnToFit } from './motion.js'
@@ -38,7 +39,9 @@ import { fields, colors, identical, protect, setEffect } from './style-tools.js'
 import { waves } from './waves.js'
 import { peakMax, peakBetween } from './voice-wave.js'
 import { shots, sampleFile, poster } from './reel.js'
-import { serialize, parseProject, matches, extract } from './project.js'
+import { isZip, isProject } from './kit.js'
+import { readKit, projectsIn, projectChoices, expand, portable } from './kit-ui.js'
+import { serialize, projectIds, parseProject, matches, extract } from './project.js'
 import { transcript, downloadText } from './transcript.js'
 import { inRange, sidecarMatches, isSidecar, asSrt } from './subtitles.js'
 import {
@@ -861,6 +864,7 @@ export function editor(host) {
     $('lines').querySelector('.dropTarget')?.classList.remove('dropTarget')
   }
   const books = pageShelf({
+    imports,
     project: () => seq,
     stop,
     host,
@@ -1589,6 +1593,7 @@ export function editor(host) {
       seq.clips.push({ id: ++uid, track: 'V1', gap: true, at: 0, len: plan.stop })
     }
     if (plan.extend) mainCuts(seq).at(-1).len += plan.extend
+    if (plan.affected?.length) seq.clips = punchRemainder(seq, plan, () => ++uid)
     const clip = entry(a, 'A4', plan.pos, plan.frames)
     seq.clips.push(clip)
     for (const cue of plan.cues || [])
@@ -1601,9 +1606,11 @@ export function editor(host) {
     openPane('audio')
     ensureVisible()
     toast(
-      take.cached
-        ? '口播已加入 A4，原始 WAV 可在录音库中另存。'
-        : '口播已加入 A4。请在检查器保存 WAV，便于重开工程。'
+      plan.affected?.length
+        ? '已替换选定范围的 A4 口播，可撤销。原录音文件不变。'
+        : take.cached
+          ? '口播已加入 A4，原始 WAV 可在录音库中另存。'
+          : '口播已加入 A4。请在检查器保存 WAV，便于重开工程。'
     )
   }
   $('takeLibrary').onclick = () => {
@@ -1641,6 +1648,7 @@ export function editor(host) {
     let observer
     voiceDialog({
       p: seq,
+      selection: subtitleSelection(),
       at,
       dialog: host.dialog,
       monitor(root, target, playing) {
@@ -1722,6 +1730,7 @@ export function editor(host) {
       const files = await source
       if ($('modal').open) return
       $('toast').hidden = true
+      if (files.some(isProject)) return imports(files, true)
       if (comicMode || pane === 'books') return books.folder(files)
       return imports(files, true)
     } catch {
@@ -1729,7 +1738,19 @@ export function editor(host) {
     }
   }
   async function imports(list, folder = false, graphic = false) {
-    const files = [...list]
+    let files = [...list]
+    const zipped = !folder && files.some(isZip)
+    if (zipped || files.some(isProject)) {
+      stop()
+      host.pause()
+      if (zipped) {
+        files = await readKit(host, files)
+        if (!files) return
+      }
+      const choices = projectsIn(files)
+      if (choices.length) return openSaved(choices, files)
+      if (zipped) $('modal').close()
+    }
     const audio = files.filter(
       (f) => f.type.startsWith('audio/') || /\.(wav|mp3|flac|ogg|aac|m4a|opus)$/i.test(f.name)
     )
@@ -2891,6 +2912,8 @@ export function editor(host) {
           dialog: host.dialog,
           ratio: size[0] / size[1],
           apply: (rect, detail) => {
+            const turn = readingTurn(c)
+            const paper = turn && knownSize(sheet.file, c.page)
             let dest = c
             if (detail) {
               const from = clamp(at, c.at, end(c) - 1)
@@ -2923,8 +2946,10 @@ export function editor(host) {
               change()
               if (at < c.at || at >= end(c)) at = c.at
             }
+            if (paper && !detail) turnToFit(dest, -turn, size, paper)
             if (rect[2] === 1 && rect[3] === 1) delete dest.crop
             else dest.crop = rect
+            if (paper) turnToFit(dest, turn, size, paper)
             refresh()
           }
         })
@@ -3219,7 +3244,7 @@ export function editor(host) {
         const count = clamp(Math.round(pixels / 82), 1, 24)
         for (let i = 0; i < count; i++) {
           const img = node('img', 'pageThumb')
-          observePage(img, sheetAsset(assets, c).file, c.page, c.crop)
+          observePage(img, sheetAsset(assets, c).file, c.page, c.crop, readingTurn(c))
           frames.append(img)
         }
         el.prepend(frames)
@@ -3749,6 +3774,23 @@ export function editor(host) {
       }
       $('emptyProject').onclick = clear
     }
+    $('saveKit').disabled = !canSave()
+    $('saveKit').onclick = () => {
+      const sources = projectIds(seq).map((i) => assets[i].original || assets[i].file)
+      const subs = seq.clips.filter((c) => c.track === 'CC')
+      try {
+        portable(
+          host,
+          outputName(),
+          projectJson(),
+          sources,
+          seq.script,
+          subs.length ? asSrt(subs, seq.fps) : ''
+        )
+      } catch (error) {
+        toast(error.message)
+      }
+    }
     $('saveProject').disabled = !canSave()
     $('saveProject').onclick = () => {
       $('modal').close()
@@ -3814,180 +3856,230 @@ export function editor(host) {
       }
     }
     $('loadProject').onclick = () => $('projectFile').click()
-    $('projectFile').onchange = async (e) => {
-      const f = e.target.files[0]
-      if (!f) return
-      try {
-        if (f.size > 12e6) throw Error('工程文件过大')
-        const saved = parseProject(await f.text())
-        host.dialog(
-          '关联工程素材',
-          '<p id="missing"></p><button id="pickRefs">从本机选择原素材</button><input type="file" id="refs" multiple hidden><button id="pickRefFolder">按文件夹批量关联</button><input type="file" id="refFolder" webkitdirectory multiple hidden><button id="restore" class="primary">载入时间线</button><div id="restoreStatus"></div>'
+    $('projectFile').onchange = (e) => {
+      const files = [...e.target.files]
+      e.target.value = ''
+      if (!files.length) return
+      if (files.some(isZip) || files.some(isProject)) return imports(files)
+      return openSaved(files, files)
+    }
+  }
+  async function openSaved(choices, supplied, f = choices[0]) {
+    try {
+      if (f.size > 12e6) throw Error('工程文件过大')
+      const saved = parseProject(await f.text())
+      host.dialog(
+        '关联工程素材',
+        '<p id="missing"></p><button id="pickRefs">从本机选择原素材</button><input type="file" id="refs" multiple hidden><button id="pickRefFolder">按文件夹批量关联</button><input type="file" id="refFolder" webkitdirectory multiple hidden><button id="restore" class="primary">载入时间线</button><div id="restoreStatus"></div>'
+      )
+      const refs = referenceIndex([...saved.assets, ...(saved.project.selections || [])])
+      refs.add(assets.filter((a) => a.visible).map((a) => a.file))
+      refs.add(supplied)
+      const { project: p } = saved
+      const overview = node('p', 'kitSummary')
+      overview.textContent =
+        (p.name || f.name) +
+        ' · ' +
+        mainCuts(p).length +
+        ' 镜 · ' +
+        p.clips.filter((c) => c.track === 'CC').length +
+        ' 条字幕 · ' +
+        p.width +
+        ' × ' +
+        p.height
+      $('message').prepend(overview)
+      const abort = new AbortController()
+      $('modal').addEventListener('close', () => abort.abort(), { once: true })
+      projectChoices(choices, f, (choice) => {
+        abort.abort()
+        openSaved(choices, supplied, choice)
+      })
+      const find = refs.find
+      function showMissing() {
+        const missing = new Set(
+          saved.assets
+            .filter((a) => !a.demo && !find(a))
+            .map((a) => [a.folder, a.name].filter(Boolean).join(' / '))
         )
-        const refs = referenceIndex([...saved.assets, ...(saved.project.selections || [])])
-        refs.add(assets.filter((a) => a.visible).map((a) => a.file))
-        const abort = new AbortController()
-        $('modal').addEventListener('close', () => abort.abort(), { once: true })
-        const find = refs.find
-        function showMissing() {
-          const missing = new Set(
-            saved.assets
-              .filter((a) => !a.demo && !find(a))
-              .map((a) => [a.folder, a.name].filter(Boolean).join(' / '))
-          )
-          const extra = new Set(
-            (saved.project.selections || [])
-              .filter((pin) => !find(pin) && !saved.assets.some((ref) => matches(pin, ref)))
-              .map((pin) => pin.name)
-          )
-          const names = (list) =>
-            [...list].slice(0, 5).join('、') + (list.size > 5 ? ' 等 ' + list.size + ' 个文件' : '')
-          const hint = missing.size ? '请关联 ' + names(missing) + '。' : ''
-          $('missing').textContent =
-            hint +
-            (extra.size
-              ? '候选原片可稍后关联 · ' + names(extra)
-              : missing.size
-                ? ''
-                : '素材已就绪。载入后可撤销以返回原时间线。')
-          $('restore').textContent = saved.project.clips.length
-            ? '载入时间线'
-            : saved.project.script
-              ? '载入文稿'
-              : '载入选段夹'
-          $('restore').disabled = missing.size > 0
-          $('pickRefs').hidden = $('pickRefFolder').hidden = !missing.size && !extra.size
-        }
-        $('pickRefs').onclick = () => $('refs').click()
-        $('pickRefFolder').onclick = () => $('refFolder').click()
-        $('refFolder').onchange = $('refs').onchange = (e) => {
-          refs.add(e.target.files)
-          e.target.value = ''
-          showMissing()
-        }
-        showMissing()
-        const takes = saved.assets.filter((a) => a.take && !find(a))
-        if (takes.length) {
-          $('restoreStatus').textContent = '正在查找本机录音…'
-          const found = await Promise.all(takes.map(loadTake))
+        const extra = new Set(
+          (saved.project.selections || [])
+            .filter((pin) => !find(pin) && !saved.assets.some((ref) => matches(pin, ref)))
+            .map((pin) => pin.name)
+        )
+        const names = (list) =>
+          [...list].slice(0, 5).join('、') + (list.size > 5 ? ' 等 ' + list.size + ' 个文件' : '')
+        const hint = missing.size ? '请关联 ' + names(missing) + '。' : ''
+        $('missing').textContent =
+          hint +
+          (extra.size
+            ? '候选原片可稍后关联 · ' + names(extra)
+            : missing.size
+              ? ''
+              : '素材已就绪。载入后可撤销以返回原时间线。')
+        $('restore').textContent = saved.project.clips.length
+          ? '载入时间线'
+          : saved.project.script
+            ? '载入文稿'
+            : '载入选段夹'
+        $('restore').disabled = missing.size > 0
+        $('pickRefs').hidden = $('pickRefFolder').hidden = !missing.size && !extra.size
+        $('pickRefs').textContent = saved.assets.some((a) => a.book && !find(a))
+          ? '选择原书或整组 Clip 分包'
+          : '从本机选择原素材'
+      }
+      $('pickRefs').onclick = () => $('refs').click()
+      $('pickRefFolder').onclick = () => $('refFolder').click()
+      $('refFolder').onchange = $('refs').onchange = async (e) => {
+        const selected = [...e.target.files]
+        const zipped = e.target.id === 'refs' && selected.some(isZip)
+        e.target.value = ''
+        if (!selected.length) return
+        const status = $('restoreStatus')
+        $('pickRefs').disabled = $('pickRefFolder').disabled = true
+        try {
+          if (zipped) status.textContent = '正在校验本机分包…'
+          const local = zipped
+            ? await expand(
+                selected,
+                (n, name) => {
+                  status.textContent = n + '% · ' + name
+                },
+                abort.signal
+              )
+            : selected
           if (abort.signal.aborted) return
-          refs.add(found.filter(Boolean))
-          $('restoreStatus').textContent = found.every(Boolean)
-            ? '已关联 ' + takes.length + ' 条本机录音。'
-            : '未找到的录音请手动关联原始 WAV。'
+          refs.add(local)
+          status.textContent = ''
           showMissing()
+          if ($('restore').disabled) status.textContent = '请继续选择缺少的素材，核对文件名与大小。'
+        } catch (err) {
+          if (!abort.signal.aborted) status.textContent = err.message
+        } finally {
+          if (!abort.signal.aborted) $('pickRefs').disabled = $('pickRefFolder').disabled = false
         }
-        $('restore').onclick = async () => {
-          $('restore').disabled = true
-          const files = []
-          try {
-            startup?.abort()
-            for (const ref of saved.assets) {
-              if (abort.signal.aborted) return
-              let original = find(ref)
-              if (ref.demo) {
-                original = original || (await sampleFile(ref.name, abort.signal))
-              }
-              let file = original
-              if (ref.book) {
-                $('restoreStatus').textContent = '核对书页 · ' + ref.name
-                const source = await describeBook(file)
-                if (source.pages !== ref.pages || source.kind !== ref.book) throw Error('卷册页数不符。')
-              }
-              if (ref.offset !== null) {
-                $('restoreStatus').textContent = '正在使用本地引擎还原 ' + ref.name
-                file = await extract(original, ref, abort.signal)
-              }
-              files.push({ file, original })
-            }
+      }
+      showMissing()
+      const takes = saved.assets.filter((a) => a.take && !find(a))
+      if (takes.length) {
+        $('restoreStatus').textContent = '正在查找本机录音…'
+        const found = await Promise.all(takes.map(loadTake))
+        if (abort.signal.aborted) return
+        refs.add(found.filter(Boolean))
+        $('restoreStatus').textContent = found.every(Boolean)
+          ? '已关联 ' + takes.length + ' 条本机录音。'
+          : '未找到的录音请手动关联原始 WAV。'
+        showMissing()
+      }
+      $('restore').onclick = async () => {
+        $('restore').disabled = true
+        const files = []
+        try {
+          startup?.abort()
+          for (const ref of saved.assets) {
             if (abort.signal.aborted) return
-            checkpoint(true)
-            const mapping = saved.assets.map((a, i) => {
-              const { file, original } = files[i]
-              const item = assetFor(file, {
-                name: original.name,
-                demo: a.demo,
-                visible: true,
-                music: a.music,
-                image: a.image,
-                book: a.book,
-                pages: a.pages,
-                take: a.take,
-                audio: a.audio,
-                width: a.width,
-                height: a.height,
-                duration: a.duration,
-                original,
-                offset: a.offset
-              })
-              if (a.offset !== null) {
-                item.visible = false
-                assetFor(original)
-              }
-              const c = saved.project.clips.find((x) => !letters(x) && x.asset === i)
-              if (c && !item.analyzed && !a.image && !a.book) {
-                // All edits of a take share its original, including cuts after long silences.
-                const whole = a.take || a.duration <= 90
-                item.start = whole ? 0 : c.src
-                item.durationForCache = whole ? a.duration : c.len / saved.project.fps
-                cache(item)
-              }
-              return item.id
+            let original = find(ref)
+            if (ref.demo) {
+              original = original || (await sampleFile(ref.name, abort.signal))
+            }
+            let file = original
+            if (ref.book) {
+              $('restoreStatus').textContent = '核对书页 · ' + ref.name
+              const source = await describeBook(file)
+              if (source.pages !== ref.pages || source.kind !== ref.book) throw Error('卷册页数不符。')
+            }
+            if (ref.offset !== null) {
+              $('restoreStatus').textContent = '正在使用本地引擎还原 ' + ref.name
+              file = await extract(original, ref, abort.signal)
+            }
+            files.push({ file, original })
+          }
+          if (abort.signal.aborted) return
+          checkpoint(true)
+          const mapping = saved.assets.map((a, i) => {
+            const { file, original } = files[i]
+            const item = assetFor(file, {
+              name: original.name,
+              demo: a.demo,
+              visible: true,
+              music: a.music,
+              image: a.image,
+              book: a.book,
+              pages: a.pages,
+              take: a.take,
+              audio: a.audio,
+              width: a.width,
+              height: a.height,
+              duration: a.duration,
+              original,
+              offset: a.offset
             })
-            seq = saved.project
-            multi.clear()
-            pins.splice(0, pins.length, ...(seq.selections || []))
-            delete seq.selections
-            for (const pin of pins) {
-              const source = find(pin)
-              if (source) assetFor(source, { visible: true })
+            if (a.offset !== null) {
+              item.visible = false
+              assetFor(original)
             }
-            showPins()
-            const ids = new Map(seq.clips.map((c) => [c.id, ++uid]))
-            for (const c of seq.clips) {
-              if (!letters(c) && !c.gap) c.asset = mapping[c.asset]
-              if (c.spread) c.spread.asset = mapping[c.spread.asset]
-              if (c.anchor) c.anchor = ids.get(c.anchor)
-              c.id = ids.get(c.id)
+            const c = saved.project.clips.find((x) => !letters(x) && x.asset === i)
+            if (c && !item.analyzed && !a.image && !a.book) {
+              // All edits of a take share its original, including cuts after long silences.
+              const whole = a.take || a.duration <= 90
+              item.start = whole ? 0 : c.src
+              item.durationForCache = whole ? a.duration : c.len / saved.project.fps
+              cache(item)
             }
-            selected = mainCuts(seq)[0]?.id ?? null
-            const first = assets[mainCuts(seq).find((c) => !c.gap)?.asset]
-            const papers = files.map((v) => v.file).filter((f) => isBook(f) || isImage(f))
-            if (papers.length) books.add(papers, false)
-            current =
-              first && !first.book && !first.image
-                ? assetFor(first.original || first.file, { visible: true, demo: !!first.demo })
-                : null
-            if (!current || host.selection()?.file !== current.file) {
-              host.empty()
-              captions.load(current)
-            }
-            section = 'picture'
-            dirty = false
-            openPane(comicMode && first && (first.book || first.image) ? 'books' : 'library')
-            at = 0
-            $('modal').close()
-            if (seq.clips.length) {
-              mode(true)
-              zoom(1)
-            } else {
-              mode(comicMode && !pins.length, false)
-              const pin = pins.find(linkedPin)
-              if (pin) await recall(pin)
-              else if (seq.script) $('recordVoice').click()
-              else toast('选段夹已载入。点击候选选段即可关联原片。')
-            }
-          } catch (e) {
-            if (!abort.signal.aborted) {
-              $('restoreStatus').textContent = '还原失败，请检查本地引擎与原素材。' + e.message
-              $('restore').disabled = false
-            }
+            return item.id
+          })
+          seq = saved.project
+          multi.clear()
+          pins.splice(0, pins.length, ...(seq.selections || []))
+          delete seq.selections
+          for (const pin of pins) {
+            const source = find(pin)
+            if (source) assetFor(source, { visible: true })
+          }
+          showPins()
+          const ids = new Map(seq.clips.map((c) => [c.id, ++uid]))
+          for (const c of seq.clips) {
+            if (!letters(c) && !c.gap) c.asset = mapping[c.asset]
+            if (c.spread) c.spread.asset = mapping[c.spread.asset]
+            if (c.anchor) c.anchor = ids.get(c.anchor)
+            c.id = ids.get(c.id)
+          }
+          selected = mainCuts(seq)[0]?.id ?? null
+          const first = assets[mainCuts(seq).find((c) => !c.gap)?.asset]
+          const papers = files.map((v) => v.file).filter((f) => isBook(f) || isImage(f))
+          if (papers.length) books.add(papers, false)
+          current =
+            first && !first.book && !first.image
+              ? assetFor(first.original || first.file, { visible: true, demo: !!first.demo })
+              : null
+          if (!current || host.selection()?.file !== current.file) {
+            host.empty()
+            captions.load(current)
+          }
+          section = 'picture'
+          dirty = false
+          openPane(comicMode && first && (first.book || first.image) ? 'books' : 'library')
+          at = 0
+          $('modal').close()
+          if (seq.clips.length) {
+            mode(true)
+            zoom(1)
+          } else {
+            mode(comicMode && !pins.length, false)
+            const pin = pins.find(linkedPin)
+            if (pin) await recall(pin)
+            else if (seq.script) $('recordVoice').click()
+            else toast('选段夹已载入。点击候选选段即可关联原片。')
+          }
+        } catch (e) {
+          if (!abort.signal.aborted) {
+            $('restoreStatus').textContent = '还原失败，请检查本地引擎与原素材。' + e.message
+            $('restore').disabled = false
           }
         }
-      } catch (error) {
-        $('modal').close()
-        toast(error.message)
       }
+    } catch (error) {
+      $('modal').close()
+      toast(error.message)
     }
   }
   $('project').onclick = projectMenu
@@ -4126,10 +4218,28 @@ export function editor(host) {
       const name = '所选 ' + selectedCut.track + ' 区间'
       addRegion('selection', name, { from: selectedCut.at, to: end(selectedCut), name })
     }
-    sections(seq).forEach((part, i) => addRegion('chapter-' + i, part.name, part))
+    const chapters = sections(seq)
+    const batch = () => range.value === 'chapters'
+    const first = $('batchFirst'),
+      last = $('batchLast')
+    if (chapters.length > 1 && typeof window.showDirectoryPicker === 'function') {
+      range.append(new Option('按标记分章导出…', 'chapters'))
+      chapters.forEach((part, i) => {
+        first.append(new Option(part.name, i))
+        last.append(new Option(part.name, i))
+      })
+      last.value = chapters.length - 1
+    }
+    chapters.forEach((part, i) => addRegion('chapter-' + i, part.name, part))
     $('rangeRow').hidden = regions.size === 1
     function bounds() {
-      const { from, to: stop, name } = regions.get(range.value)
+      const {
+        from,
+        to: stop,
+        name
+      } = batch()
+        ? { from: chapters[+first.value].from, to: chapters[+last.value].to }
+        : regions.get(range.value)
       const hasTail = from < videoEnd && videoEnd < stop
       const to = hasTail && $('stopAtVideo').checked ? videoEnd : stop
       const suffix = name ? '-' + name.replace(/[\\/:*?"<>|\x00-\x1f]/g, '-') : ''
@@ -4141,17 +4251,31 @@ export function editor(host) {
     function sizes() {
       const { from, to, file, hasTail, stop } = bounds()
       const frames = to - from
+      const multiple = batch()
+      $('batchOptions').hidden = !multiple
+      $('streamOut').hidden = !disk && !multiple
+      $('saveSRT').hidden = multiple
+      $('batchCaptions').hidden = !captions.some((c) => c.at < to && end(c) > from)
       $('tailRow').hidden = !hasTail
       $('tailTime').textContent = tc(Math.max(0, stop - videoEnd))
       $('rangeNote').hidden = range.value === 'all'
       $('rangeNote').textContent =
         tc(from) + ' → ' + tc(to) + ' · 不含出点。成片和 SRT 从零计时，原时间线不变。'
-      $('withCC').hidden = !captions.some((c) => c.at < to && end(c) > from)
+      if (multiple) {
+        const count = chapterJobs(chapters, from, to).length
+        $('rangeNote').textContent =
+          count + ' 个独立视频 · 自动新建子文件夹，逐章写入。中断后已完成的章节保留，可从剩余章节继续。'
+      }
+      $('withCC').hidden = $('batchCaptions').hidden
       const master = $('movieFormat').value === 'mov'
       $('movieType').textContent = master ? 'MOV' : 'MP4'
       $('compressionRow').hidden = master
-      $('bounce').hidden = master
-      $('streamOut').textContent = master ? '保存无损 MOV 到本机' : '直接写入本机文件'
+      $('bounce').hidden = master || multiple
+      $('streamOut').textContent = multiple
+        ? '选择文件夹并分章导出'
+        : master
+          ? '保存无损 MOV 到本机'
+          : '直接写入本机文件'
       $('codecInfo').textContent = master
         ? '适合留档和后期制作。请用 VLC 或支持 QuickTime Animation 的剪辑软件打开。网页预览和直接发布请选 MP4。'
         : mp4Info
@@ -4178,9 +4302,10 @@ export function editor(host) {
         const bound = fileSize(masterSpace(seq, frames, width, height, audio, from))
         $('estimate').textContent = audio ? '无损 RGB · 48 kHz / 16 位 PCM' : '无损 RGB · 无音轨'
         $('limit').hidden = false
-        $('limit').textContent = disk
-          ? '空间上限约 ' + bound + '，按最坏情况计算。静帧占用较少，连续运镜或视频可能很大。'
-          : '无损母版需要直接写入本机文件，请使用桌面版 Chrome 或 Edge。'
+        $('limit').textContent =
+          disk || multiple
+            ? '空间上限约 ' + bound + '，按最坏情况计算。静帧占用较少，连续运镜或视频可能很大。'
+            : '无损母版需要直接写入本机文件，请使用桌面版 Chrome 或 Edge。'
         $('smaller').hidden = true
         $('bounce').disabled = true
         $('streamOut').classList.add('primary')
@@ -4188,13 +4313,20 @@ export function editor(host) {
         return { width, height, master, from, to, name: file + '-无损.mov' }
       }
       $('estimate').textContent = (bitrate / 1e6).toFixed(1) + ' Mbps   ·   预计 ' + mb + ' MB   ·   H.264'
-      $('limit').hidden = !tooLarge
+      $('limit').hidden = !tooLarge || multiple
+      $('diskTip').textContent =
+        tooLarge || multiple
+          ? '浏览器无法读取目标磁盘的可用容量。请至少预留约 ' +
+            fileSize(mb * 1e6) +
+            '，另留余量。' +
+            (!multiple && range.value === 'all' && first.options.length ? '可在“导出范围”选择分章导出。' : '')
+          : '选择保存位置后逐块写入，无需将整个成片暂存在内存中。'
       $('limit').textContent =
         '预览需要将成片暂存在内存中，预计超过 ' +
         previewMB +
         ' MB，已停用预览。' +
         (disk ? '直接写入本机可保留当前画质。' : '请使用桌面 Chrome 或 Edge 直接写入，或减小成片。')
-      $('smaller').hidden = !alternative
+      $('smaller').hidden = !alternative || multiple
       if (alternative) {
         const level = { fine: '精细', standard: '标准', compact: '轻量' }[alternative.quality]
         $('smaller').textContent =
@@ -4215,9 +4347,17 @@ export function editor(host) {
       }
       $('bounce').disabled = tooLarge
       $('bounce').classList.toggle('primary', !tooLarge)
-      $('streamOut').classList.toggle('primary', tooLarge)
-      $('diskTip').hidden = !disk
+      $('streamOut').classList.toggle('primary', tooLarge || multiple)
+      $('diskTip').hidden = !disk && !multiple
       return { width, height, quality, from, to, name: file + '.mp4' }
+    }
+    first.onchange = last.onchange = (e) => {
+      if (+first.value > +last.value) {
+        if (e.target === first) last.value = first.value
+        else first.value = last.value
+      }
+      $('stopAtVideo').checked = false
+      sizes()
     }
     range.onchange = () => {
       $('stopAtVideo').checked = false
@@ -4238,14 +4378,24 @@ export function editor(host) {
         p = { ...seq, muted: { ...seq.muted, CC: !$('burnCC').checked } }
       if (e.currentTarget.id === 'streamOut') {
         try {
-          params.handle = await window.showSaveFilePicker({
-            suggestedName: params.name || outputName() + '.mp4',
-            types: [fileType(params.master)]
-          })
+          if (batch()) {
+            const dir = await window.showDirectoryPicker({ mode: 'readwrite' })
+            if (!first.isConnected || !$('modal').open) return
+            params.batch = {
+              dir,
+              name: outputName(),
+              jobs: chapterJobs(chapters, params.from, params.to),
+              captions: $('batchSRT').checked ? captions : []
+            }
+          } else
+            params.handle = await window.showSaveFilePicker({
+              suggestedName: params.name || outputName() + '.mp4',
+              types: [fileType(params.master)]
+            })
         } catch (err) {
-          if (err.name !== 'AbortError') {
+          if (err.name !== 'AbortError' && $('limit') && first.isConnected) {
             $('limit').hidden = false
-            $('limit').textContent = '无法选择文件，请检查浏览器权限。' + err.message
+            $('limit').textContent = '无法选择位置，请检查浏览器权限。' + err.message
           }
           return
         }

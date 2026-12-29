@@ -1914,6 +1914,37 @@
   opacity: 1;
   color: #c1b8e2;
 }
+#voiceDialog #timedPick[aria-pressed='true'] {
+  color: #e7ddff;
+  background: #393253;
+}
+#pickSpan,
+#replaceRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+#pickSpan input {
+  width: 66px;
+  font: 12px var(--mono);
+  padding: 5px 6px;
+}
+#pickLength {
+  color: #d7ccff;
+}
+#pickInfo {
+  line-height: 1.5;
+  color: var(--soft);
+}
+#replaceRow {
+  color: #fed29d;
+  cursor: pointer;
+  padding: 7px 0;
+}
+#replaceRow input {
+  flex-shrink: 0;
+}
 #timedPaper {
   flex: 1;
   min-height: 0;

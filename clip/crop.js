@@ -1,5 +1,6 @@
 import { clamp } from './time.js'
-import { fullPage, rasterPage, pageSize } from './page-source.js'
+import { readingTurn, turnedCrop } from './volume.js'
+import { fullPage, rasterPage, pageSize, uprightBitmap } from './page-source.js'
 const $ = (id) => document.getElementById(id)
 export async function cropDialog({ c, file, dialog, apply, ratio }) {
   dialog(
@@ -12,10 +13,12 @@ export async function cropDialog({ c, file, dialog, apply, ratio }) {
     canvas = $('cropPage'),
     fields = []
   $('cropDetail').hidden = $('detailHint').hidden = c.track === 'G1'
+  const turn = readingTurn(c)
   let raw, bitmap
   try {
     raw = await pageSize(file, c.page)
-    bitmap = await rasterPage(file, c.page, { edge: 2048 })
+    bitmap = uprightBitmap(await rasterPage(file, c.page, { edge: 2048 }), turn)
+    if (turn % 180) raw = { ...raw, width: raw.height, height: raw.width }
   } catch (e) {
     if (area.isConnected) $('cropWait').textContent = e.message
     return
@@ -31,7 +34,7 @@ export async function cropDialog({ c, file, dialog, apply, ratio }) {
   area.hidden = false
   const ar = raw.width / raw.height
   area.style.setProperty('--pageRatio', ar)
-  let box = [...(c.crop || fullPage)],
+  let box = [...(turnedCrop(c.crop, turn) || fullPage)],
     lock = 0,
     drag
   function paint() {
@@ -143,7 +146,7 @@ export async function cropDialog({ c, file, dialog, apply, ratio }) {
     const el = $(id)
     el.disabled = false
     el.onclick = () => {
-      const message = apply(box, id === 'cropDetail')
+      const message = apply(turnedCrop(box, -turn), id === 'cropDetail')
       if (message) {
         $('cropInfo').textContent = message
         $('cropInfo').classList.add('error')

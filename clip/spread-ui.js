@@ -125,7 +125,7 @@ export function spreadDesk({ group, ref, range, draw, panels, preview, edit, ini
   const ids = (shot) => (!shot.m ? [shot.n] : reverse ? [shot.m, shot.n] : [shot.n, shot.m])
   function show(shot) {
     serial++
-    current = shot.m ? { n: shot.n, m: shot.m, ...alignment(shot) } : { n: shot.n }
+    current = shot.m ? { n: shot.n, m: shot.m, ...alignment(shot) } : { n: shot.n, turn: shot.turn }
     if (shot.m) {
       paired = true
       settings.set(shot.n + ':' + shot.m, alignment(shot))
