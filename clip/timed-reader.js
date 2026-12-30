@@ -1,6 +1,6 @@
 import { timecode, clamp } from './time.js'
 import { sections, upcoming } from './sections.js'
-import { length, end } from './model.js'
+import { length, end } from './model.js?v=2.7.0'
 import { spokenLines, punchPlan } from './narration.js'
 import { retakeControls } from './retakes.js'
 import { node } from './ui.js'
@@ -281,7 +281,14 @@ export function timedReader({ p, cues, selection = [], origin, change, monitor, 
   }
   return {
     init() {
-      if (selection.length || (cues.length >= 20 && !p.demo && parts.length && p.script?.trim())) set(true)
+      if (
+        selection.length ||
+        (cues.length &&
+          (p.clips.some((c) => c.albumRank) || cues.length >= 20) &&
+          parts.length &&
+          p.script?.trim())
+      )
+        set(true)
     },
     get enabled() {
       return enabled

@@ -1,5 +1,6 @@
 import { fileSize } from './delivery.js'
-import { isZip, isSplit, isProject } from './kit.js'
+import { isZip, isSplit, isProject } from './kit.js?v=2.7.0'
+import { previewOf } from './kit-cache.js?v=2.7.0'
 import { localPath, rememberPath } from './folders.js'
 import { node } from './ui.js'
 
@@ -7,7 +8,7 @@ const $ = (id) => document.getElementById(id)
 function run(data, report, signal) {
   return new Promise((resolve, reject) => {
     signal.throwIfAborted()
-    const worker = new Worker('./kit-worker.js?v=2.6.1', { type: 'module' })
+    const worker = new Worker('./kit-worker.js?v=2.7.0', { type: 'module' })
     const close = () => {
       worker.terminate()
       signal.removeEventListener('abort', cancel)
@@ -35,10 +36,31 @@ function run(data, report, signal) {
     }
   })
 }
+const artwork = new WeakMap()
+export function restorePreview(asset) {
+  const preview = artwork.get(asset.file)
+  if (
+    !preview ||
+    asset.demo ||
+    asset.take ||
+    asset.duration !== preview.duration ||
+    asset.durationForCache !== asset.duration ||
+    asset.start !== 0 ||
+    (asset.audio && !preview.peaks) ||
+    (!asset.music && !preview.thumbnails.length)
+  )
+    return false
+  asset.peaks = preview.peaks
+  asset.thumbnails = preview.thumbnails
+  asset.images = preview.thumbnails.map((blob) => URL.createObjectURL(blob))
+  asset.analyzed = asset.previewReady = true
+  return true
+}
 export async function expand(files, report, signal, voiceOnly = false) {
   const archives = files.filter(isZip)
   if (!archives.length) return files
   const parts = await run({ archives, voiceOnly }, report, signal)
+  for (const { file, preview } of parts) if (preview) artwork.set(file, preview)
   return [...files.filter((f) => !isZip(f)), ...parts.map(({ path, file }) => rememberPath(file, path))]
 }
 
@@ -64,7 +86,9 @@ export function projectChoices(files, active, load) {
 
 async function work(host, title, job) {
   const task = new AbortController()
-  const abort = () => task.abort()
+  const abort = () => {
+    if (!modal.open || !meter.isConnected) task.abort()
+  }
   const modal = $('modal')
   host.dialog(
     title,
@@ -74,7 +98,7 @@ async function work(host, title, job) {
     label = $('kitStatus')
   $('kitHint').textContent = '在本机分块校验，关闭即可取消。不会上传文件。'
   $('kitCancel').onclick = () => modal.close()
-  modal.addEventListener('close', abort, { once: true })
+  modal.addEventListener('close', abort)
   try {
     const result = await job((n, name) => {
       meter.value = n
@@ -94,7 +118,7 @@ async function work(host, title, job) {
 }
 export async function readKit(host, files) {
   const split = files.some(isSplit)
-  return work(host, split ? '合并书籍分包' : '打开本机 ZIP', (report, signal) =>
+  return work(host, split ? '合并 Clip 分包' : '打开本机 ZIP', (report, signal) =>
     expand(files, report, signal)
   )
 }
@@ -104,12 +128,13 @@ export function portable(host, name, data, sources, script, srt) {
   const files = JSON.parse(data).assets,
     seen = new Map()
   for (const [i, ref] of files.entries()) {
-    const file = sources[i]
+    const source = sources[i]
+    const file = source.original || source.file
     const path = ['Media', ref.folder, ref.name].filter(Boolean).join('/')
     if (seen.get(path) === file) continue
     if (seen.has(path)) throw Error('同一目录中有不同的同名素材，请先更名或分文件夹导入。')
     seen.set(path, file)
-    entries.push({ file, path })
+    entries.push({ file, path, preview: previewOf(source) })
   }
   const list = entries.slice(1)
   if (script) entries.push({ path: 'Script.txt', file: new Blob(['\ufeff', script]) })
@@ -126,7 +151,8 @@ export function portable(host, name, data, sources, script, srt) {
   const huge = size + entries.length * 1024 >= 0xffffffff
   $('kitNote').textContent = huge
     ? '普通 ZIP 最大约 4 GB。请保存工程并单独保留原素材。'
-    : 'ZIP 包含时间线引用的完整原文件和录音，即使只剪了一小段。未使用的素材和仅在选段夹中的原片不随包保存。下次可直接拖入 ZIP。'
+    : 'ZIP 包含时间线引用的完整原文件和录音，即使只剪了一小段。未使用的素材和仅在选段夹中的原片不随包保存。下次可直接拖入 ZIP。' +
+      (list.some((e) => e.preview) ? '随包保存已生成的缩略图和波形，最多 4 MiB。' : '')
   $('kitSave').disabled = huge
   $('kitSave').onclick = async () => {
     const blob = await work(host, '打包本机工程', (report, signal) => run({ entries }, report, signal))

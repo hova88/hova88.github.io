@@ -1,5 +1,5 @@
 import { end, mainCuts } from './model.js'
-import { sections, captionRange } from './sections.js'
+import { sections, upcoming } from './sections.js'
 import { wavHeader } from './recording.js'
 
 const lines = (p) => p.clips.filter((c) => c.track === 'CC').sort((a, b) => a.at - b.at)
@@ -11,32 +11,48 @@ const pictureEnd = (p) => {
 // Compare the complete caption track inside each possible target, not just
 // titles, durations or the first few words. Source and destination can use a
 // different number of picture clips, dimensions, source files and styles.
-const signature = (span, cues) =>
-  JSON.stringify([span, ...cues.map((c) => [c.at, c.len, c.text.normalize('NFC').trim()])])
+const wording = (c) => c.text.normalize('NFC').trim()
 
 function destinations(p) {
   const stop = pictureEnd(p),
     cc = lines(p)
   if (!stop || !cc.length) throw Error('请先打开带字幕的目标工程。')
-  const options = new Map()
-  function add(from, to, name) {
-    const range = captionRange(cc, from, to)
-    if (!range.length) return
-    const key = signature(to - from, range)
-    if (!options.has(key)) options.set(key, [])
-    options.get(key).push({ from, to, name })
+  const parts = sections(p).filter((s) => s.from < stop)
+  if (!parts.length) parts.push({ from: 0, to: stop, name: '整片' })
+  const endings = new Map(parts.map((s, i) => [Math.min(stop, s.to), i]))
+  // A full recording of a volume can span several adjacent markers in
+  // a compilation. Check only intervals with both endpoints on boundaries
+  // and exactly the requested duration. Never match a partial script.
+  return (span, source) => {
+    const matches = []
+    if (!source.length) return matches
+    for (const [i, part] of parts.entries()) {
+      const from = part.from,
+        to = from + span
+      const last = endings.get(to)
+      if (last === undefined) continue
+      const start = upcoming(cc, from)
+      if (cc[start + source.length]?.at < to) continue
+      const exact = source.every((line, j) => {
+        const cue = cc[start + j]
+        if (!cue || cue.at >= to) return false
+        const a = Math.max(cue.at, from)
+        return (
+          a - from === line.at && Math.min(end(cue), to) - a === line.len && wording(cue) === wording(line)
+        )
+      })
+      if (!exact) continue
+      const name =
+        from === 0 && to === stop ? '整片' : i === last ? part.name : part.name + ' 至 ' + parts[last].name
+      matches.push({ from, to, name })
+      if (matches.length > 1) break
+    }
+    return matches
   }
-  add(0, stop, '整片')
-  for (const s of sections(p)) {
-    const to = Math.min(stop, s.to)
-    if (s.from >= to || (!s.from && to === stop)) continue
-    add(s.from, to, s.name)
-  }
-  return options
 }
 
 export function planVoiceMerge(p, sources) {
-  const options = destinations(p)
+  const matchesFor = destinations(p)
   const refs = new Map(),
     rows = [],
     entries = []
@@ -51,8 +67,9 @@ export function planVoiceMerge(p, sources) {
     if (q.fps !== p.fps) throw Error(label + ' 的帧率不同，不能逐帧对齐。')
     const stop = pictureEnd(q)
     if (!stop || takes.some((c) => end(c) > stop)) throw Error(label + ' 的口播超出主画面，未写入。')
-    const matches = options.get(signature(stop, lines(q)))
-    if (!matches) throw Error(label + ' 的时长、字幕内容或时间点不一致。请选择相同节奏的原工程或分章工程。')
+    const matches = matchesFor(stop, lines(q))
+    if (!matches.length)
+      throw Error(label + ' 的时长、字幕内容或时间点不一致。请选择相同节奏的原工程或分章工程。')
     if (matches.length !== 1) throw Error(label + ' 对应多个相同的章节，无法唯一定位。')
     const target = matches[0]
     for (const c of takes) {

@@ -14,8 +14,8 @@ import {
   canEncodeAudio
 } from '/assets/vendor/media.js'
 import { matteSurface } from './page-matte.js'
-import { end, length, gain, layout, pageLayout, tracks } from './model.js'
-import { alpha, letters, overlay, place, textSurface, bitRate } from './art.js'
+import { end, length, gain, musicEnvelope, layout, pageLayout, tracks } from './model.js?v=2.7.0'
+import { alpha, letters, overlay, place, textSurface, bitRate } from './art.js?v=2.7.0'
 import { poseAt, maxZoom } from './motion.js'
 import { previewMB, audibleSource } from './delivery.js'
 import { gradingSurface, hasGrade } from './color.js'
@@ -45,7 +45,10 @@ async function read(asset) {
   const input = new Input({ source: new BlobSource(asset.file), formats: ALL_FORMATS })
   const v = await input.getPrimaryVideoTrack(),
     a = await input.getPrimaryAudioTrack()
-  const first = await (v || a).getFirstTimestamp()
+  // An audio-only AAC file can start with a negative timestamp for
+  // encoder priming. HTMLMediaElement treats 0 as the start of the edit.
+  // Keeping that priming in the mix delays each music cue by a whole packet.
+  const first = v ? await v.getFirstTimestamp() : Math.max(0, await a.getFirstTimestamp())
   return { input, v, a, first }
 }
 async function analyze({ asset, start, duration, images }) {
@@ -62,8 +65,10 @@ async function analyze({ asset, start, duration, images }) {
     if (images && v && (await v.canDecode())) {
       const sink = new CanvasSink(v, { width: 176, poolSize: 1 })
       const n = Math.min(8, Math.ceil(duration * 2))
-      for (let i = 0; i < n; i++) {
-        const item = await sink.getCanvas(from + (duration * (i + 0.25)) / n)
+      // Decode forward once for a reel of short cuts. The centre of a
+      // thumbnail strip represents the shot even when it fades in from black.
+      const times = Array.from({ length: n }, (_, i) => from + (duration * (i + 0.5)) / n)
+      for await (const item of sink.canvasesAtTimestamps(times)) {
         if (item)
           postMessage({ thumbnail: await item.canvas.convertToBlob({ type: 'image/jpeg', quality: 0.78 }) })
       }
@@ -216,7 +221,7 @@ async function stream(asset, c, p, audible, offset = 0) {
       ctx.drawImage(source, x, y, w, h)
       ctx.globalAlpha = 1
     },
-    async mix(data, base) {
+    async mix(data, base, envelope) {
       if (!sound) return
       if (packet === undefined) await next()
       for (let i = 0; i < data.length / 2 && packet; i++) {
@@ -226,7 +231,7 @@ async function stream(asset, c, p, audible, offset = 0) {
         const j = Math.max(0, (t - packet.start) * packet.rate),
           k = Math.floor(j),
           f = j - k
-        const level = gain(p, c, ((base + i) * p.fps) / rate)
+        const level = gain(p, c, ((base + i) * p.fps) / rate, envelope)
         const m = Math.min(k + 1, packet.n - 1)
         data[2 * i] += level * (packet.l[k] * (1 - f) + packet.l[m] * f)
         data[2 * i + 1] += level * (packet.r[k] * (1 - f) + packet.r[m] * f)
@@ -261,6 +266,7 @@ async function render(
   const within = (c) => c.at < to && end(c) > from
   const hasSound = (c) => !snapshot && within(c) && audibleSource(p, assets, c)
   const audio = p.clips.some(hasSound)
+  const envelope = audio && musicEnvelope(p)
   const master = makeMaster?.({ width, height, fps, frames, audio, rate })
   const bitrate = bitRate(width, height, quality, fps)
   if (!snapshot && !handle && ((frames / fps) * (bitrate + 192000)) / 8 > previewMB * 1e6)
@@ -323,7 +329,7 @@ async function render(
       if (!item) continue
       const { layer, c } = item
       if (redraw) await layer.draw(ctx, i, grade)
-      if (audio && layer.mix) await layer.mix(data, base + start)
+      if (audio && layer.mix) await layer.mix(data, base + start, envelope)
       if (i + 1 === to || i + 1 === end(c)) {
         if (!c.track.startsWith('A')) changed = true
         await layer.close()

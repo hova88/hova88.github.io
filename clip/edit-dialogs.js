@@ -1,7 +1,7 @@
 import { timecode, parsePosition } from './time.js'
-import { mainCuts, end, length } from './model.js'
+import { mainCuts, end, length } from './model.js?v=2.7.0'
 import { shiftPlan, spacePlan } from './precision.js'
-import { syncPlan, fields, styleOf, protect, effectFields } from './style-tools.js'
+import { syncPlan, fields, styleOf, protect, effectFields } from './style-tools.js?v=2.7.0'
 
 const $ = (id) => document.getElementById(id)
 const text = (c) => (c.text || '空字幕').replace(/\s+/g, ' ').slice(0, 22)
@@ -277,7 +277,7 @@ export function styleDialog({ p, current, selected, dialog, commit }) {
     preview()
   }
   $('positionOnly').onclick = () => choose(['x', 'y', 'align'])
-  $('typeOnly').onclick = () => choose(['face', 'size', ...effectFields])
+  $('typeOnly').onclick = () => choose(['face', 'size', 'vertical', 'spacing', ...effectFields])
   $('allStyle').onclick = () => choose(Object.keys(fields))
   $('noStyle').onclick = () => choose([])
   $('keepPalette').onchange = $('keepOverrides').onchange = $('styleScope').onchange = preview

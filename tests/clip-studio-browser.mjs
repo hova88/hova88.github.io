@@ -68,7 +68,9 @@ try {
     await p.mouse.move(x + dx, y + dy, { steps: 12 })
     await p.mouse.up()
   }
-  await p.goto(url)
+  // Keep the four-cut legacy fixture for its specific drag ranges.
+  // The default reel and its editable captions are covered in clip-reel-browser.
+  await p.goto(new URL('?source=coast', url).href)
   await p.waitForSelector('#screen .CC')
   assert.equal(await count('V1'), 4)
   assert.equal(await count('CC'), 4)

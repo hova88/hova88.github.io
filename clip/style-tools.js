@@ -1,10 +1,12 @@
-import { effects, textKeys, effectKeys } from './art.js'
+import { effects, textKeys, effectKeys } from './art.js?v=2.7.0'
 
 export const fields = {
   x: '水平位置',
   y: '垂直位置',
   align: '对齐',
   face: '字体',
+  vertical: '竖排',
+  spacing: '竖排字距',
   size: '字号',
   color: '颜色',
   opacity: '不透明度',
@@ -38,6 +40,8 @@ export function styleOf(c) {
 }
 export function identical(a, b, key) {
   if (effectKeys.includes(key)) return effects(a)[key] === effects(b)[key]
+  if (key === 'vertical') return !!a.vertical === !!b.vertical
+  if (key === 'spacing') return (a.spacing ?? 12) === (b.spacing ?? 12)
   if (key === 'plate') return (a.plate ?? 72) === (b.plate ?? 72)
   if (key !== 'look') return a[key] === b[key]
   const left = effects(a),

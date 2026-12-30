@@ -118,3 +118,30 @@ test('Voice-only import does not unpack an unrelated video or book in a project 
     entries.slice(0, 2).map((e) => e.path)
   )
 })
+
+test('A multi-chapter recording must match a unique contiguous span of whole sections', () => {
+  const p = edit()
+  p.clips.push(v(96), v(144), title(96, '下半场'), title(144, '片尾'))
+  p.markers.push({ at: 96, name: '第三节' }, { at: 144, name: '第四节' })
+  const source = segment()
+  source.project.clips.push(v(48), title(48, '下半场'), mic(55))
+  const plan = planVoiceMerge(p, [source])
+  assert.deepEqual(
+    plan.entries.map((e) => e.cut),
+    [mic(54), mic(103)]
+  )
+  assert.deepEqual([plan.rows[0].from, plan.rows[0].to, plan.rows[0].name], [48, 144, '第二节 至 第三节'])
+  source.project.clips.at(-2).at++
+  assert.throws(() => planVoiceMerge(p, [source]), /时间点/)
+  source.project.clips.at(-2).at--
+  p.markers[3].at--
+  assert.throws(() => planVoiceMerge(p, [source]), /时长/)
+  p.markers[3].at++
+  p.clips.push(title(90, 'extra'))
+  assert.throws(() => planVoiceMerge(p, [source]), /时长/)
+  p.clips.pop()
+  p.clips.push(v(192), title(192, '下半场'))
+  p.clips.find((c) => c.text === '片尾').text = '录音'
+  p.markers.push({ at: 192, name: '第五节' })
+  assert.throws(() => planVoiceMerge(p, [source]), /唯一/)
+})

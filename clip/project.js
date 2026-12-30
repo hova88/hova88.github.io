@@ -1,11 +1,11 @@
-import { tracks, mainCuts, end, validLanes } from './model.js'
-import { letters, overlay, ratios, textKeys, effectKeys } from './art.js'
+import { tracks, mainCuts, end, validLanes, duckOptions } from './model.js?v=2.7.0'
+import { letters, overlay, ratios, textKeys, effectKeys } from './art.js?v=2.7.0'
 import { knownSize } from './page-source.js'
 import { collection } from './folders.js'
 import { validCamera } from './motion.js'
 import { validGutter } from './gutter.js'
 import { validJoin } from './spread.js'
-import { fields } from './style-tools.js'
+import { fields } from './style-tools.js?v=2.7.0'
 import { adjustments } from './color.js'
 
 const sources = (c) => (c.spread ? [c.asset, c.spread.asset] : [c.asset])
@@ -55,22 +55,42 @@ export function serialize(p, assets) {
     p.levels?.A4 !== undefined ||
     p.solo === 'A4' ||
     p.muted.A4 !== undefined
-  const version = clips.some((c) => c.gutter)
-    ? 'clip/6'
-    : clips.some((c) => c.spread)
-      ? 'clip/5'
-      : modern
-        ? 'clip/4'
-        : !clips.length || clips.some((c) => c.gap)
-          ? 'clip/3'
-          : 'clip/2'
+  const inscription = (s) =>
+    s.vertical !== undefined ||
+    s.spacing !== undefined ||
+    s.seal !== undefined ||
+    s.overrides?.some((key) => key === 'vertical' || key === 'spacing')
+  const version =
+    p.duckDb !== undefined ||
+    clips.some((c) => c.albumRank !== undefined || (letters(c) && inscription(c))) ||
+    p.styles?.some(inscription)
+      ? 'clip/7'
+      : clips.some((c) => c.gutter)
+        ? 'clip/6'
+        : clips.some((c) => c.spread)
+          ? 'clip/5'
+          : modern
+            ? 'clip/4'
+            : !clips.length || clips.some((c) => c.gap)
+              ? 'clip/3'
+              : 'clip/2'
   return JSON.stringify({ version, assets: list, project: { ...p, clips } }, null, 2)
 }
 const fits = (n, min, max) => Number.isFinite(n) && n >= min && n <= max
 function check(ok) {
   if (!ok) throw Error('无法识别此工程，请选择由 Clip Studio 保存的 .clip.json 文件。')
 }
-function validStyle(c) {
+function validStyle(c, advanced) {
+  if (c.vertical !== undefined) check(advanced && typeof c.vertical === 'boolean')
+  if (c.spacing !== undefined) check(advanced && fits(c.spacing, 0, 80))
+  if (c.seal !== undefined)
+    check(
+      advanced &&
+        c.track === 'T1' &&
+        typeof c.seal === 'string' &&
+        !/[\r\n]/.test(c.seal) &&
+        Array.from(c.seal).length <= 4
+    )
   check(
     ['sans', 'serif', 'mono'].includes(c.face) &&
       ['shadow', 'stroke', 'plain', 'box', 'rule'].includes(c.look) &&
@@ -90,10 +110,12 @@ function validStyle(c) {
 }
 export function parseProject(text) {
   const { version, assets, project: p } = JSON.parse(text)
-  const paired = version === 'clip/5' || version === 'clip/6'
+  const advanced = version === 'clip/7'
+  const gutters = version === 'clip/6' || advanced
+  const paired = version === 'clip/5' || gutters
   const modern = version === 'clip/4' || paired
   check(
-    ['clip/1', 'clip/2', 'clip/3', 'clip/4', 'clip/5', 'clip/6'].includes(version) &&
+    ['clip/1', 'clip/2', 'clip/3', 'clip/4', 'clip/5', 'clip/6', 'clip/7'].includes(version) &&
       Array.isArray(assets) &&
       assets.length <= (paired ? 12000 : modern ? 6000 : 500) &&
       Array.isArray(p?.clips) &&
@@ -152,6 +174,7 @@ export function parseProject(text) {
     for (const [key, level] of Object.entries(p.levels))
       check(['A1', 'A2', 'A3', 'A4'].includes(key) && fits(level, 0, 100))
   }
+  if (p.duckDb !== undefined) check(advanced && duckOptions.includes(p.duckDb))
   if (p.script !== undefined) check(modern && typeof p.script === 'string' && p.script.length <= 200000)
   if (p.name !== undefined) check(typeof p.name === 'string' && p.name.length <= 80)
   if (p.markers !== undefined) {
@@ -168,7 +191,7 @@ export function parseProject(text) {
     for (const s of p.styles) {
       check(typeof s.name === 'string' && s.name.length <= 40)
       check(Object.keys(s).every((k) => [...textKeys, 'name', 'fx', 'plate'].includes(k)))
-      validStyle(s)
+      validStyle(s, advanced)
     }
   }
   if (p.selections !== undefined) {
@@ -194,7 +217,9 @@ export function parseProject(text) {
     check(
       Number.isInteger(c.at) && c.at >= 0 && Number.isInteger(c.len) && c.len > 0 && end(c) <= 604800 * p.fps
     )
-    if (c.gutter !== undefined) check(version === 'clip/6' && c.still && !c.spread && validGutter(c.gutter))
+    if (c.albumRank !== undefined)
+      check(advanced && c.track === 'V1' && Number.isInteger(c.albumRank) && fits(c.albumRank, 1, 6000))
+    if (c.gutter !== undefined) check(gutters && c.still && !c.spread && validGutter(c.gutter))
     if (c.spread !== undefined) {
       const s = c.spread
       check(paired && c.still && validJoin(s))
@@ -213,7 +238,7 @@ export function parseProject(text) {
     if (c.track === 'A4') check(modern)
     if (c.gap !== undefined) {
       check(
-        ['clip/3', 'clip/4', 'clip/5', 'clip/6'].includes(version) &&
+        ['clip/3', 'clip/4', 'clip/5', 'clip/6', 'clip/7'].includes(version) &&
           c.gap === true &&
           c.track === 'V1' &&
           c.asset === undefined &&
@@ -227,7 +252,7 @@ export function parseProject(text) {
     if (overlay(c)) check(fits(c.enter, 0, 10) && fits(c.leave, 0, 10))
     if (letters(c)) {
       check(typeof c.text === 'string' && c.text.length <= 1200)
-      validStyle(c)
+      validStyle(c, advanced)
       if (c.overrides !== undefined)
         check(
           Array.isArray(c.overrides) &&
@@ -268,7 +293,7 @@ export function parseProject(text) {
     for (const [key, , min, max] of adjustments) check(c[key] === undefined || fits(c[key], min, max))
   }
   const selectsOnly =
-    ['clip/3', 'clip/4', 'clip/5', 'clip/6'].includes(version) &&
+    ['clip/3', 'clip/4', 'clip/5', 'clip/6', 'clip/7'].includes(version) &&
     !p.clips.length &&
     !assets.length &&
     (p.selections?.length || p.script?.trim())

@@ -1,6 +1,7 @@
 // Portable local projects and the single-file volumes written by Clip Local Split.
 // Read the central directory only. Never unpack paths to disk, execute anything
 // in an archive, or load the full movie / ebook into an ArrayBuffer.
+import { cacheName, cacheLimit, attachPreviews, previewIndex } from './kit-cache.js?v=2.7.0'
 const unit = 24 * 1024 * 1024
 const split = /^Clip-(\d{1,11})-(\d{3,4})-of-(\d{3,4})\.zip$/i
 const utf8 = new TextEncoder()
@@ -29,6 +30,21 @@ function validPath(path) {
     !/[\\:\u0000-\u001f]/.test(path) &&
     path.split('/').every((s) => s && s !== '..' && s !== '.')
   )
+}
+// Windows picture collections often predate ZIP's UTF-8 flag. Prefer UTF-8
+// even for unflagged archives, then try the Windows Chinese code page. Always
+// compare the original filename bytes between local and central headers.
+function memberName(raw, flags) {
+  try {
+    return text.decode(raw)
+  } catch {
+    if (!(flags & 2048)) {
+      try {
+        return new TextDecoder('gb18030', { fatal: true }).decode(raw)
+      } catch {}
+    }
+    invalid('文件名编码不兼容，请先在本机解压')
+  }
 }
 async function directory(file) {
   const len = Math.min(file.size, 65557)
@@ -64,18 +80,14 @@ async function directory(file) {
       next = p + 46 + n + u16(d, p + 30) + u16(d, p + 32)
     if (next > count || !n || n > 8192 || u16(d, p + 34) || offset + 30 + n + packed > start) invalid()
     if (flags & 1) invalid('请先解压受密码保护的文件')
-    let path
-    try {
-      path = text.decode(index.subarray(p + 46, p + 46 + n))
-    } catch {
-      invalid('文件名并非 UTF-8，请先在本机解压')
-    }
+    const raw = index.subarray(p + 46, p + 46 + n)
+    const path = memberName(raw, flags)
     p = next
     if (!validPath(path.replace(/\/$/, ''))) invalid('包含不受支持的文件路径')
     if (path.endsWith('/') || /(^|\/)(?:__MACOSX\/|\.)/.test(path)) continue
     if (seen.has(path)) invalid('包内有重复路径')
     seen.add(path)
-    list.push({ file, path, n, offset, start, flags, method, crc, packed, size })
+    list.push({ file, path, raw, n, offset, start, flags, method, crc, packed, size })
   }
   if (p !== count) invalid()
   return list
@@ -113,7 +125,7 @@ async function extract(item, report) {
     u16(d, 6) !== flags ||
     u16(d, 8) !== method ||
     u16(d, 26) !== n ||
-    text.decode(header.subarray(30)) !== path
+    !item.raw.every((b, i) => header[30 + i] === b)
   )
     invalid()
   if (!(flags & 8) && (u32(d, 14) !== crc || u32(d, 18) !== packed || u32(d, 22) !== size)) invalid()
@@ -171,7 +183,7 @@ async function bookName(blob) {
   if (head.byteLength >= 5 && head.getUint32(0) === 0x25504446 && head.getUint8(4) === 45)
     return 'Clip-' + blob.size + '.pdf'
   if (head.byteLength < 86 || head.getUint32(60) !== 0x424f4f4b || head.getUint32(64) !== 0x4d4f4249)
-    throw Error('Clip 分包合并后应为 PDF 或 MOBI 书籍。')
+    throw Error('Clip 分包合并后应为 PDF、MOBI 或普通 ZIP。')
   const at = head.getUint32(78)
   const first = view(await bytes(blob, at, 92))
   const pos = first.getUint32(84),
@@ -217,15 +229,34 @@ async function join(files, progress) {
     chunks.push(await extract(entry, (count) => progress(((i - 1) * unit + count) / bytes, f.name)))
   }
   const blob = new Blob(chunks)
+  return blob
+}
+
+async function joinedBook(blob) {
   const name = await bookName(blob)
   return [{ path: name, file: new File([blob], name, { type: type(name) }), joined: true }]
 }
 
 export async function unpack(files, progress = () => {}, voiceOnly = false) {
   if (voiceOnly && files.some(isSplit)) throw Error('请选择录音工程包，书籍分包无需导入。')
-  if (isSplit(files[0])) return join(files, progress)
-  if (files.length !== 1) throw Error('请一次只打开一个工程包，或同一册的所有分包。')
-  const entries = (await directory(files[0])).filter(
+  // A split ZIP is a transport envelope. Pass exactly one reconstructed
+  // archive through the same path/CRC/inflation checks as a direct import.
+  // Do not recurse into ZIPs embedded in the original archive.
+  let archive = files[0]
+  if (files.some(isSplit)) {
+    if (!files.every(isSplit)) throw Error('请只选择同一卷的所有 Clip 分包。')
+    const blob = await join(files, (fraction, name) => progress(fraction / 2, name))
+    if (blob.size < 4 || u32(view(await bytes(blob, 0, 4)), 0) !== 0x04034b50) {
+      const books = await joinedBook(blob)
+      progress(1, books[0].path)
+      return books
+    }
+    archive = new File([blob], 'Clip-' + blob.size + '.zip', { type: 'application/zip' })
+    const report = progress
+    progress = (fraction, name) => report((1 + fraction) / 2, name)
+  } else if (files.length !== 1) throw Error('请一次只打开一个工程包，或同一册的所有分包。')
+  const index = await directory(archive)
+  const entries = index.filter(
     ({ path }) =>
       isProject({ name: path }) ||
       (voiceOnly
@@ -241,11 +272,25 @@ export async function unpack(files, progress = () => {}, voiceOnly = false) {
     invalid('包内素材过大，请先解压后按文件夹关联')
   let done = 0
   const out = []
+  const cache =
+    !voiceOnly &&
+    entries.some((e) => isProject({ name: e.path })) &&
+    index.find((e) => e.path === cacheName && e.size <= cacheLimit)
+  const members = cache ? new Map() : null
   for (const item of entries) {
     const name = item.path.split('/').pop()
     const part = await extract(item, (count) => progress((done + count) / (total || 1), name))
     done += item.size
-    out.push({ path: item.path, file: new File([part], name, { type: type(name) }) })
+    const record = { path: item.path, file: new File([part], name, { type: type(name) }) }
+    out.push(record)
+    members?.set(item.path, { crc: item.crc, part: record })
+  }
+  if (cache) {
+    try {
+      await attachPreviews(await extract(cache, () => {}), members)
+    } catch {
+      // Corrupt optional cache: original sources remain fully validated.
+    }
   }
   return out
 }
@@ -264,14 +309,22 @@ export async function pack(entries, progress = () => {}) {
     throw Error('超过普通 ZIP 容量，请改用保存工程并单独保留素材。')
   }
   if (size >= MAX32 || entries.length > maxMembers) fail()
-  for (const { path, file } of entries) {
+  const previews = previewIndex()
+  const queue = entries.slice()
+  for (const [i, { path, file, preview }] of queue.entries()) {
     if (!validPath(path) || paths.has(path)) throw Error('素材路径无效或重名，请检查 ' + path)
     paths.add(path)
     const name = utf8.encode(path)
     if (name.length > 8192 || (indexBytes += name.length + 46) > maxIndex) fail()
     const { crc } = await verify(file.stream(), file.size, false, (n) =>
-      progress((done + n) / (size || 1), path)
+      progress(Math.min(1, (done + n) / (size || 1)), path)
     )
+    if (preview) await previews.add(path, crc, file, preview)
+    if (i === entries.length - 1 && queue.length < maxMembers && !paths.has(cacheName)) {
+      const cache = previews.file()
+      if (cache && size + cache.size + indexBytes * 2 + 65536 < MAX32 && indexBytes + 128 < maxIndex)
+        queue.push({ path: cacheName, file: cache })
+    }
     const header = new Uint8Array(30)
     const d = view(header)
     d.setUint32(0, 0x04034b50, true)
@@ -297,8 +350,8 @@ export async function pack(entries, progress = () => {}) {
   const end = new Uint8Array(22),
     tail = view(end)
   tail.setUint32(0, 0x06054b50, true)
-  tail.setUint16(8, entries.length, true)
-  tail.setUint16(10, entries.length, true)
+  tail.setUint16(8, queue.length, true)
+  tail.setUint16(10, queue.length, true)
   tail.setUint32(12, indexBytes, true)
   tail.setUint32(16, offset, true)
   return new Blob([...fields, ...directory, end], { type: 'application/zip' })

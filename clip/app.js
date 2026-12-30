@@ -1,6 +1,7 @@
 import { clock as elapsed } from './subtitles.js'
 import { sheetAsset } from './spread.js'
-import { editor } from './editor.js?v=2.6.2'
+import { sampleReel, poster } from './reel.js?v=2.7.0'
+import { editor } from './editor.js?v=2.7.0'
 import { fileSize, fileType } from './delivery.js'
 import * as bridge from './bridge.js'
 import { icon } from './icons.js'
@@ -9,7 +10,7 @@ const $ = (id) => document.getElementById(id)
 const movie = document.querySelector('video'),
   modal = $('modal'),
   track = $('track')
-const worker = () => new Worker('./media-worker.js?v=2.6.2', { type: 'module' })
+const worker = () => new Worker('./media-worker.js?v=2.7.0', { type: 'module' })
 const token =
   location.hostname === '127.0.0.1' && /^#[a-f0-9]{48}$/.test(location.hash) ? location.hash.slice(1) : null
 const api = token ? '/api/' + token + '/' : bridge.base
@@ -162,7 +163,7 @@ function engineDialog() {
   if (/Linux/i.test(platform))
     dl.value = /arm64|aarch64/i.test(navigator.platform) ? 'linux-arm64.zip' : 'linux-x64.zip'
   const choose = () =>
-    ($('download').href = 'https://hova88.github.io/clip/install/v2.3/ClipStudio-' + dl.value + '?v=2.6.2')
+    ($('download').href = 'https://hova88.github.io/clip/install/v2.3/ClipStudio-' + dl.value + '?v=2.7.0')
   dl.onchange = choose
   choose()
   $('download').onclick = () => {
@@ -1172,7 +1173,7 @@ function encode({ batch, ...params }) {
           : '正在合成',
     '<p id="exportLabel">正在渲染画面并混合音轨</p><progress id="progress" max="1"></progress><output id="pct"></output><button id="cancel">取消</button>'
   )
-  const w = new Worker('./render.js', { type: 'module' })
+  const w = new Worker('./render.js?v=2.7.0', { type: 'module' })
   const ctrl = new AbortController()
   let closed = false,
     queue
@@ -1398,13 +1399,17 @@ const studio = editor({
 })
 $('export').disabled = true
 setSourceControls(false)
+const source = new URLSearchParams(location.search).get('source')
+$('coverNote').hidden = true
 if (token) nativeOpen(false)
-else if (new URLSearchParams(location.search).get('source') === 'comic') studio.startComic()
-else if (new URLSearchParams(location.search).get('source') === 'afterglow') sample()
+else if (source === 'comic') studio.startComic()
+else if (source === 'afterglow') sample()
+else if (source === 'blank') studio.startClean()
 else {
-  movie.poster = './coast1.jpg'
-  $('filename').lastChild.textContent = '海风来信'
+  const reel = sampleReel(source === 'coast')
+  if (source === 'coast') movie.poster = poster(reel.media[reel.index][0])
+  else if (!movie.poster) movie.poster = './ink-cover.jpg'
+  $('filename').lastChild.textContent = reel.name
   $('sample').hidden = false
-  notice('正在载入样片 · 可直接拖入本地影片', 0)
-  studio.startDemo()
+  studio.startDemo(reel)
 }

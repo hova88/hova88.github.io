@@ -71,6 +71,7 @@ export function shotGuide({ dialog, select, pace }) {
   const control = $('shotGuide'),
     number = $('shotNumber'),
     title = $('shotChapter')
+  let bySection = false
   let cuts = [],
     parts = [],
     current,
@@ -117,9 +118,15 @@ export function shotGuide({ dialog, select, pace }) {
     let hits = [],
       cursor = 0,
       rendered = -1
+    const toggle = $('zoomToPart')
+    $('guideZoom').hidden = parts.length < 2
+    toggle.checked = bySection
+    toggle.onchange = () => {
+      bySection = toggle.checked
+    }
     const jump = (id, frame) => {
       modal.close()
-      select(id, frame)
+      select(id, frame, bySection && parts.length > 1)
     }
     rail.hidden = !parts.length
     for (const s of parts) {
@@ -168,7 +175,8 @@ export function shotGuide({ dialog, select, pace }) {
             thumb.append(img)
           } else if (assets[c.asset]?.images?.length) {
             const img = node('img')
-            img.src = assets[c.asset].images[0]
+            const frames = assets[c.asset].images
+            img.src = frames[Math.floor(frames.length / 2)]
             img.alt = ''
             thumb.append(img)
           } else thumb.textContent = c.gap ? '黑场' : 'V1'

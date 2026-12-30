@@ -1,6 +1,6 @@
 import { splitCamera, resizeCamera } from './motion.js'
 import { clamp } from './time.js'
-import { overlay } from './art.js'
+import { overlay } from './art.js?v=2.7.0'
 export const tracks = ['CC', 'T1', 'G1', 'V2', 'V1', 'A1', 'A2', 'A3', 'A4']
 export const end = (c) => c.at + c.len
 export const limitClips = (clips, stop) =>
@@ -13,11 +13,52 @@ export function length(project) {
 export const mainCuts = (p) => p.clips.filter((c) => c.track === 'V1').sort((a, b) => a.at - b.at)
 export const active = (p, t) => p.clips.filter((c) => c.at <= t && t < end(c))
 export const soundLane = (c) => (c.track === 'V1' ? 'A1' : c.track)
-export function gain(p, c, frame) {
+// One envelope per edit. Short pauses between successive A4 takes stay
+// down so the score doesn't jump back up in the middle of a sentence.
+// Time is absolute, including for a render that starts within a ramp.
+export const duckOptions = [6, 9, 12, 15]
+export function musicEnvelope(p) {
+  if (!p.duckDb || p.muted.A4 || p.solo || p.levels?.A4 === 0) return
+  const speech = p.clips.filter((c) => c.track === 'A4' && !c.muted && c.gain > 0).sort((a, b) => a.at - b.at)
+  if (!speech.length) return
+  const attack = 0.18 * p.fps
+  const release = 0.45 * p.fps
+  const groups = []
+  for (const c of speech) {
+    const prev = groups.at(-1)
+    if (prev && c.at - prev.to <= attack + release) prev.to = Math.max(prev.to, end(c))
+    else groups.push({ from: c.at, to: end(c) })
+  }
+  const level = 10 ** (-p.duckDb / 20)
+  let i = 0
+  return (frame) => {
+    // Sequential access is constant time. A random seek uses binary search.
+    if (
+      (i < groups.length - 1 && frame > groups[i].to + release) ||
+      (i && frame < groups[i - 1].to + release)
+    ) {
+      let left = 0,
+        right = groups.length - 1
+      while (left < right) {
+        const mid = (left + right) >> 1
+        if (groups[mid].to + release < frame) left = mid + 1
+        else right = mid
+      }
+      i = left
+    }
+    const { from, to } = groups[i]
+    if (frame <= from - attack || frame >= to + release) return 1
+    if (frame >= from && frame <= to) return level
+    const t = frame < from ? (from - frame) / attack : (frame - to) / release
+    return level + (1 - level) * t * t * (3 - 2 * t)
+  }
+}
+export function gain(p, c, frame, envelope) {
   const lane = soundLane(c)
   if (c.muted || p.muted[lane] || (p.solo && p.solo !== lane)) return 0
   const pos = (frame - c.at + (c.fadeHead || 0)) / p.fps
   return (
+    (lane === 'A2' && envelope ? envelope(frame) : 1) *
     ((p.levels?.[lane] ?? 100) / 100) *
     (c.gain / 100) *
     clamp(

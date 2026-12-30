@@ -360,6 +360,25 @@
 #pagePicker .primary {
   margin: 0;
 }
+#mixPanel {
+  min-height: 278px;
+}
+#mixDucking {
+  gap: 4px;
+  justify-content: space-between;
+  margin-top: 5px;
+}
+#duckDb {
+  flex: none;
+  width: 80px;
+  height: 27px;
+  font-size: 11px;
+}
+#duckHint {
+  white-space: normal;
+  min-height: 15px;
+  line-height: 1.45;
+}
 #mixStrips {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
@@ -1192,17 +1211,17 @@
   background-size: cover;
 }
 .comicStrip i:first-child:after {
-  background-image: url(./coast0.jpg);
+  background-image: url(./ink2.jpg);
 }
 .comicStrip i:nth-child(2) {
   flex: 1.25;
 }
 .comicStrip i:nth-child(2):after {
-  background-image: url(./coast1.jpg);
+  background-image: url(./ink0.jpg);
   background-position: 25% center;
 }
 .comicStrip i:last-child:after {
-  background-image: url(./coast2.jpg);
+  background-image: url(./ink5.jpg);
 }
 .comicActions {
   display: flex;
@@ -2921,5 +2940,355 @@
   }
   #voiceMerge button {
     padding-inline: 5px;
+  }
+}
+
+#pictureSlots {
+  margin: 8px 0 12px;
+  padding: 4px 10px 8px;
+  background: #181920;
+  border: 1px solid #343540;
+  border-radius: 6px;
+}
+#slotAudio { justify-content: start; gap: 8px; color: #d8d6ee; }
+#slotAudio #keepSlotAudio { flex: none; width: 29px; height: 16px; }
+#slotList {
+  max-height: 90px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  font: 11px/1.9 "IBM Plex Mono", monospace;
+  color: #babccf;
+  list-style: none;
+}
+
+/* The local album proof holds only a shelf of thumbnails, one frame and
+   the shot list. Keep the existing timeline behind the confirmation. */
+#modal:has(#albumDesk) {
+  width: min(1290px, 96vw);
+  max-height: 95dvh;
+}
+#message:has(#albumDesk) {
+  padding: 6px 16px 14px;
+}
+#albumDesk {
+  display: grid;
+  gap: 12px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+#albumDesk :is(button, input, select) {
+  width: auto;
+  margin: 0;
+  font-size: 12px;
+  height: 30px;
+}
+#albumDesk button:hover:not(:disabled) {
+  background: #40424e;
+}
+#albumDesk .primary:hover {
+  background: #7865f9;
+}
+.albumTop,
+.albumBottom,
+.albumTabs,
+.albumBar,
+#albumAnchor,
+#albumAnchor label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.albumTop,
+.albumBottom,
+.albumBar {
+  justify-content: space-between;
+}
+.albumTop,
+.albumTabs {
+  flex-wrap: wrap;
+}
+#albumToShelf {
+  color: #c1b8fa;
+}
+.albumBody {
+  display: grid;
+  min-height: 0;
+  grid-template-columns: minmax(200px, 1fr) minmax(335px, 2.45fr) minmax(217px, 1.12fr);
+  gap: 12px;
+  height: clamp(370px, 64dvh, 710px);
+}
+.albumBody > * {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  gap: 8px;
+}
+.albumBody > :not(#albumMonitor) {
+  background: #15161a;
+  border-radius: 7px;
+  padding: 8px;
+}
+.albumBar {
+  min-height: 30px;
+  flex: none;
+  color: #c2c4cc;
+}
+.albumBar b {
+  color: #eeeff6;
+}
+#albumDesk #albumJump {
+  text-align: center;
+  width: 53px;
+}
+#albumDesk :is(#albumBack, #albumMore) {
+  font-size: 19px;
+  width: 27px;
+  padding: 0;
+}
+#albumImages,
+#albumRoll {
+  overflow-y: auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+#albumImages {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: max-content;
+  align-content: start;
+  gap: 4px;
+}
+#albumImages button {
+  min-width: 0;
+  width: 100%;
+  height: auto;
+  padding: 0;
+  aspect-ratio: 0.76;
+  position: relative;
+  overflow: hidden;
+  background: #25262e;
+}
+#albumImages img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+#albumImages span {
+  position: absolute;
+  padding: 2px 4px;
+  bottom: 3px;
+  right: 3px;
+  border-radius: 3px;
+  color: #e7e8eb;
+  font-size: 10px;
+  background: #0d0e11ce;
+}
+#albumImages .used span {
+  background: #423391;
+}
+#albumImages [aria-pressed='true'] {
+  outline: 2px solid #b7a9ff;
+  outline-offset: -2px;
+}
+#albumStage {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #0c0c0e;
+}
+#albumCanvas {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+#albumWait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--soft);
+  font-size: 12px;
+}
+#albumDesk :is(#albumFrame, #albumX, #albumY) {
+  flex: 1;
+  min-width: 20px;
+  width: 40px;
+}
+#albumAnchor label {
+  flex: 1;
+}
+#albumMonitor {
+  padding: 7px 2px;
+}
+#albumCaption {
+  color: #f3ead8;
+  text-align: center;
+  font-size: 13px;
+  max-height: 3em;
+  overflow: auto;
+}
+#albumRoll button {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) 36px 44px;
+  width: 100%;
+  height: 39px;
+  background: transparent;
+  border-radius: 4px;
+  gap: 4px;
+  padding: 5px;
+  color: #a6a8b6;
+  border: 1px solid transparent;
+}
+#albumRoll b {
+  color: #e2e3eb;
+  font-weight: 500;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+#albumRoll button span {
+  font-size: 11px;
+  white-space: nowrap;
+}
+#albumRoll button.assigned span:last-child {
+  color: #c3b8ff;
+  background: #39354f;
+  border-radius: 3px;
+  padding-block: 2px;
+}
+#albumRoll button[aria-current='true'] {
+  background: #302c44;
+  border-color: #a394ff;
+}
+.albumBottom {
+  gap: 15px;
+}
+#albumApply {
+  min-width: 138px;
+  flex: none;
+  height: 37px !important;
+}
+#albumAudio {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: 12px;
+  color: #e0ddfb;
+  vertical-align: middle;
+}
+#albumAudio #albumKeep {
+  width: 29px;
+  height: 16px;
+  padding: 0;
+}
+#albumDesk input[type='range'] {
+  height: 3px;
+  padding: 0;
+}
+#albumNote {
+  color: #b9b9c5;
+}
+#albumNote.error {
+  color: #ff9889;
+}
+@media (max-width: 894px) {
+  #message:has(#albumDesk) {
+    padding: 7px 9px 10px;
+  }
+  #albumDesk {
+    gap: 7px;
+  }
+  .albumBody {
+    height: auto;
+    gap: 7px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr);
+    grid-template-rows: auto minmax(172px, 30dvh);
+  }
+  #albumMonitor {
+    grid-area: 1 / 1 / auto / 3;
+    height: max(285px, 42dvh);
+    padding: 0;
+    gap: 4px;
+  }
+  #albumImages {
+    grid-template-columns: repeat(auto-fill, minmax(min(44%, 65px), 1fr));
+  }
+  #albumRoll button {
+    grid-template-columns: 20px minmax(0, 1fr) 39px;
+    height: 36px;
+    padding-inline: 1px;
+  }
+  #albumRoll button span:nth-child(3) {
+    display: none;
+  }
+  #albumDesk .albumBar {
+    font-size: 11px;
+    gap: 3px;
+  }
+  #albumDesk :is(button, input, select) {
+    font-size: 11px;
+    padding-inline: 6px;
+  }
+  #albumDesk #albumImages button {
+    padding: 0;
+  }
+  #albumDesk :is(#albumBack, #albumMore) {
+    width: 22px;
+  }
+  #albumDesk #albumJump {
+    width: 38px;
+  }
+  #albumDesk .albumBody > :not(#albumMonitor) {
+    padding: 4px;
+  }
+  #albumApply {
+    min-width: 105px;
+  }
+  .albumBottom {
+    gap: 6px;
+  }
+}
+
+#albumCanvas.reframe {
+  cursor: grab;
+  touch-action: none;
+}
+#albumCanvas.reframe:active {
+  cursor: grabbing;
+}
+#albumScale {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+#albumDesk #albumZoom {
+  min-width: 20px;
+  width: clamp(55px, 11vw, 165px);
+}
+#albumZoomValue {
+  width: 4.2em;
+  text-align: right;
+}
+#albumDesk #albumCenter {
+  height: 23px;
+  font-size: 11px;
+}
+@media (max-width: 894px) and (max-height: 760px) {
+  #modal:has(#albumDesk) .albumBottom {
+    position: sticky;
+    bottom: -10px;
+    background: #1d1e25;
+    padding-block: 6px;
+    border-top: 1px solid #383841;
+    z-index: 2;
   }
 }

@@ -1,10 +1,10 @@
 import { takePlan, punchPlan } from './narration.js'
-import { timedReader } from './timed-reader.js?v=2.6.2'
+import { timedReader } from './timed-reader.js?v=2.7.0'
 import { promptCues } from './prompter.js'
 import { beginRecording, saveTake, removeTake, listTakes } from './recording.js'
 import { node, button } from './ui.js'
 import { clamp, timecode } from './time.js'
-import { mainCuts, nextFree } from './model.js'
+import { mainCuts, nextFree } from './model.js?v=2.7.0'
 const $ = (id) => document.getElementById(id)
 const clock = (s) =>
   [Math.floor(s / 3600), Math.floor(s / 60) % 60, Math.floor(s) % 60]

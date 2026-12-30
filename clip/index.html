@@ -7,11 +7,22 @@
 <meta name="color-scheme" content="dark">
 <meta name="referrer" content="no-referrer">
 <title>Clip Studio — hova</title>
+<meta name="description" content="在浏览器里剪辑影片与漫画。打开《浪客行 · 预言》水墨样片，逐镜换画、调字幕或跟着提词器录音。素材与成片留在本机。">
+<meta property="og:title" content="浪客行 · 预言 ｜ Clip Studio">
+<meta property="og:description" content="给十七岁的武藏写一句预言，你会写什么？打开 27 秒水墨样片，试剪、换画或录一段自己的讲述。">
+<meta property="og:image" content="https://hova88.github.io/clip/ink-cover.jpg">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="720">
+<meta property="og:image:alt" content="暮色群山前，一名戴斗笠的旅人背对观众。右侧是浪客行的竖排题签和预言朱印。">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="modulepreload" href="./app.js?v=2.7.0">
+<link rel="modulepreload" href="./editor.js?v=2.7.0">
+<script src="./cover.js?v=2.7.0" defer></script>
 <link rel="stylesheet" href="/assets/fonts.css">
 <link rel="stylesheet" href="./style.css">
-<link rel="stylesheet" href="./edit.css?v=2.6.2">
-<link rel="stylesheet" href="./precision.css?v=2.6.2">
-<link rel="stylesheet" href="./publishing.css?v=2.6.2">
+<link rel="stylesheet" href="./edit.css?v=2.7.0">
+<link rel="stylesheet" href="./precision.css?v=2.7.0">
+<link rel="stylesheet" href="./publishing.css?v=2.7.0">
 <link rel="icon" href="./mark.svg">
 </head>
 <body>
@@ -47,6 +58,12 @@
       <input id="folderFiles" type="file" multiple webkitdirectory hidden>
       <input id="findAsset" type="search" placeholder="筛选素材名称" aria-label="筛选素材名称" hidden>
       <div id="assets"></div>
+      <div id="reelTools" hidden aria-label="样片操作">
+        <button id="reelPlay" data-icon="play" title="从头播放当前时间线">从头播</button>
+        <button id="reelSwap" data-icon="book" title="选本机画集、图片或书页，保留切点与声音">换画</button>
+        <button id="reelRecord" data-icon="mic" title="从第一句练录，打开提词器后再手动启用麦克风">试录</button>
+      </div>
+      <input type="file" id="reelPages" accept=".zip,.pdf,.mobi,.azw,.azw3,.jpg,.jpeg,.png,.webp,.avif,.bmp,.gif" multiple hidden>
       <button id="addFiles" data-icon="import">添加或拖入素材</button>
       <div class="bar" id="collection"><b data-icon="bookmark">选段夹</b><span id="pinCount" class="mono">0</span><span class="grow"></span><button id="pin" data-icon="plus" title="收藏当前选段 (B)">收藏</button></div>
       <div id="pins"></div>
@@ -55,7 +72,7 @@
       <div class="bar"><b>书页</b><span class="mono" id="bookTotal"></span><span class="grow"></span><button id="bookFolder" title="打开整个漫画文件夹" data-icon="folder"></button><button id="chooseBook" data-icon="import" title="导入 PDF、MOBI 或高清图片">导入</button></div>
       <input id="bookDirectory" type="file" webkitdirectory multiple hidden>
       <input id="bookFile" type="file" accept=".zip,.pdf,.mobi,.azw,.azw3,.jpg,.jpeg,.png,.webp,.avif,.bmp,.gif" multiple hidden>
-      <div id="emptyBooks"><i data-icon="book"></i><b>把书页剪成镜头</b><p>拖入 PDF、MOBI、图片或整组 Clip 分包。也可以选文件夹，按卷切换。</p><button id="firstBook" class="secondary" data-icon="plus">导入漫画或图片</button><button id="openBookDirectory" data-icon="folder">打开漫画文件夹</button><a id="comicLink" href="?source=comic" target="_blank" rel="noopener">在新标签页开始漫画讲解 ↗</a></div>
+      <div id="emptyBooks"><i data-icon="book"></i><b>把书页剪成镜头</b><p>拖入 PDF、MOBI、图片、画集 ZIP 或整组 Clip 分包。也可以选文件夹，按卷切换。</p><button id="firstBook" class="secondary" data-icon="plus">导入漫画或图片</button><button id="openBookDirectory" data-icon="folder">打开漫画文件夹</button><a id="comicLink" href="?source=comic" target="_blank" rel="noopener">在新标签页开始漫画讲解 ↗</a></div>
       <div id="shelf" hidden>
         <select id="bookChoice" aria-label="选择卷册"></select>
         <div id="folio"><button id="pageBack" title="上一组" data-icon="back"></button><input id="pageNumber" aria-label="跳至书页" type="number" min="1" value="1" class="mono"><span id="pageCount"></span><button id="pageNext" title="下一组" data-icon="next"></button><span class="grow"></span><button id="allPages">全选</button></div>
@@ -65,12 +82,15 @@
       </div>
     </div>
     <div class="pane" id="audioPane" hidden>
-      <div class="bar"><b>混音台</b><span class="grow"></span><button id="mixReset" title="还原轨道音量、静音和独听" data-icon="reset"></button></div>
+      <div class="bar"><b>混音台</b><span class="grow"></span><button id="mixReset" title="还原轨道音量、静音、独听和口播压低配乐" data-icon="reset"></button></div>
       <div id="voiceActions"><button id="recordVoice" data-icon="mic" class="secondary" title="在播放头处录音，支持提词器">口播录音</button><button id="takeLibrary" title="本机录音与 WAV 备份">录音库</button></div>
       <div id="mixPanel">
         <div class="row"><span>混音峰值</span><output id="peakValue" class="mono">−∞ dBFS</output></div>
         <div id="mixStrips"></div>
-        <small>轨道增益 · dB</small>
+        <label id="mixDucking" class="row" title="在可听的 A4 口播片段前平滑降低 A2 配乐，片段结束后逐渐恢复。不会改动原声、音效和口播。">
+          <span>口播压低配乐</span><select id="duckDb" aria-describedby="duckHint"><option value="0">关闭</option></select>
+        </label>
+        <small id="duckHint"></small>
       </div>
       <p id="audioHint" class="note" hidden>导入本地音频，会把当前选段加入合成。可以在混音台调整每条音轨的音量。</p>
       <button id="audioOpen" data-icon="plus" class="secondary">导入独立音轨</button>
@@ -119,6 +139,12 @@
     </div>
     <div id="monitor">
       <video playsinline preload="metadata"></video>
+      <div id="coverNote" hidden>浪客行 · 预言 <span>正在打开剪辑台…</span></div>
+      <div id="reelLoading" hidden>
+        <span id="reelProgress" role="status">准备样片</span>
+        <button id="reelRetry" hidden>重试</button>
+        <button id="reelSkip">新建空白工程</button>
+      </div>
       <div id="noMedia" hidden><b data-icon="film">选择本地素材</b><span>拖入影片，或导入一个文件夹</span><button id="pickEmpty" class="primary" data-icon="plus">导入素材</button></div>
       <img id="skim" alt="" hidden>
       <canvas id="quick" hidden></canvas>
@@ -244,7 +270,7 @@
       <button id="showTracks" data-icon="layers" title="显示所有轨道" aria-pressed="false"></button><button id="quickCC" data-icon="cc" title="添加字幕 (C)">字幕</button>
       <button id="quickText" data-icon="type" title="添加文字 (T)">文字</button>
       <i></i>
-      <div class="zoomGroup"><button id="focusSelection" data-icon="range" title="聚焦已选片段 (Z)"></button><button id="less" data-icon="zoomOut" title="缩小"></button>
+      <div class="zoomGroup"><button id="focusSelection" data-icon="range" title="聚焦已选片段 (Z) · 聚焦播放头所在段 (Shift Z)"></button><button id="less" data-icon="zoomOut" title="缩小"></button>
       <input type="range" min="1" max="48" step="0.25" value="1" id="magnify" aria-label="合成时间线缩放">
       <button id="more" data-icon="zoomIn" title="放大"></button>
       <button id="fitAll" data-icon="fit" title="适配合成 (0)"></button></div>
@@ -457,7 +483,13 @@
     <small id="rangeHelp">按输入顺序剪入。可用逗号分组，范围可倒序。</small>
     </div>
     <label class="row">放置位置<select id="sheetTarget"></select></label>
-    <label class="row"><span id="secondsLabel">每页秒数</span><input id="pageSeconds" type="number" min="0.01" max="3600" step="0.01" value="5"></label>
+    <div id="pictureSlots" hidden>
+      <label class="row">起始镜号<input type="number" id="slotFirst" min="1" step="1" aria-label="起始镜号"></label>
+      <div class="choices"><button id="slotHere">从当前镜头</button><button id="slotAll">按镜数选页</button></div>
+      <label class="row" id="slotAudio"><input id="keepSlotAudio" type="checkbox" checked>保留所换镜头的原声，分离到 A3</label>
+      <ol id="slotList" aria-label="换画预览"></ol>
+    </div>
+    <label class="row" id="pageSecondsRow"><span id="secondsLabel">每页秒数</span><input id="pageSeconds" type="number" min="0.01" max="3600" step="0.01" value="5"></label>
     <label class="row" id="voiceFitRow" hidden>画面时长<select id="voiceFit"><option value="even">等分至口播结束</option><option value="lines">每句一页 · 对齐字幕</option><option value="fixed">指定每页秒数</option></select></label>
     <label class="row" id="paperFrame">合成画幅<select id="bookFormat"><option value="3840x2160">4K 横屏 · 3840 × 2160</option><option value="1920x1080">高清横屏 · 1920 × 1080</option><option value="2160x3840">4K 竖屏 · 2160 × 3840</option><option value="1080x1920">高清竖屏 · 1080 × 1920</option><option value="page">跟随首张图页</option></select></label>
     <label class="row" id="paperRate">帧率<select id="bookFps"><option>24</option><option>25</option><option>30</option><option>60</option></select></label>
@@ -470,6 +502,48 @@
    </div>
  </div>
 </template>
+<template id="albumPanel">
+ <div id="albumDesk">
+  <div class="albumTop">
+   <div class="albumTabs">
+    <button id="albumSuggest" title="按预设镜位分配，不够时优先重点镜头">混剪推荐</button>
+    <button id="albumSequence" title="从第一镜开始，按页码顺序分配，每张图使用一次">顺序换画</button>
+    <button id="albumAnalyse" title="从头到尾抽查最多 64 页，跳过疑似空白和重复图，再分配推荐镜头">筛页推荐</button>
+    <button id="albumClear">清空分配</button>
+   </div>
+   <button id="albumToShelf">去拼页与分镜 ↗</button>
+  </div>
+  <div class="albumBody">
+   <div class="albumOriginals">
+    <div class="albumBar"><b id="albumCount"></b><button id="albumBack" aria-label="上一组图页">‹</button><input id="albumJump" class="mono" type="number" step="1" min="1" aria-label="跳至图页"><button id="albumMore" aria-label="下一组图页">›</button></div>
+    <div id="albumImages" aria-label="本机图页"></div>
+   </div>
+   <div id="albumMonitor">
+    <div class="albumBar"><b id="albumShot"></b><span class="grow"></span><span id="albumTC" class="mono"></span></div>
+    <div id="albumStage">
+      <canvas id="albumCanvas" aria-label="换画预览，显示主画面、文字及字幕"></canvas>
+      <div id="albumWait" role="status"></div>
+    </div>
+    <div class="albumBar" id="albumSeek"><button id="albumPlay" title="仅预览当前镜头构图与运镜，无声音">试播</button><input type="range" min="0" step="1" id="albumFrame" aria-label="预览镜内帧"><button id="albumRestore">保留原镜</button></div>
+    <div id="albumCaption"></div>
+    <div class="albumBar">
+      <label>运镜 <select id="albumMove"></select></label>
+      <label id="albumBorder">补边 <select id="albumMatte"></select></label>
+      <label id="albumScale" hidden>特写 <input id="albumZoom" type="range" min="100" max="240" step="1" value="118" aria-label="特写缩放百分比"><output id="albumZoomValue" class="mono">118%</output></label>
+    </div>
+    <div id="albumAnchor" hidden><label>水平<input type="range" min="0" max="100" id="albumX"></label><label>垂直<input type="range" min="0" max="100" id="albumY"></label><button id="albumCenter" title="居中取景，可在画面上直接拖动">居中</button></div>
+   </div>
+   <div class="albumCuts">
+    <div class="albumBar"><b>镜头顺序</b><span class="grow"></span><span id="albumTotal"></span></div>
+    <div id="albumRoll" aria-label="选择要更换画面的镜头"></div>
+   </div>
+  </div>
+  <div class="albumBottom">
+   <div><label id="albumAudio"><input type="checkbox" id="albumKeep" checked>保留原声到 A3</label><span id="albumNote" role="status"></span></div>
+   <button class="primary" id="albumApply" disabled>确认换画</button>
+  </div>
+ </div>
+</template>
 <template id="projects">
  <label class="row">工程名称<input type="text" id="rename" maxlength="80"></label>
  <p>工程保存时间线、选段夹、书页运镜、文稿、样式与混音。重开时请关联本机原文件。本机留存的录音可自动找回，换电脑前请另存 WAV。</p>
@@ -478,14 +552,16 @@
  <small id="backupDetails" role="status" hidden></small>
  <button id="saveKit">打包工程与原素材</button>
  <button id="mergeVoice" hidden>从其他工程合并口播</button>
+ <button id="albumProject" hidden>用本机画集换画</button>
  <button id="loadProject">打开工程</button>
  <small>支持 .clip.json 和工程 ZIP。可将工程与素材一起拖入，或一次选齐书籍分包。</small>
  <button id="newProject">新建空白工程</button>
+ <div class="projectExamples"><a class="practice" href="?source=ink" target="_blank" rel="noopener">浪客行 · 预言 ↗</a><a class="practice" href="?source=coast" target="_blank" rel="noopener">海风来信 ↗</a></div>
  <input id="projectFile" type="file" accept=".json,.zip" multiple hidden>
 </template>
 <template id="voiceMergePanel">
   <div id="voiceMerge">
-    <p>选择录完后保存的工程，可一次选多节。按时长、帧率和字幕逐句匹配到当前工程。只追加 A4 录音，保留当前画面、字幕与混音设置。</p>
+    <p>选择录完后保存的工程，可一次选多卷。按时长、帧率和字幕逐句匹配整片、一节或连续多节。只追加 A4 录音，保留当前画面、字幕与混音设置。</p>
     <div class="mergeControls"><button id="mergeFiles">选工程或 ZIP</button><button id="mergeDirectory">选备份文件夹</button></div>
     <input type="file" id="mergeInput" multiple accept=".json,.zip,.wav" hidden>
     <input type="file" id="mergeFolder" multiple webkitdirectory hidden>
@@ -501,11 +577,18 @@
  <p id="summary"></p>
  <div id="outputDetail"><span>实际输出</span><strong id="actualSize" class="mono"></strong><b id="movieType">MP4</b></div>
  <label class="row" id="rangeRow">导出范围<select id="renderRange"><option value="all">完整时间线</option></select></label>
+ <div id="customRange" hidden>
+  <div class="cutBounds">
+   <label for="renderIn">入点<input id="renderIn" class="mono" autocomplete="off" spellcheck="false" aria-describedby="rangeNote"></label>
+   <label for="renderOut">出点 · 不含<input id="renderOut" class="mono" autocomplete="off" spellcheck="false" aria-describedby="rangeNote"></label>
+  </div>
+  <small>可输入分:秒、时:分:秒:帧或帧数（如 240f）。</small>
+ </div>
  <div id="batchOptions" hidden>
   <div class="row"><label>从 <select id="batchFirst" aria-label="首个章节"></select></label><label>到 <select id="batchLast" aria-label="最后章节"></select></label></div>
   <label id="batchCaptions"><input type="checkbox" id="batchSRT" checked>同时保存各章 SRT，时码从零算起</label>
  </div>
- <small id="rangeNote" hidden></small>
+ <small id="rangeNote" role="status" hidden></small>
  <label class="row">输出格式<select id="movieFormat"><option value="mp4">MP4 · H.264</option><option value="mov">MOV · 无损母版</option></select></label>
  <label class="row">分辨率上限<select id="quality"><option value="0">原画幅分辨率</option><option value="2160">上限 4K · 2160p</option><option value="1440">上限 1440p</option><option value="1080">上限 1080p</option><option value="720">上限 720p</option></select></label>
  <small id="capHint">仅限制最大尺寸，不自动放大。实际尺寸取决于合成画幅。</small>
@@ -562,7 +645,8 @@
     </div>
     <div class="guideFooter">
       <button id="guidePace" hidden title="按章、按镜头或调整整卷，字幕和运镜同步">讲解节奏</button>
-      <small>↑ ↓ 选择　回车定位　Esc 关闭</small>
+      <label id="guideZoom" title="跳转时缩放到所在标记区间，按 0 恢复全览"><input id="zoomToPart" type="checkbox">按段聚焦</label>
+      <small>↑ ↓ 选择　回车定位</small>
       <span class="grow"></span>
       <span id="shotCount" class="mono" role="status"></span>
       <button id="shotPrev" aria-label="上一组镜头">上组</button>
@@ -601,6 +685,7 @@
       <div>移 1 帧 / 10 帧 <kbd>, .</kbd><kbd>Shift</kbd></div>
       <div>前后余量试听 <kbd>R</kbd></div>
       <div>聚焦已选片段 <kbd>Z</kbd></div>
+      <div>聚焦当前标记区间 <kbd>Shift</kbd><kbd>Z</kbd></div>
     </section>
     <section>
       <b>工程</b>
@@ -619,7 +704,7 @@
 </template>
 <template id="install">
   <p>下载后打开安装器，点击「安装并启动」。首次安装会自动下载约 38–60 MB 媒体组件，无需手动安装依赖。</p>
-  <small>2.6.2 支持读入补录清单、逐句复录，也能把分章口播合回原画。也可分章、合缝、调速并免开麦试读。含页内合缝的工程请用 2.6 或更新版本打开。网页版可直接使用，兼容 2.x 引擎。更新离线版时，请先退出旧引擎再启动新版。</small>
+  <small>2.7.0 新增画集换画、竖排题签、朱印和口播压低配乐。含新功能的工程请用 2.7 或更新版本打开。网页版可直接使用，兼容 2.x 引擎。更新离线版时，请先退出旧引擎再启动新版。</small>
   <select id="platform" aria-label="操作系统">
     <option value="windows-x64.exe">Windows · x64</option>
     <option value="mac-arm64.zip">macOS · Apple 芯片</option>
@@ -632,5 +717,5 @@
   <p>可勾选「登录电脑时启动」。浏览器首次询问时允许访问本地网络。若浏览器限制连接，可在安装器内打开本机工作台。</p>
   <small>安装器未签名，macOS 及 Windows 可能提示验证。原片和导出文件始终留在本机。</small>
 </template>
-<script type="module" src="./app.js?v=2.6.2"></script>
+<script type="module" src="./app.js?v=2.7.0"></script>
 </body></html>

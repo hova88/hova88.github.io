@@ -1084,12 +1084,29 @@ dialog::backdrop {
 #message #withCC label {
   font-size: 12px;
 }
+#customRange,
 #batchOptions {
   padding: 10px 12px;
   background: #20212a;
   border: 1px solid #3b3b47;
   border-radius: 6px;
 }
+#customRange .cutBounds {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+#customRange label { color: var(--text); font-size: 12px; }
+#customRange .cutBounds input {
+  display: block;
+  width: 100%;
+  margin: 4px 0 6px;
+  padding: 6px;
+  min-width: 0;
+  font-size: 13px;
+}
+#customRange small { color: var(--soft); }
+#message #rangeNote.error { color: #ff9889; }
 #batchOptions .row label {
   flex: 1;
   min-width: 0;
@@ -2283,6 +2300,19 @@ dialog::backdrop {
   gap: 9px;
   min-width: 0;
 }
+#guideZoom {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 12px;
+  white-space: nowrap;
+  color: #dedbf7;
+}
+#guideZoom #zoomToPart {
+  width: 29px;
+  margin: 0;
+  height: 16px;
+}
 #shotBrowser .guideFooter button {
   width: auto;
   font-size: 12px;
@@ -2344,4 +2374,131 @@ dialog::backdrop {
   padding: 4px 0;
   overflow-wrap: anywhere;
   color: var(--soft);
+}
+
+/* A real vertical type sample, kept readable even in the compact art pane. */
+#titleForms .vertical,
+#titleForms button:nth-child(5) span {
+  font:
+    600 17px 'Songti SC',
+    'Noto Serif CJK SC',
+    serif;
+  writing-mode: vertical-rl;
+  color: #fff3d9;
+  letter-spacing: 0.1em;
+}
+#titleForms button:nth-child(5) span::after {
+  content: '序';
+  margin-top: 3px;
+  font-size: 10px;
+  line-height: 1;
+  padding: 1px 2px;
+  color: #fff1d6;
+  background: #ad3327;
+}
+#titleSeal {
+  flex: 1;
+  min-width: 40px;
+  padding: 4px 8px;
+  height: 28px;
+}
+#textFlow {
+  margin-block: 8px;
+}
+
+#coverNote,
+#reelLoading {
+  position: absolute;
+  z-index: 4;
+  inset: 5% auto auto;
+  max-width: 94%;
+  display: flex;
+  gap: 9px;
+  padding: 6px 8px 6px 14px;
+  align-items: center;
+  justify-content: center;
+  background: #17181ded;
+  border-radius: 7px;
+  border: 1px solid #ffffff1c;
+  color: #e2e1eb;
+  font-size: 12px;
+  flex-wrap: wrap;
+  cursor: default;
+}
+#coverNote span {
+  color: #c2bddb;
+  padding-right: 5px;
+}
+#reelLoading button {
+  background: #353541;
+  padding: 0 9px;
+  font-size: 12px;
+}
+#reelLoading button:hover {
+  background: #4a485b;
+}
+#reelTools {
+  margin: 5px 10px 10px;
+  flex: none;
+  display: flex;
+  gap: 5px;
+}
+#reelTools button {
+  padding-inline: 3px;
+  flex: 1 0 auto;
+  background: #2a2b33;
+  color: #e3e2ed;
+  font-size: 12px;
+  height: 32px;
+  gap: 4px;
+}
+#reelTools button:first-child {
+  background: #383350;
+  color: #d4ccff;
+}
+#reelTools button:hover {
+  background: #48455b;
+}
+#reelTools svg {
+  width: 14px;
+  height: 14px;
+}
+#libraryPane:has(#reelTools:not([hidden])) #addFiles {
+  display: none;
+}
+.projectExamples {
+  display: flex;
+  gap: 15px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+}
+.projectExamples a {
+  font-size: 12px;
+}
+@media (max-width: 1190px) {
+  #reelTools {
+    margin: 3px 6px 7px;
+    gap: 3px;
+  }
+  #reelTools button {
+    font-size: 11px;
+  }
+  #reelTools button:not(:first-child) svg {
+    display: none;
+  }
+}
+@media (max-width: 840px) {
+  #reelTools {
+    order: -1;
+    display: grid;
+    gap: 4px;
+    margin: 3px 2px 3px 5px;
+  }
+  #reelTools button {
+    padding: 0 9px;
+    height: 32px;
+  }
+  #reelTools button:first-child {
+    display: none;
+  }
 }

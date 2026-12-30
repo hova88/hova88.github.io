@@ -12,12 +12,38 @@ export const titleStyles = [
   { name: '片名', face: 'serif', look: 'shadow', color: '#ffffff', size: 10, x: 50, y: 47 },
   { name: '章节', face: 'sans', look: 'rule', color: '#ffffff', size: 7, x: 8, y: 72 },
   { name: '注解', face: 'sans', look: 'box', color: '#ffffff', size: 5, x: 8, y: 14 },
-  { name: '角标', face: 'mono', look: 'shadow', color: '#fffffa', size: 3.8, x: 95, y: 6 }
+  { name: '角标', face: 'mono', look: 'shadow', color: '#fffffa', size: 3.8, x: 95, y: 6 },
+  {
+    name: '题签',
+    face: 'serif',
+    look: 'shadow',
+    color: '#fff3d9',
+    size: 13,
+    x: 87,
+    y: 42,
+    vertical: true,
+    spacing: 12
+  }
 ]
-export const textKeys = ['face', 'look', 'color', 'size', 'x', 'y', 'opacity', 'enter', 'leave', 'align']
+export const textKeys = [
+  'face',
+  'look',
+  'color',
+  'size',
+  'x',
+  'y',
+  'opacity',
+  'enter',
+  'leave',
+  'align',
+  'vertical',
+  'spacing'
+]
 export function applyStyle(c, style) {
   const { name, ...fields } = style
   delete c.fx
+  delete c.vertical
+  delete c.spacing
   delete c.plate
   Object.assign(c, fields)
   c.align = style.align || (style.x < 40 ? 'left' : style.x > 60 ? 'right' : 'center')
@@ -34,6 +60,7 @@ export function textEntry(id, track, at, len, text, style = 0) {
     leave: track === 'T1' ? 0.3 : 0
   }
   applyStyle(c, (track === 'T1' ? titleStyles : captionStyles)[style])
+  if (c.vertical && track === 'T1') c.seal = '序'
   return c
 }
 export function alpha(c, at, fps) {
@@ -70,10 +97,120 @@ export function effects(c) {
     }
   )
 }
+// One column per line, laid out from right to left. Use ems until the final
+// raster so a 9:16 preview and a high resolution export have the same breaks.
+// Keep these presentation glyphs out of the original text, SRT and reader.
+const punctuation = new Map(
+  Array.from('，。、：；！？（）【】「」『』《》〈〉…—', (v, i) => [
+    v,
+    '︐︒︑︓︔︕︖︵︶︻︼﹁﹂﹃﹄︽︾︿﹀︙︱'[i]
+  ])
+)
+export function verticalLayout(c, w, h) {
+  const size = (Math.min(w, h) * c.size) / 100
+  const step = 1.04 + (c.spacing ?? 12) / 100
+  const fx = effects(c)
+  const seal = c.track === 'T1' ? Array.from((c.seal || '').trim()).slice(0, 4) : []
+  const inset = 0.32
+  const edge = fx.rule ? 0.38 : 0
+  const stamp = seal.length ? 0.84 : 0
+  const pitch = 1.36
+  // Reflow only when the inscription would cross the top/bottom safe margin.
+  const limit = Math.max(1, Math.floor(((h * 0.89) / size - 1 - 2 * inset) / step) + 1)
+  const columns = []
+  for (const line of (c.text || '').split('\n')) {
+    const chars = Array.from(line.trim(), (s) => punctuation.get(s) ?? s)
+    for (let i = 0; i < Math.max(1, chars.length); i += limit) columns.push(chars.slice(i, i + limit))
+  }
+  const height = 1 + (Math.max(1, ...columns.map((v) => v.length)) - 1) * step
+  const width = 2 * inset + stamp + 1 + (columns.length - 1) * pitch + edge
+  const em = Math.min(size, (w * 0.94) / width, (h * 0.94) / (height + 2 * inset))
+  const glyphs = []
+  for (const [i, chars] of columns.entries()) {
+    const x = width - inset - edge - 0.5 - i * pitch
+    const gap = height - 1 - (chars.length - 1) * step
+    const y = inset + 0.5 + gap * (c.align === 'left' ? 0 : c.align === 'right' ? 1 : 0.5)
+    for (const [j, value] of chars.entries()) glyphs.push({ value, x, y: y + step * j })
+  }
+  return {
+    w: Math.ceil(width * em),
+    h: Math.ceil((height + 2 * inset) * em),
+    width,
+    height,
+    em,
+    glyphs,
+    seal,
+    inset
+  }
+}
+
+function verticalSurface(c, w, h, surface) {
+  const { w: width, h: height, em, glyphs, seal, inset } = verticalLayout(c, w, h)
+  surface.width = Math.max(1, width)
+  surface.height = Math.max(1, height)
+  const ctx = surface.getContext('2d')
+  const fx = effects(c)
+  ctx.save()
+  if (fx.box) {
+    ctx.fillStyle = 'rgba(5,8,12,' + (c.plate ?? 72) / 100 + ')'
+    ctx.beginPath()
+    ctx.roundRect(0, 0, width, height, em * 0.12)
+    ctx.fill()
+  }
+  if (fx.rule) {
+    ctx.fillStyle = '#ffc15b'
+    ctx.fillRect(width - em * 0.35, inset * em, em * 0.06, height - 2 * inset * em)
+  }
+  ctx.font = (c.face === 'serif' ? '600 ' : 'bold ') + em + 'px ' + families[c.face]
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  if (fx.shadow) {
+    ctx.shadowColor = 'rgba(0,0,0,.88)'
+    ctx.shadowBlur = em * (fx.stroke ? 0.07 : 0.15)
+    ctx.shadowOffsetY = em * 0.035
+  }
+  ctx.strokeStyle = 'rgba(7,8,12,.96)'
+  ctx.lineWidth = em * 0.1
+  ctx.lineJoin = 'round'
+  ctx.fillStyle = c.color
+  for (const { value, x, y } of glyphs) {
+    if (fx.stroke) ctx.strokeText(value, x * em, y * em, em)
+    ctx.fillText(value, x * em, y * em, em)
+  }
+  ctx.restore()
+  if (seal.length) {
+    // A small vermilion chop. Content belongs to this title, never a preset.
+    const side = 0.72 * em
+    const left = inset * em
+    const top = height - inset * em - side
+    ctx.save()
+    ctx.translate(left + side / 2, top + side / 2)
+    ctx.rotate(-0.035)
+    ctx.fillStyle = '#ad3327'
+    ctx.beginPath()
+    ctx.roundRect(-side / 2, -side / 2, side, side, 0.065 * side)
+    ctx.fill()
+    ctx.lineWidth = Math.max(0.5, 0.026 * side)
+    ctx.strokeStyle = ctx.fillStyle = '#fff1d6'
+    ctx.strokeRect(-side * 0.44, -side * 0.44, side * 0.88, side * 0.88)
+    ctx.font = 'bold ' + side * (seal.length === 1 ? 0.68 : 0.385) + 'px ' + families.serif
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    for (const [i, ch] of seal.entries()) {
+      const x = seal.length <= 2 ? 0 : i < 2 ? 0.198 : -0.198
+      const y = seal.length === 1 || (seal.length === 3 && i === 2) ? 0 : i % 2 ? 0.195 : -0.195
+      ctx.fillText(ch, x * side, y * side)
+    }
+    ctx.restore()
+  }
+  return surface
+}
+
 // Lay out every line at output resolution in both preview and render workers.
 // Each layer is rasterized once per edit, never once per video frame.
 export function textSurface(c, w, h, canvas) {
   const surface = canvas || new OffscreenCanvas(1, 1)
+  if (c.vertical) return verticalSurface(c, w, h, surface)
   const ctx = surface.getContext('2d')
   const size = Math.max(2, (Math.min(w, h) * c.size) / 100)
   const font = (c.face === 'serif' ? '600 ' : 'bold ') + size + 'px ' + families[c.face]

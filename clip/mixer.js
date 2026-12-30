@@ -1,3 +1,5 @@
+import { duckOptions } from './model.js?v=2.7.0'
+
 // The analyser nodes read the same post-fader signals as the monitor.
 // Track levels are part of the project. The monitor switch is local to playback.
 const lanes = ['A1', 'A2', 'A3', 'A4']
@@ -58,6 +60,7 @@ export function audioPanel({ project, checkpoint, update, refresh, choose }) {
       p.levels ??= {}
       p.levels[lane] = +fader.value
       readout()
+      duckLabel()
       update()
     }
     fader.onchange = () => {
@@ -82,10 +85,36 @@ export function audioPanel({ project, checkpoint, update, refresh, choose }) {
       }
     }
   })
+  const duck = $('duckDb')
+  for (const db of duckOptions) duck.add(new Option('−' + db + ' dB', String(db)))
+  duck.onchange = () => {
+    checkpoint()
+    const p = project()
+    if (+duck.value) p.duckDb = +duck.value
+    else delete p.duckDb
+    refresh()
+  }
+  function duckLabel() {
+    const p = project()
+    const enabled = (lane) =>
+      !p.muted[lane] &&
+      p.levels?.[lane] !== 0 &&
+      p.clips.some((c) => c.track === lane && !c.muted && c.gain > 0)
+    $('duckHint').textContent = !p.duckDb
+      ? '轨道增益 · dB'
+      : p.solo
+        ? '独听时暂停压低'
+        : !enabled('A4')
+          ? '录入口播或开启 A4 后生效'
+          : !enabled('A2')
+            ? '添加配乐或开启 A2 后生效'
+            : '仅在 A4 口播段压低 A2 配乐'
+  }
   $('mixReset').onclick = () => {
     checkpoint()
     const p = project()
     p.levels = {}
+    delete p.duckDb
     for (const lane of lanes) delete p.muted[lane]
     p.solo = null
     refresh()
@@ -97,6 +126,8 @@ export function audioPanel({ project, checkpoint, update, refresh, choose }) {
       $('audioHint').hidden = editing
       $('mixReset').hidden = !editing
       for (const strip of strips) strip.sync()
+      duck.value = String(project().duckDb || 0)
+      duckLabel()
     },
     clear() {
       draw($('meter'), -60)

@@ -8,6 +8,7 @@ import {
   pagePng,
   uprightBitmap
 } from './page-source.js'
+import { mainCuts, end } from './model.js?v=2.7.0'
 import { matteOptions } from './page-matte.js'
 import { cameraPresets, parsePages, pageLengths } from './motion.js'
 import { observePage, releaseThumbs } from './page-thumbs.js'
@@ -50,7 +51,21 @@ async function saveSource({ file, page, crop, parts, turn }) {
       : file.name.replace(/\.[^.]+$/, '') + '-P' + String(page).padStart(3, '0') + '.' + ext
   )
 }
-export function pageShelf({ imports, openPane, stop, host, project, canDrop, drag, dropEnd, insert, toast }) {
+export function pageShelf({
+  imports,
+  openPane,
+  stop,
+  host,
+  project,
+  canDrop,
+  drag,
+  dropEnd,
+  insert,
+  slots,
+  cursor,
+  leaveLoading,
+  toast
+}) {
   const items = []
   const layout = new URLSearchParams(location.search).get('layout')
   const direct = layout === 'spread'
@@ -191,7 +206,8 @@ export function pageShelf({ imports, openPane, stop, host, project, canDrop, dra
       selected = [(anchor = clamp(n, 1, active.pages))]
       $('folio').hidden = false
       showTiles(anchor)
-      if (open && !$('modal').open && !$('booksPane').hidden) options()
+      if (open && !$('modal').open && !$('booksPane').hidden)
+        options(open === 'recast' ? 'recast' : undefined)
     } catch (e) {
       if (id === revision) {
         status(e.message)
@@ -231,7 +247,10 @@ export function pageShelf({ imports, openPane, stop, host, project, canDrop, dra
     }
     if (first === undefined) return
     select.replaceChildren(...items.map((book, i) => new Option(book.name, String(i))))
-    if (show) return activate(first, 1, true)
+    if (show) {
+      leaveLoading()
+      return activate(first, 1, show)
+    }
     if (active) select.value = String(items.indexOf(active))
     else {
       $('emptyBooks').hidden = true
@@ -290,7 +309,22 @@ export function pageShelf({ imports, openPane, stop, host, project, canDrop, dra
     $('paperNumber').max = group.pages
     $('pageSeconds').value = lastSeconds
     const dest = $('sheetTarget')
-    const shots = p.clips.filter((c) => c.track === 'V1')
+    const shots = mainCuts(p)
+    const here = () => Math.max(1, shots.findIndex((c) => c.at <= cursor() && end(c) > cursor()) + 1)
+    $('slotFirst').max = Math.max(1, shots.length)
+    $('slotFirst').value = here()
+    $('slotHere').onclick = () => {
+      $('slotFirst').value = here()
+      preview()
+    }
+    $('slotAll').onclick = () => {
+      if (panels.cuts || desk.paired) return
+      const count = Math.min(group.pages, shots.length - $('slotFirst').valueAsNumber + 1)
+      if (!Number.isInteger(count) || count < 1) return preview()
+      const first = Math.min(desk.current.n, group.pages - count + 1)
+      range.value = count === 1 ? String(first) : first + '-' + (first + count - 1)
+      preview()
+    }
     const voiceEnd = p.clips.reduce((end, c) => (c.track === 'A4' ? Math.max(end, c.at + c.len) : end), 0)
     const starts = p.clips
       .filter((c) => c.track === 'CC' && c.at < voiceEnd)
@@ -303,11 +337,12 @@ export function pageShelf({ imports, openPane, stop, host, project, canDrop, dra
     if (hasMain) {
       dest.append(
         new Option('追加到主轨末尾', 'append'),
+        new Option('按镜换画 · 保留时长和字幕', 'recast'),
         new Option('在当前镜头前插入', 'insert'),
         new Option('画中画 · V2', 'V2'),
         new Option('图文叠加 · G1', 'G1')
       )
-      if (p.demo && p.clips.length && target) dest.value = target
+      if (target && (p.demo || target === 'recast')) dest.value = target
     }
     for (const [value, name] of cameraPresets) $('pageMotion').append(new Option(name, value))
     $('pageMotion').value = lastMotion
@@ -380,6 +415,12 @@ export function pageShelf({ imports, openPane, stop, host, project, canDrop, dra
         return { edit }
       }
       const newProject = dest.value === 'new'
+      const recast = dest.value === 'recast'
+      $('pictureSlots').hidden = !recast
+      $('pageSecondsRow').hidden = recast
+      $('slotAudio').hidden = true
+      $('slotList').replaceChildren()
+      $('slotAll').disabled = !!panels.cuts || desk.paired
       const replacement = ['gap', 'voice'].includes(dest.value)
       const voiceFit = !!voiceEnd && replacement
       $('voiceFitRow').hidden = !voiceFit
@@ -402,6 +443,61 @@ export function pageShelf({ imports, openPane, stop, host, project, canDrop, dra
         if (!cuts && desk.paired && !shots[0].m) throw Error('请输入至少两个页码，或切换到单页。')
         const pages = shots.map((s) => s.n)
         const unit = cuts ? '格' : desk.paired ? '组' : '页'
+        if (recast) {
+          const first = $('slotFirst').valueAsNumber
+          const keepSound = $('keepSlotAudio').checked
+          const info = slots(first, shots.length, keepSound)
+          $('slotAudio').hidden = !info.audio.length
+          const list = $('slotList')
+          for (const [i, c] of info.range.slice(0, 36).entries()) {
+            const shot = shots[i]
+            list.append(
+              node(
+                'li',
+                '',
+                '镜 ' +
+                  (i + first) +
+                  '  ←  P' +
+                  shot.n +
+                  (shot.m ? ' + ' + shot.m : '') +
+                  '  ·  ' +
+                  timecode(c.len, fps)
+              )
+            )
+          }
+          if (shots.length > 36) list.append(node('li', '', '另有 ' + (shots.length - 36) + ' 镜'))
+          if (info.conflict) throw Error(info.conflict)
+          const sound = !info.audio.length
+            ? ''
+            : keepSound
+              ? ' 原声分离到 A3，仍需保留原视频。'
+              : ' 所选 ' + info.audio.length + ' 段原声将随画面移除。'
+          plan.textContent =
+            '镜 ' +
+            first +
+            ' 至 ' +
+            (first + shots.length - 1) +
+            ' · ' +
+            timecode(info.to - info.from, fps) +
+            '\n仅替换取景和运镜，保留切点、字幕、图文与独立音轨。' +
+            sound
+          plan.classList.remove('error')
+          submit.disabled = working || !ready || panels.scanning
+          submit.textContent = '替换 ' + shots.length + ' 个镜头'
+          return {
+            shots,
+            pages,
+            seconds: lastSeconds,
+            len: 1,
+            lengths: info.range.map((c) => c.len),
+            fps,
+            first,
+            keepSound,
+            dest: 'recast',
+            motion: $('pageMotion').value,
+            matte: $('paperMatte').value
+          }
+        }
         if (!(len >= 1 && seconds <= 3600)) throw Error('每页至少一帧，最长一小时。')
         if (pages.length + (newProject ? 0 : p.clips.length) > 6000)
           throw Error('片段超过 6000 项，请缩短范围。')
@@ -457,10 +553,18 @@ export function pageShelf({ imports, openPane, stop, host, project, canDrop, dra
       }
     }
     range.value = edit ? '1,2' : selected.join(',')
+    if (target === 'recast' && shots.length) {
+      $('slotFirst').value = 1
+      range.value = group.pages === 1 ? '1' : '1-' + Math.min(group.pages, shots.length)
+      $('paperMatte').value = 'blur'
+      $('pageMotion').value = 'gentle'
+    }
     for (const el of [
       range,
       $('pageSeconds'),
       $('voiceFit'),
+      $('slotFirst'),
+      $('keepSlotAudio'),
       dest,
       $('bookFps'),
       $('bookFormat'),

@@ -116,6 +116,50 @@ test('Clip Local Split checks missing and duplicate parts and reassembles revers
   assert.equal(await file.slice(-4).text(), 'TAIL')
 })
 
+test('Picture archives survive split transport with monotone progress, both CRCs and no recursion', async () => {
+  const inner = await zip([
+    entry('图册/墨01.jpg', 'first'),
+    entry('图册/002.png', 'last'),
+    entry('notes.txt', 'unused'),
+    entry('embedded.zip', await zip([entry('nested.jpg', 'ignore')]))
+  ])
+  const wrap = (blob) => {
+    const key = 'Clip-' + blob.size + '-001-of-001'
+    return zip([entry(key + '.bin', blob)], key + '.zip')
+  }
+  const progress = []
+  const outer = await wrap(inner)
+  const items = await unpack([outer], (value) => progress.push(value))
+  assert.deepEqual(
+    items.map((v) => v.path),
+    ['图册/墨01.jpg', '图册/002.png']
+  )
+  assert.equal(await items[0].file.text(), 'first')
+  assert.equal(items[1].file.type, 'image/png')
+  assert.deepEqual(
+    progress,
+    progress.slice().sort((a, b) => a - b)
+  )
+  assert.equal(progress.at(-1), 1)
+  await assert.rejects(unpack([inner, outer]), /同一卷/)
+  const bad = Buffer.from(await inner.arrayBuffer())
+  bad[bad.indexOf('first')] ^= 255
+  await assert.rejects(unpack([await wrap(new Blob([bad]))]), /校验失败/)
+})
+
+test('Unflagged legacy Chinese filenames are decoded while mismatched headers and false UTF-8 are rejected', async () => {
+  const raw = Buffer.from(await (await zip([entry('ABCDEFG/01.jpg', 'one')])).arrayBuffer())
+  const center = raw.indexOf(Buffer.from([80, 75, 1, 2]))
+  for (const pos of [30, center + 46]) raw.set([0xbb, 0xad, 0xbc, 0xaf, 0x2d, 0xc4, 0xab], pos) // 画集-墨 in GBK
+  const open = () => unpack([new File([raw], '墨.zip')])
+  await assert.rejects(open(), /文件名编码/)
+  raw.writeUInt16LE(0, 6)
+  raw.writeUInt16LE(0, center + 8)
+  assert.equal((await open())[0].path, '画集-墨/01.jpg')
+  raw[30] = 0xc5
+  await assert.rejects(open(), /损坏/)
+})
+
 test('Clockwise scan crops invert even after multiple turns and narration groups in reading space', () => {
   const box = [0.125, 0.25, 0.375, 0.5]
   const expected = [0.25, 0.5, 0.5, 0.375]
@@ -241,4 +285,64 @@ test('Chapter names stay local, numbered once and trimmed to the requested half-
   assert.equal(new Set(jobs.map((j) => j.name)).size, 4)
   assert(jobs.every((j) => Buffer.byteLength(j.name) < 220 && !/[:/?]/.test(j.name)))
   assert.deepEqual(chapterJobs(parts, 10, 20), jobs.slice(1, 2))
+})
+
+test('A portable kit can restore short audio previews without storing media as a cache entry', async () => {
+  const peaks = new Float32Array(1800)
+  peaks[30] = 0.4
+  peaks[31] = 0.2
+  const original = entry('Media/配乐.wav', 'wave bytes')
+  const saved = await zip([
+    entry('Start.clip.json', '{}'),
+    { ...original, preview: { duration: 3, peaks, thumbnails: [] } }
+  ])
+  const members = await unpack([saved])
+  assert.equal(members.length, 2)
+  assert.equal(await members[1].file.text(), 'wave bytes')
+  assert.equal(members[1].preview.duration, 3)
+  assert.deepEqual([...members[1].preview.peaks.slice(29, 33)], [0, 255, 128, 0])
+  assert.deepEqual(members[1].preview.thumbnails, [])
+  const damaged = new Uint8Array(await saved.arrayBuffer())
+  const here = Buffer.from(damaged).indexOf('{"version":1,"records"')
+  assert(here > 0)
+  damaged[here] ^= 1
+  const reread = await unpack([new File([damaged], 'optional.zip')])
+  assert.equal(reread[1].preview, undefined)
+  assert.equal(await reread[1].file.text(), 'wave bytes')
+})
+
+test('An optional preview must match the original media, cannot load URLs and is ignored for voice imports', async () => {
+  const content = 'frames'
+  const row = {
+    path: 'Media/clip.mp4',
+    size: content.length,
+    crc: crc32(content),
+    duration: 8,
+    frames: [],
+    wave: btoa('x'.repeat(1800))
+  }
+  for (const bad of [
+    { ...row, crc: crc32('changed') },
+    { ...row, path: 'Elsewhere/clip.mp4' },
+    { ...row, size: row.size + 1 },
+    { ...row, frames: ['https://example.org/x.jpg'] },
+    { ...row, frames: [btoa('<svg/>')] },
+    {
+      ...row,
+      frames: [btoa(String.fromCharCode(255, 216, 255, 192, 0, 8, 8, 255, 255, 255, 255, 1, 255, 217))]
+    },
+    { ...row, frames: Array(9).fill('') },
+    { ...row, wave: 'A' },
+    { ...row, duration: 1e9 }
+  ]) {
+    const saved = await zip([
+      entry('Start.clip.json', '{}'),
+      entry(row.path, content),
+      entry('Preview.clipcache', JSON.stringify({ version: 1, records: [bad] }))
+    ])
+    const files = await unpack([saved])
+    assert.equal(files.length, 2)
+    assert.equal(files[1].preview, undefined)
+    assert.equal((await unpack([saved], undefined, true)).length, 1)
+  }
 })

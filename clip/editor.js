@@ -1,11 +1,13 @@
+import { pictureSlots, replacePictures } from './recast.js?v=2.7.0'
+import { albumCamera } from './album.js?v=2.7.0'
 import { paceDialog } from './pace-ui.js'
-import { shotGuide } from './shot-guide.js'
+import { shotGuide } from './shot-guide.js?v=2.7.0'
 import { sections, captionRange, chapterJobs } from './sections.js'
 import { trackWindow, overview } from './timeline-view.js'
 import { node, button } from './ui.js'
 import { takePlan, punchRemainder } from './narration.js'
-import { voiceMergeDialog } from './voice-merge-ui.js'
-import { voiceDialog, takeLibrary } from './voice.js?v=2.6.2'
+import { voiceMergeDialog } from './voice-merge-ui.js?v=2.7.0'
+import { voiceDialog, takeLibrary } from './voice.js?v=2.7.0'
 import { saveTake, loadTake, saveNarrationFolder } from './recording.js'
 import { cameraControls } from './camera-ui.js'
 import { pageMarkers } from './volume.js'
@@ -14,7 +16,7 @@ import { cropDialog } from './crop.js'
 import { pageView, warmPage } from './page-view.js'
 import { alignment, sheetAsset } from './spread.js'
 import { matteOptions } from './page-matte.js'
-import { pageShelf } from './books.js'
+import { pageShelf } from './books.js?v=2.7.0'
 import { referenceIndex, droppedDirectory } from './folders.js'
 import { readingTurn } from './volume.js'
 import { observePage, releaseThumbs } from './page-thumbs.js'
@@ -28,7 +30,7 @@ import {
   styleDialog,
   overrideDialog,
   presetDialog
-} from './edit-dialogs.js'
+} from './edit-dialogs.js?v=2.7.0'
 import {
   exportSpec,
   previewAlternative,
@@ -39,13 +41,13 @@ import {
   audibleSource
 } from './delivery.js'
 import { shiftPlan, previewBounds, trimPlan, snapDelta, overlaps, collisionMessage } from './precision.js'
-import { fields, colors, identical, protect, setEffect } from './style-tools.js'
-import { waves } from './waves.js'
+import { fields, colors, identical, protect, setEffect } from './style-tools.js?v=2.7.0'
+import { waves } from './waves.js?v=2.7.0'
 import { peakMax, peakBetween } from './voice-wave.js'
-import { shots, sampleFile, poster } from './reel.js'
-import { isZip, isProject } from './kit.js'
-import { readKit, projectsIn, projectChoices, expand, portable } from './kit-ui.js?v=2.6.1'
-import { serialize, projectIds, parseProject, matches, extract } from './project.js'
+import { sampleFile, poster, composeReel, reelAsset, inkScript } from './reel.js?v=2.7.0'
+import { isZip, isProject } from './kit.js?v=2.7.0'
+import { readKit, projectsIn, projectChoices, expand, portable, restorePreview } from './kit-ui.js?v=2.7.0'
+import { serialize, projectIds, parseProject, matches, extract } from './project.js?v=2.7.0'
 import { transcript, downloadText } from './transcript.js'
 import { inRange, sidecarMatches, isSidecar, asSrt } from './subtitles.js'
 import {
@@ -61,12 +63,12 @@ import {
   ratios,
   dimensions,
   effects
-} from './art.js'
+} from './art.js?v=2.7.0'
 import { previewSurface } from './monitor.js'
 import { adjustments, looks, hasGrade, setLook, scopes } from './color.js'
 import { icon } from './icons.js'
-import { audioPanel, createMixer } from './mixer.js'
-import { timecode, clamp, minorTick } from './time.js'
+import { audioPanel, createMixer } from './mixer.js?v=2.7.0'
+import { timecode, clamp, minorTick, parsePosition } from './time.js'
 import {
   soundLane,
   tracks,
@@ -75,6 +77,7 @@ import {
   mainCuts,
   active,
   gain,
+  musicEnvelope,
   layout,
   pack,
   nextFree,
@@ -83,7 +86,7 @@ import {
   anchorCaption,
   divideCaptions,
   validLanes
-} from './model.js'
+} from './model.js?v=2.7.0'
 
 const $ = (id) => document.getElementById(id)
 const labels = ['字幕', '文字', '图片', '画中画', '主画面', '原声', '配乐', '音效', '口播']
@@ -94,7 +97,7 @@ function toast(text) {
   $('toast').hidden = false
   timer = setTimeout(() => ($('toast').hidden = true), 3500)
 }
-const makeWorker = () => new Worker('./render.js', { type: 'module' })
+const makeWorker = () => new Worker('./render.js?v=2.7.0', { type: 'module' })
 export function editor(host) {
   const assets = [],
     past = [],
@@ -172,17 +175,19 @@ export function editor(host) {
     )
   const pictureLayers = new Map()
   const drawScope = scopes()
+  let envelope
   const mix = audioPanel({
     project: () => seq,
     checkpoint,
     refresh,
     choose: () => $('audioFile').click(),
     update() {
+      envelope = musicEnvelope(seq)
       $('undo').disabled = false
       $('redo').disabled = true
       for (const c of active(seq, at)) {
         const v = players.get(c.id)
-        if (v) volume(v, silent ? 0 : gain(seq, c, at), soundLane(c))
+        if (v) volume(v, silent ? 0 : gain(seq, c, at, envelope), soundLane(c))
       }
     }
   })
@@ -412,7 +417,7 @@ export function editor(host) {
       track,
       place.at,
       place.len,
-      track === 'CC' ? '输入字幕' : ['片名', '第一章', '文字说明', 'CLIP STUDIO'][style],
+      track === 'CC' ? '输入字幕' : ['片名', '第一章', '文字说明', 'CLIP STUDIO', '序章'][style],
       style
     )
     checkpoint()
@@ -430,7 +435,10 @@ export function editor(host) {
   $('quickText').onclick = () => addText('T1')
   titleStyles.forEach((s, i) => {
     const el = button('', '添加' + s.name, () => addText('T1', i))
-    el.append(node('span', '', s.name), node('em', '', ['TITLE', 'CHAPTER', 'NOTE', 'CREDIT'][i]))
+    el.append(
+      node('span', '', s.name),
+      node('em', '', ['TITLE', 'CHAPTER', 'NOTE', 'CREDIT', 'INSCRIPTION'][i])
+    )
     $('titleForms').append(el)
   })
   async function addImage(a) {
@@ -471,7 +479,7 @@ export function editor(host) {
   function showLooks() {
     const v = targetVideo(),
       asset = editing() && v ? assets[v.asset] : current
-    const img = asset?.images[0] || (asset?.demo ? 'afterglow.jpg' : '')
+    const img = asset?.images[Math.floor(asset.images.length / 2)] || (asset?.demo ? poster(asset.name) : '')
     const box = $('looks')
     delete box.dataset.src
     box.replaceChildren()
@@ -676,9 +684,10 @@ export function editor(host) {
   const guide = shotGuide({
     pace,
     dialog: host.dialog,
-    select(id, frame) {
+    select(id, frame, bySection) {
       seek(frame)
       if (id != null) selectLayer(id, false)
+      if (bySection) focusSection()
     }
   })
   $('shotGuide').onclick = () => {
@@ -700,31 +709,44 @@ export function editor(host) {
   }
 
   const analysis = []
-  let analyzing = false
-  function pump() {
-    if (analyzing || !analysis.length) return
-    analyzing = true
-    const a = analysis.shift(),
-      w = makeWorker()
-    function finish() {
-      w.terminate()
-      analyzing = false
-      pump()
+  // During a multi-file restore reuse the decoder worker between assets.
+  // Bound parallelism, particularly on laptops with few hardware decoders.
+  const limit = navigator.hardwareConcurrency >= 4 ? 2 : 1
+  let analyzing = 0
+  function pump(idle) {
+    if (!analysis.length || analyzing >= limit) {
+      idle?.terminate()
+      return
     }
-    w.onerror = finish
+    analyzing++
+    const a = analysis.shift(),
+      w = idle || makeWorker()
+    function finish(ok) {
+      analyzing--
+      if (!ok) w.terminate()
+      pump(ok ? w : null)
+    }
+    w.onerror = () => finish(false)
     w.onmessage = ({ data }) => {
       if (data.thumbnail) {
+        ;(a.thumbnails ??= []).push(data.thumbnail)
         a.images.push(URL.createObjectURL(data.thumbnail))
-        if (a.images.length === 1) bin()
+        if (a.images.length === 1 && editing() && !drag) refreshAsset(a)
       }
       if (data.peaks) {
         a.peaks = data.peaks
         a.peakSpan = data.peakSpan
-        if (a.music) bin()
       }
       if (data.done || data.error) {
+        a.previewReady = !!data.done
+        // Updating the entire media pool for every file resets lazy covers,
+        // focus and scroll. Swap only the artwork inside the affected tile.
+        const img = $('assets').querySelector('[data-asset="' + a.id + '"] .thumb')
+        if (img && a !== draggedAsset && (a.peaks || a.images.length)) {
+          img.replaceWith(tile(a).querySelector('.thumb'))
+        }
         if (editing() && !drag) refreshAsset(a)
-        finish()
+        finish(!data.error)
       }
     }
     w.postMessage({
@@ -779,11 +801,13 @@ export function editor(host) {
   function heading() {
     $('projectName').textContent = seq.name || '未命名工程'
     $('demoTag').hidden = !seq.demo
+    $('reelTools').hidden = !editing() || !seq.script || !seq.clips.some((c) => c.albumRank)
     $('pinHere').disabled = $('pin').disabled = !current
     $('project').title = (seq.name || '未命名工程') + ' · 工程管理'
   }
   function startClean() {
     startup?.abort()
+    startup = null
     stop()
     seq = blank()
     at = 0
@@ -814,62 +838,126 @@ export function editor(host) {
     projectMenu()
     $('projectFile').click()
   }
-  async function startDemo() {
+  // Abort the sample immediately when a visitor starts their own project.
+  // A late network response must never replace a local edit or a recording.
+  function leaveLoading() {
+    if (startup && !startup.signal.aborted) startClean()
+  }
+  $('reelLoading').onclick = (e) => e.stopPropagation()
+  $('reelSkip').onclick = startClean
+  $('reelPlay').onclick = () => {
+    if (!editing()) mode(true)
+    seek(0)
+    play()
+  }
+  $('reelRecord').onclick = () => {
+    if (!editing()) mode(true)
+    seek(0)
+    multi.clear()
+    selected = mainCuts(seq)[0]?.id ?? null
+    refresh()
+    $('recordVoice').click()
+  }
+  $('reelSwap').onclick = () => $('reelPages').click()
+  $('reelPages').onchange = async (e) => {
+    let files = [...e.target.files]
+    e.target.value = ''
+    if (!files.length) return
+    stop()
+    host.pause()
+    const target = seq
+    let meter
+    if (files.some(isZip)) {
+      files = await readKit(host, files)
+      if (!files) return
+      meter = $('kitMeter')
+    }
+    if (!files.some((f) => isBook(f) || isImage(f))) {
+      if (meter) $('modal').close()
+      return toast('请选择本机书籍或图片。')
+    }
+    if (!mainCuts(seq).length) {
+      if (meter) $('modal').close()
+      return books.add(files)
+    }
+    try {
+      const { albumDialog } = await import('./album-ui.js?v=2.7.0')
+      if (seq !== target || (meter ? !meter.isConnected || !$('modal').open : $('modal').open)) return
+      await albumDialog({
+        host,
+        p: seq,
+        assets,
+        files,
+        insert: insertPages,
+        open: () => books.add(files, 'recast'),
+        register: ({ file, page }) => {
+          books.add(files, false)
+          books.locate(file, page)
+        }
+      })
+    } catch (err) {
+      if (meter?.isConnected) $('modal').close()
+      toast(err.message)
+    }
+  }
+  async function startDemo(reel) {
     startup?.abort()
     const ctrl = (startup = new AbortController())
+    const loading = $('reelLoading')
+    const label = $('reelProgress')
+    loading.hidden = false
+    $('reelRetry').hidden = true
+    ctrl.signal.addEventListener(
+      'abort',
+      () => {
+        loading.hidden = true
+      },
+      { once: true }
+    )
+    let done = 0
+    const progress = () => {
+      label.textContent = reel.name + '  ·  准备素材 ' + done + ' / ' + reel.media.length
+    }
+    progress()
     try {
-      const files = await Promise.all(shots.map(([name]) => sampleFile(name, ctrl.signal)))
-      if (ctrl.signal.aborted) return
-      seq = { ...blank(), name: '海风来信', demo: true, width: 1280, height: 720 }
-      const bins = files.map((file, i) => {
-        const music = i === 4
-        const item = assetFor(file, {
-          demo: true,
-          audio: true,
-          music,
-          duration: music ? 22 : 6,
-          width: music ? 0 : 1280,
-          height: music ? 0 : 720
+      const files = await Promise.all(
+        reel.media.map(async ([name]) => {
+          const file = await sampleFile(name, ctrl.signal)
+          if (!ctrl.signal.aborted) {
+            done++
+            progress()
+          }
+          return file
         })
-        if (!music) {
-          item.subtitles = [
-            { name: '原片台词 · 简体中文', offset: 0, cues: [{ start: 1, end: 4.6, text: shots[i][2] }] }
-          ]
-          item.useCaptions = true
-        }
-        return item
-      })
-      for (const [i, len] of [108, 144, 112, 128].entries()) {
-        const shot = entry(bins[i], 'V1', length(seq), len)
-        shot.fadeIn = 0.18
-        shot.fadeOut = 0.25
-        const cue = textEntry(
-          ++uid,
-          'CC',
-          shot.at + (i === 0 ? 52 : 24),
-          i === 0 ? 50 : Math.min(86, len - 30),
-          shots[i][2]
-        )
-        cue.anchor = shot.id
-        seq.clips.push(shot, cue)
-      }
-      const ambiance = entry(bins[4], 'A2', 0, length(seq))
-      ambiance.gain = 72
-      ambiance.fadeIn = 0.45
-      ambiance.fadeOut = 1
-      seq.clips.push(ambiance)
-      const title = textEntry(++uid, 'T1', 0, 50, '海风来信', 1)
-      seq.clips.push(title)
-      selected = mainCuts(seq)[1].id
-      at = 167
+      )
+      if (ctrl.signal.aborted) return
+      const bins = files.map((file, i) => assetFor(file, reelAsset(reel, i)))
+      const edit = composeReel(reel, bins, entry, (...args) => textEntry(++uid, ...args))
+      seq = { ...blank(), ...edit }
+      selected = mainCuts(seq)[reel.index].id
+      at = reel.at
       preferredTrack = 'A3'
-      current = bins[1]
+      current = bins[reel.index]
+      loading.hidden = true
+      startup = null
       mode(true)
     } catch (e) {
-      if (!ctrl.signal.aborted) {
-        toast('样片载入失败，请导入本地素材。')
-        startClean()
-      }
+      if (ctrl.signal.aborted) return
+      // Cancel all other downloads, but leave the local picker and retry
+      // available even when one of the static files could not be reached.
+      ctrl.abort()
+      startup = new AbortController()
+      startup.signal.addEventListener(
+        'abort',
+        () => {
+          loading.hidden = true
+        },
+        { once: true }
+      )
+      loading.hidden = false
+      label.textContent = '样片未加载完，可直接导入本地素材'
+      $('reelRetry').hidden = false
+      $('reelRetry').onclick = () => startDemo(reel)
     }
   }
   function isAvailable(a) {
@@ -901,6 +989,9 @@ export function editor(host) {
       e.dataTransfer.setData('application/x-clip-asset', 'pages')
     },
     dropEnd: stopAsset,
+    leaveLoading,
+    slots: (first, count, sound) => pictureSlots(seq, assets, first, count, sound),
+    cursor: () => at,
     insert: insertPages
   })
   async function insertPages(
@@ -915,17 +1006,23 @@ export function editor(host) {
       matte,
       index,
       point = at,
+      first: slot,
+      keepSound,
       valid = () => true
     }
   ) {
     const before = seq
     const fresh = dest === 'new' || dest === 'voice'
     const replace = dest === 'gap'
-    const main = fresh || replace || dest === 'insert' || dest === 'append'
+    const recast = dest === 'recast'
+    const main = recast || fresh || replace || dest === 'insert' || dest === 'append'
     const lane = main ? 'V1' : dest
-    const base = fresh ? blank() : structuredClone(seq)
+    let base = fresh ? blank() : structuredClone(seq)
+    const mapping = recast ? pictureSlots(base, assets, slot, refs.length, keepSound) : null
+    if (mapping?.conflict) throw Error(mapping.conflict)
     if (replace) base.clips = base.clips.filter((c) => c.track !== 'V1')
-    if (fresh && seq.script) base.script = seq.script
+    if (fresh && seq.script && (dest === 'voice' || !before.demo || seq.script !== inkScript))
+      base.script = seq.script
     if (dest === 'voice') {
       base.clips = structuredClone(seq.clips.filter((c) => c.track === 'A4'))
       if (seq.levels?.A4 !== undefined) base.levels = { A4: seq.levels.A4 }
@@ -933,12 +1030,12 @@ export function editor(host) {
     }
     const cuts = mainCuts(base)
     const total = lengths ? lengths.reduce((n, v) => n + v, 0) : len * refs.length
-    if (!len || !refs.length || base.clips.length + refs.length > 6000)
+    if (!len || !refs.length || (!recast && base.clips.length + refs.length > 6000))
       throw Error('每页至少 1 帧，工程最多 6000 个片段。')
     if (!main && nextFree(base, lane, point, total) !== point)
       throw Error(lane + ' 的目标时间已有片段。请移动播放头或缩短时长。')
     if (!main && point + total > length(base)) throw Error('叠加时间超过合成片尾。请缩短时长或先延长主画面。')
-    if (length(base) + total > 604800 * fps) throw Error('超过工程的时长范围。')
+    if (!recast && length(base) + total > 604800 * fps) throw Error('超过工程的时长范围。')
     const first = refs[0]
     let size = await pageSize(first.file, first.page)
     if (first.crop) size = { ...size, width: size.width * first.crop[2], height: size.height * first.crop[3] }
@@ -954,8 +1051,8 @@ export function editor(host) {
       index ?? (dest === 'insert' ? cuts.findIndex((v) => v.at <= point && end(v) > point) : cuts.length)
     const start = main ? (cuts[pos]?.at ?? (cuts.length ? end(cuts.at(-1)) : 0)) : point
     let cursor = start
-    const additions = refs.map(({ file, page, crop, turn }, i) => {
-      const span = lengths?.[i] ?? len
+    const additions = refs.map(({ file, page, crop, turn, framing }, i) => {
+      const span = mapping?.range[i].len ?? lengths?.[i] ?? len
       const c = {
         ...entry({ id: -1 }, lane, cursor, span),
         still: true,
@@ -966,19 +1063,24 @@ export function editor(host) {
       }
       cursor += span
       if (crop) c.crop = [...crop]
-      if (main && matte && matte !== 'black') c.matte = matte
-      if (main) applyCamera(c, motion)
+      const backing = framing?.matte || matte
+      if (main && backing && backing !== 'black') c.matte = backing
+      if (recast && framing) albumCamera(c, framing)
+      else if (main) applyCamera(c, motion)
       else if (lane === 'G1') Object.assign(c, { scale: 28, x: 94, y: 8 })
       if (turn) turnToFit(c, turn, dimensions(base), knownSize(file, page))
       return c
     })
-    if (main) {
+    if (recast) {
+      base = replacePictures(base, mapping, additions, keepSound, () => ++uid)
+      if (before.demo) base.name = (before.name + ' · 换画').slice(0, 80)
+    } else if (main) {
       cuts.splice(pos < 0 ? cuts.length : pos, 0, ...additions)
       pack(cuts)
       if (refs.some((r) => r.section)) base.markers = pageMarkers(base.markers, refs, additions)
       followShots(base, before)
     }
-    base.clips.push(...additions)
+    if (!recast) base.clips.push(...additions)
     if (!validLanes(base)) throw Error('与现有片段发生重叠，请先调整字幕或选择其他位置。')
     stop()
     host.pause()
@@ -1143,7 +1245,7 @@ export function editor(host) {
     if (makingPoster) return
     for (const a of pendingPosters) {
       pendingPosters.delete(a)
-      if (a === current || a.probed || a.images.length || !isAvailable(a)) continue
+      if (a === current || a.probed || a.images.length || !isAvailable(a) || a.analyzed) continue
       a.probed = true
       makingPoster = true
       const worker = makeWorker()
@@ -1235,7 +1337,7 @@ export function editor(host) {
       img.append(thumb)
     } else if (a.images.length || a.demo || a.poster)
       img.style.backgroundImage =
-        'url("' + (a.image ? a.url : a.images[0] || a.poster || poster(a.name)) + '")'
+        'url("' + (a.images[Math.floor(a.images.length / 2)] || a.poster || poster(a.name)) + '")'
     else {
       icon(img, 'film')
       if (!a.probed && a !== current) observePosters.observe(el)
@@ -1513,7 +1615,16 @@ export function editor(host) {
         duration: data.extract ? seconds : info.seconds
       })
       if (a.analyzed && (src < a.start || src + seconds > a.start + a.durationForCache + 0.001)) {
-        a = { ...a, id: assets.length, images: [], peaks: null, visible: false, analyzed: false }
+        a = {
+          ...a,
+          id: assets.length,
+          images: [],
+          thumbnails: [],
+          previewReady: false,
+          peaks: null,
+          visible: false,
+          analyzed: false
+        }
         assets.push(a)
       }
       if (data.extract) {
@@ -1695,6 +1806,7 @@ export function editor(host) {
     })
   }
   $('recordVoice').onclick = $('quickRecord').onclick = () => {
+    leaveLoading()
     host.pause()
     stop()
     const origin = at,
@@ -1778,6 +1890,7 @@ export function editor(host) {
   }
   async function drop(data) {
     const plain = Array.from(data.files)
+    leaveLoading()
     try {
       const source = droppedDirectory(data)
       if (!source) return imports(plain)
@@ -1794,6 +1907,7 @@ export function editor(host) {
   }
   async function imports(list, folder = false, graphic = false) {
     let files = [...list]
+    if (files.length) leaveLoading()
     const zipped = !folder && files.some(isZip)
     if (zipped || files.some(isProject)) {
       stop()
@@ -1820,6 +1934,12 @@ export function editor(host) {
     )
     if (video.length) {
       startup?.abort()
+      // Loading a movie replaces the pristine example. Once a visitor has
+      // added a take, music or a local picture it is their working edit.
+      if (seq.demo && seq.clips.some((c) => c.asset !== undefined && !assets[c.asset].demo)) {
+        delete seq.demo
+        toast('已保留当前剪辑和本机音轨。新视频可在选片后加入时间线。')
+      }
       if (seq.demo) {
         if (dirty) checkpoint(true)
         else {
@@ -2047,7 +2167,21 @@ export function editor(host) {
         let box
         if (letters(c)) {
           const [w, h] = dimensions(seq)
-          const key = JSON.stringify([w, h, c.text, c.face, c.color, c.look, c.fx, c.plate, c.align, c.size])
+          const key = JSON.stringify([
+            w,
+            h,
+            c.text,
+            c.face,
+            c.color,
+            c.look,
+            c.fx,
+            c.plate,
+            c.align,
+            c.size,
+            c.vertical,
+            c.spacing,
+            c.seal
+          ])
           if (layer.key !== key) {
             textSurface(c, w, h, layer)
             layer.key = key
@@ -2210,7 +2344,7 @@ export function editor(host) {
       if (picture && (fresh || force)) gradeVideo(v, c)
       else if (v.grade && !v.requestVideoFrameCallback && run) updateGrade(v)
       if (picture && run && !hasGrade(c)) paintScope(v)
-      volume(v, silent ? 0 : gain(levels, c, at), soundLane(c))
+      volume(v, silent ? 0 : gain(levels, c, at, envelope), soundLane(c))
       if (run && v.paused && !v.ended)
         v.play().catch((e) => {
           if (e.name !== 'AbortError') toast('预览播放失败')
@@ -2750,7 +2884,7 @@ export function editor(host) {
       function setStyle(s) {
         for (const item of items) {
           applyStyle(item, s)
-          protect(item, [...Object.keys(s), 'align'])
+          protect(item, [...Object.keys(s), 'align', 'vertical', 'spacing'])
           if (s.enter !== undefined) delete item.fadeHead
           if (s.leave !== undefined) delete item.fadeTail
         }
@@ -2845,7 +2979,9 @@ export function editor(host) {
         child.setAttribute(
           'aria-pressed',
           items.every((v) =>
-            ['face', 'color', 'size', 'look', 'x', 'y'].every((k) => identical(v, styles[i], k))
+            ['face', 'color', 'size', 'look', 'x', 'y', 'vertical', 'spacing'].every((k) =>
+              identical(v, styles[i], k)
+            )
           )
         )
       )
@@ -2861,10 +2997,45 @@ export function editor(host) {
       font.onchange = () => set('face', font.value)
       row('字体', font)
       slider('字号', 'size', 1, 30, 0.1, '%', styles[0].size)
+      const flow = choices('vertical', [
+        [false, '横排'],
+        [true, '竖排 · 右起']
+      ])
+      flow.id = 'textFlow'
+      if (c.vertical) {
+        slider('字距', 'spacing', 0, 80, 1, '%', 12)
+        if (c.track === 'T1') {
+          const seal = node('input')
+          seal.id = 'titleSeal'
+          seal.setAttribute('aria-label', '朱印文字')
+          seal.placeholder = '最多四字，留空隐藏'
+          seal.value = c.seal || ''
+          let started = false
+          const input = () => {
+            const next = Array.from(seal.value).slice(0, 4).join('')
+            if (seal.value !== next) seal.value = next
+            if (next === (c.seal || '')) return
+            if (!started) change()
+            started = true
+            if (next) c.seal = next
+            else delete c.seal
+            sync(true)
+          }
+          seal.oninput = (e) => {
+            if (!e.isComposing) input()
+          }
+          seal.oncompositionend = input
+          seal.onblur = () => {
+            input()
+            started = false
+          }
+          row('朱印', seal)
+        }
+      }
       choices('align', [
-        ['left', '左对齐'],
+        ['left', c.vertical ? '上对齐' : '左对齐'],
         ['center', '居中'],
-        ['right', '右对齐']
+        ['right', c.vertical ? '下对齐' : '右对齐']
       ])
       group('组合效果')
       const fxRow = node('div', 'choices effects')
@@ -3349,7 +3520,8 @@ export function editor(host) {
         for (let i = 0; i < count; i++) {
           const img = node('img')
           const ratio =
-            ((c.src || 0) - a.start + ((i / count) * c.len) / seq.fps) / (a.durationForCache || a.duration)
+            ((c.src || 0) - a.start + (((i + 0.5) / count) * c.len) / seq.fps) /
+            (a.durationForCache || a.duration)
           img.src = images[clamp(Math.floor(ratio * images.length), 0, images.length - 1)]
           img.draggable = false
           frames.append(img)
@@ -3482,6 +3654,7 @@ export function editor(host) {
     }
   }
   function refresh() {
+    envelope = musicEnvelope(seq)
     $('comicStart').hidden = !comicMode || !!seq.clips.length
     if (!multi.has(selected)) multi.clear()
     else if (multi.size)
@@ -3547,7 +3720,15 @@ export function editor(host) {
     if (!items.length) return
     const start = Math.min(...items.map((v) => v.at)),
       stop = Math.max(...items.map(end))
-    zoom(duration() / Math.max(1, (stop - start) * 1.5))
+    focusSpan(start, stop, 1.5)
+  }
+  function focusSection() {
+    const area = sections(seq).find((s) => s.from <= at && at < s.to)
+    if (!area) return toast('请先添加标记来划分段落')
+    focusSpan(area.from, area.to, 1.065)
+  }
+  function focusSpan(start, stop, margin) {
+    zoom(Math.max(1, duration() / Math.max(1, (stop - start) * margin)))
     if (at < start || at >= stop) seek(start)
     const view = $('scroll')
     view.scrollLeft = ((start + stop) * $('lines').clientWidth) / (2 * duration()) - view.clientWidth / 2
@@ -3827,6 +4008,11 @@ export function editor(host) {
     host.pause()
     stop()
     host.dialog('本地工程', $('projects').innerHTML)
+    $('albumProject').hidden = !mainCuts(seq).length
+    $('albumProject').onclick = () => {
+      $('modal').close()
+      $('reelSwap').click()
+    }
     $('rename').value = seq.name || '未命名工程'
     $('rename').onchange = (e) => {
       const name = e.target.value.trim()
@@ -3864,7 +4050,7 @@ export function editor(host) {
     $('mergeVoice').onclick = mergeNarration
     $('saveKit').disabled = !canSave()
     $('saveKit').onclick = () => {
-      const sources = projectIds(seq).map((i) => assets[i].original || assets[i].file)
+      const sources = projectIds(seq).map((i) => assets[i])
       const subs = seq.clips.filter((c) => c.track === 'CC')
       try {
         portable(
@@ -4111,11 +4297,13 @@ export function editor(host) {
               const whole = a.take || a.duration <= 90
               item.start = whole ? 0 : c.src
               item.durationForCache = whole ? a.duration : c.len / saved.project.fps
-              cache(item)
+              if (!restorePreview(item)) cache(item)
             }
             return item.id
           })
           seq = saved.project
+          // A saved edit is a user's project, even if it began as a sample.
+          delete seq.demo
           multi.clear()
           pins.splice(0, pins.length, ...(seq.selections || []))
           delete seq.selections
@@ -4217,6 +4405,10 @@ export function editor(host) {
       return true
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return false
+    if (e.shiftKey && k === 'z') {
+      focusSection()
+      return true
+    }
     if (e.shiftKey && k === 'm') {
       $('markPoint').click()
       return true
@@ -4308,10 +4500,20 @@ export function editor(host) {
     }
     const chapters = sections(seq)
     const batch = () => range.value === 'chapters'
+    const custom = () => range.value === 'custom'
+    const contiguous = () => range.value === 'continuous'
     const first = $('batchFirst'),
       last = $('batchLast')
-    if (chapters.length > 1 && typeof window.showDirectoryPicker === 'function') {
-      range.append(new Option('按标记分章导出…', 'chapters'))
+    const renderIn = $('renderIn'),
+      renderOut = $('renderOut')
+    const total = duration()
+    renderIn.value = tc(0)
+    renderOut.value = tc(total)
+    range.append(new Option('自定入点与出点…', 'custom'))
+    const canBatch = typeof window.showDirectoryPicker === 'function'
+    if (chapters.length > 1) {
+      range.append(new Option('连续章节合成一条…', 'continuous'))
+      if (canBatch) range.append(new Option('按标记分章导出…', 'chapters'))
       chapters.forEach((part, i) => {
         first.append(new Option(part.name, i))
         last.append(new Option(part.name, i))
@@ -4319,15 +4521,22 @@ export function editor(host) {
       last.value = chapters.length - 1
     }
     chapters.forEach((part, i) => addRegion('chapter-' + i, part.name, part))
-    $('rangeRow').hidden = regions.size === 1
     function bounds() {
-      const {
-        from,
-        to: stop,
-        name
-      } = batch()
-        ? { from: chapters[+first.value].from, to: chapters[+last.value].to }
-        : regions.get(range.value)
+      let region = regions.get(range.value)
+      if (batch() || contiguous()) {
+        region = {
+          from: chapters[+first.value].from,
+          to: chapters[+last.value].to,
+          name: '第' + (+first.value + 1) + '至' + (+last.value + 1) + '段'
+        }
+      } else if (custom()) {
+        const from = parsePosition(renderIn.value, seq.fps),
+          to = parsePosition(renderOut.value, seq.fps)
+        if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || from < 0 || from >= to || to > total)
+          return
+        region = { from, to, name: tc(from) + '-' + tc(to) }
+      }
+      const { from, to: stop, name } = region
       const hasTail = from < videoEnd && videoEnd < stop
       const to = hasTail && $('stopAtVideo').checked ? videoEnd : stop
       const suffix = name ? '-' + name.replace(/[\\/:*?"<>|\x00-\x1f]/g, '-') : ''
@@ -4337,13 +4546,27 @@ export function editor(host) {
     $('streamOut').hidden = !disk
     const mp4Info = $('codecInfo').textContent
     function sizes() {
-      const { from, to, file, hasTail, stop } = bounds()
-      const frames = to - from
+      const region = bounds()
       const multiple = batch()
-      $('batchOptions').hidden = !multiple
+      $('batchOptions').hidden = !(multiple || contiguous())
+      $('customRange').hidden = !custom()
+      $('rangeNote').classList.toggle('error', !region)
       $('streamOut').hidden = !disk && !multiple
       $('saveSRT').hidden = multiple
-      $('batchCaptions').hidden = !captions.some((c) => c.at < to && end(c) > from)
+      $('streamOut').disabled = $('saveSRT').disabled = !region
+      if (!region) {
+        $('summary').textContent = outputName() + ' · 请检查时间范围'
+        $('rangeNote').hidden = false
+        $('rangeNote').textContent = '请输入有效时间。入点需早于出点，出点最晚为 ' + tc(total) + '。'
+        $('bounce').disabled = true
+        $('smaller').hidden = $('limit').hidden = $('tailRow').hidden = $('diskTip').hidden = true
+        $('estimate').textContent = ''
+        return
+      }
+      const { from, to, file, hasTail, stop } = region
+      const frames = to - from
+      const hasCaptions = captions.some((c) => c.at < to && end(c) > from)
+      $('batchCaptions').hidden = !multiple || !hasCaptions
       $('tailRow').hidden = !hasTail
       $('tailTime').textContent = tc(Math.max(0, stop - videoEnd))
       $('rangeNote').hidden = range.value === 'all'
@@ -4354,7 +4577,7 @@ export function editor(host) {
         $('rangeNote').textContent =
           count + ' 个独立视频 · 自动新建子文件夹，逐章写入。中断后已完成的章节保留，可从剩余章节继续。'
       }
-      $('withCC').hidden = $('batchCaptions').hidden
+      $('withCC').hidden = !hasCaptions
       const master = $('movieFormat').value === 'mov'
       $('movieType').textContent = master ? 'MOV' : 'MP4'
       $('compressionRow').hidden = master
@@ -4407,7 +4630,9 @@ export function editor(host) {
           ? '浏览器无法读取目标磁盘的可用容量。请至少预留约 ' +
             fileSize(mb * 1e6) +
             '，另留余量。' +
-            (!multiple && range.value === 'all' && first.options.length ? '可在“导出范围”选择分章导出。' : '')
+            (!multiple && range.value === 'all' && canBatch && first.options.length
+              ? '可在“导出范围”选择分章导出。'
+              : '')
           : '选择保存位置后逐块写入，无需将整个成片暂存在内存中。'
       $('limit').textContent =
         '预览需要将成片暂存在内存中，预计超过 ' +
@@ -4447,10 +4672,13 @@ export function editor(host) {
       $('stopAtVideo').checked = false
       sizes()
     }
-    range.onchange = () => {
-      $('stopAtVideo').checked = false
-      sizes()
-    }
+    renderIn.oninput =
+      renderOut.oninput =
+      range.onchange =
+        () => {
+          $('stopAtVideo').checked = false
+          sizes()
+        }
     $('movieFormat').onchange =
       $('quality').onchange =
       $('bitrate').onchange =
@@ -4462,8 +4690,9 @@ export function editor(host) {
     }
     sizes()
     $('streamOut').onclick = $('bounce').onclick = async (e) => {
-      const params = sizes(),
-        p = { ...seq, muted: { ...seq.muted, CC: !$('burnCC').checked } }
+      const params = sizes()
+      if (!params) return
+      const p = { ...seq, muted: { ...seq.muted, CC: !$('burnCC').checked } }
       if (e.currentTarget.id === 'streamOut') {
         try {
           if (batch()) {
