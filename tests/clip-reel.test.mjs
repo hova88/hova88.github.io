@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { Input, BlobSource, ALL_FORMATS } from 'mediabunny'
-import { sampleReel, composeReel, reelAsset, sampleFile } from '../clip/reel.js'
+import { sampleReel, composeReel, reelAsset, sampleFile, reelForSource, poster, sampleScript } from '../clip/reel.js'
 import { captionStyles, textEntry, verticalLayout } from '../clip/art.js'
 import { parseProject, serialize } from '../clip/project.js'
 import { end, gain, length, mainCuts, musicEnvelope } from '../clip/model.js'
@@ -12,8 +12,7 @@ import { validCamera, poseAt } from '../clip/motion.js'
 import { styleOf, syncPlan, protect } from '../clip/style-tools.js'
 
 const close = (v, expected) => assert(Math.abs(v - expected) < 1e-6, v + ' vs ' + expected)
-function example(legacy = false, full = false) {
-  const reel = sampleReel(legacy, full)
+function example(legacy = false, full = false, reel = sampleReel(legacy, full)) {
   let id = 0
   const next = () => ++id
   const assets = reel.media.map(([name], i) => ({
@@ -42,6 +41,65 @@ function example(legacy = false, full = false) {
   return { assets, p, next, reel, cuts: mainCuts(p), movie }
 }
 
+test('The new default keeps source audio, the page reveal, two seconds of waves and a free voice track', async () => {
+  const { p, assets, cuts, reel } = example(false, false, reelForSource(null))
+  assert.equal(reel, reelForSource('reading'))
+  for (const [key, old] of [['ink', sampleReel()], ['coast', sampleReel(true)], ['prologue', sampleReel(false, true)]])
+    assert.equal(reelForSource(key), old)
+  assert.equal(length(p), 1090)
+  assert.deepEqual(p.markers.map((m) => m.at), [0, 164, 622, 787])
+  assert.equal(cuts.length, 11)
+  assert.equal(p.clips.filter((c) => c.track === 'A4').length, 0)
+  assert.equal(p.clips.filter((c) => c.track === 'T1' && c.vertical).length, 4)
+  assert.equal(p.clips.filter((c) => c.track === 'A2' && c.len === length(p)).length, 1)
+  const lines = p.clips.filter((c) => c.track === 'CC')
+  assert.equal(lines.length, 20)
+  assert.equal(sampleScript(p.script), true)
+  assert.deepEqual(p.script.split('\n'), lines.map((c) => c.text))
+  assert.equal(lines[6].at - end(lines[5]), 14)
+  assert.equal(lines[6].at, cuts[2].at)
+  assert.equal(length(p) - end(lines.at(-1)), 48)
+  assert.deepEqual(parseProject(serialize(p, assets)).project, p)
+  let bytes = 0
+  const size = async (path) => {
+    const file = await readFile(new URL('../clip/' + path, import.meta.url))
+    bytes += file.length
+    return file
+  }
+  for (const [i, a] of assets.entries()) {
+    const [name, src] = reel.media[i]
+    const file = await size(src)
+    const input = new Input({ source: new BlobSource(new Blob([file])), formats: ALL_FORMATS })
+    try {
+      const video = await input.getPrimaryVideoTrack()
+      const audio = await input.getPrimaryAudioTrack()
+      assert(audio)
+      close(await audio.getDurationFromMetadata(), a.duration)
+      if (a.music) {
+        assert.equal(video, null)
+        continue
+      }
+      await size(poster(name))
+      assert.equal(await video.getDisplayWidth(), 1280)
+      assert.equal(await video.getDisplayHeight(), 720)
+      assert.equal((await video.computePacketStats()).packetCount, cuts[i].len)
+      close(await video.getDurationFromMetadata(), a.duration)
+      const cc = lines.filter((c) => c.anchor === cuts[i].id)
+      const cues = a.subtitles[0].cues
+      assert(cc.length > 0 && cc.length === cues.length)
+      for (const [j, c] of cc.entries()) {
+        assert(c.at >= cuts[i].at && end(c) <= end(cuts[i]))
+        assert.equal(c.text, cues[j].text)
+        close((c.at - cuts[i].at) / 24, cues[j].start)
+        close((end(c) - cuts[i].at) / 24, cues[j].end)
+      }
+    } finally {
+      input.dispose()
+    }
+  }
+  await size('read-cover.jpg')
+  assert(bytes < 6 * 1024 ** 2)
+})
 test('Ink has a real frame for each edit, diegetic audio, a separate score and bounded source captions', async () => {
   const { p, assets, cuts, reel } = example()
   const captions = p.clips.filter((c) => c.track === 'CC')

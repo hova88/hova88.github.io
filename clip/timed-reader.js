@@ -6,14 +6,43 @@ import { retakeControls } from './retakes.js'
 import { node } from './ui.js'
 const $ = (id) => document.getElementById(id)
 
-// Use manuscript punctuation only when the manuscript still matches the
-// timeline. After a rewrite, the timed version always reads the current CC.
+// CC is authoritative. One corrected line should not remove the breathing
+// marks from the rest of a chapter. Do not guess offsets across an insertion.
 export function promptLines(cues, script) {
   const lines = spokenLines(script || '')
   const tidy = (s) => s.trim().replace(/[，、。；：]$/u, '')
-  return lines.length === cues.length && cues.every((c, i) => tidy(c.text) === tidy(lines[i]))
-    ? lines
-    : cues.map((c) => c.text)
+  return cues.map((c, i) =>
+    lines.length === cues.length && tidy(c.text) === tidy(lines[i]) ? lines[i] : c.text
+  )
+}
+
+// Display-only phrases. Every span keeps its cue index, time and hit target.
+// Precompute once per script, never scan the full film on a frame tick.
+export function phraseMap(cues, lines, parts, fps) {
+  const stops = new Set(parts.map((s) => upcoming(cues, s.from)))
+  const byLine = []
+  let first = 0,
+    width = 0
+  for (const [i, text] of lines.entries()) {
+    const count = Array.from(text).length
+    const prev = lines[i - 1]
+    if (
+      i === 0 ||
+      stops.has(i) ||
+      i - first >= 3 ||
+      width + count > 39 ||
+      cues[i].at - end(cues[i - 1]) >= fps * 0.35 ||
+      /[。…！？!?.；;]["'”’」』）)\]]*$/u.test(prev) ||
+      /[\r\n]/.test(prev + text) ||
+      /^[-—「“]/u.test(text)
+    ) {
+      first = i
+      width = 0
+    }
+    width += count
+    byLine.push(first)
+  }
+  return byLine
 }
 
 export function timedReader({ p, cues, selection = [], origin, change, monitor, status }) {
@@ -27,6 +56,7 @@ export function timedReader({ p, cues, selection = [], origin, change, monitor, 
     home = $('timedHome')
   const paper = $('timedPaper'),
     body = $('timedLines')
+  const join = $('timedJoin')
   const pick = $('timedPick'),
     span = $('pickSpan'),
     info = $('pickInfo')
@@ -44,6 +74,8 @@ export function timedReader({ p, cues, selection = [], origin, change, monitor, 
   let enabled = false,
     phase = 'ready',
     lines,
+    phrases,
+    joined = true,
     frame = origin,
     start = origin,
     current = -1,
@@ -79,9 +111,21 @@ export function timedReader({ p, cues, selection = [], origin, change, monitor, 
       home.disabled = !ready || frame === section().from
       $('timedCount').textContent = Math.min(cues.length, i + 1) + ' / ' + cues.length
       body.replaceChildren()
-      for (let j = Math.max(0, i - 1); j < Math.min(cues.length, i + 7); j++) {
+      const flow = joined && !join.hidden
+      body.classList.toggle('joined', flow)
+      // Start one phrase above, even as the highlight moves to a second
+      // or third fragment. Never highlight text outside a punch-in.
+      const first = flow && i < cues.length ? phrases[i] : i
+      const from = flow ? (first > 0 ? phrases[first - 1] : 0) : Math.max(0, i - 1)
+      let group, last
+      for (let j = from; j < Math.min(cues.length, first + 8); j++) {
         if (!chosen && cues[j].at >= stopAt) break
-        const row = node('p', j < i ? 'past' : j === i ? (active ? 'speaking' : 'soon') : '', lines[j])
+        if (flow && (!group || phrases[j] !== last)) {
+          last = phrases[j]
+          group = node('p', last < first ? 'past' : last === first ? 'inPhrase' : '')
+          body.append(group)
+        }
+        const row = node(flow ? 'span' : 'p', j < i ? 'past' : j === i ? (active ? 'speaking' : 'soon') : '', lines[j])
         row.dataset.index = j
         if (chosen && (j < chosen.first || j > chosen.last)) row.className = 'past'
         if (ready && (chosen || end(cues[j]) > section().from)) {
@@ -101,9 +145,14 @@ export function timedReader({ p, cues, selection = [], origin, change, monitor, 
             }
           }
         }
-        body.append(row)
+        const parent = flow ? group : body
+        // Do not run Latin words together at a subtitle boundary.
+        if (flow && j > last && /[a-z0-9]$/i.test(lines[j - 1]) && /^[a-z0-9]/i.test(lines[j]))
+          parent.append(' ')
+        parent.append(row)
       }
       body.scrollTop = 0
+      if (flow) revealPhrase()
     }
     $('timedClock').textContent = tc(frame)
     $('timedHint').textContent =
@@ -114,6 +163,20 @@ export function timedReader({ p, cues, selection = [], origin, change, monitor, 
           : '本句还剩  ' + ((end(cue) - frame) / p.fps).toFixed(1) + ' 秒'
     $('timedProgress').style.transform =
       'scaleX(' + (active && cue ? (frame - cue.at + 1) / cue.len : 0) + ')'
+  }
+  function revealPhrase() {
+    const span = body.querySelector('.speaking, .soon')
+    if (!span || !body.clientHeight) return
+    const box = span.getBoundingClientRect()
+    const viewport = body.getBoundingClientRect()
+    const overflow = box.bottom - viewport.top - body.clientHeight * 0.8
+    if (overflow > 0) body.scrollTop += Math.min(overflow, box.top - viewport.top)
+  }
+  join.onclick = () => {
+    joined = !joined
+    join.setAttribute('aria-pressed', String(joined))
+    stamp = undefined
+    step(frame)
   }
   function go(f) {
     if (phase !== 'ready') return
@@ -206,6 +269,9 @@ export function timedReader({ p, cues, selection = [], origin, change, monitor, 
     if (on) {
       if ($('cueMode').getAttribute('aria-pressed') === 'true') $('cueMode').click()
       lines = promptLines(cues, $('voiceScript').value)
+      phrases = phraseMap(cues, lines, parts, p.fps)
+      join.hidden = !phrases.some((first, i) => first !== i)
+      join.setAttribute('aria-pressed', String(joined))
       stamp = undefined
       body.style.fontSize = $('scriptSize').value + 'px'
     }
@@ -229,6 +295,10 @@ export function timedReader({ p, cues, selection = [], origin, change, monitor, 
   )
   $('scriptSize').addEventListener('change', (e) => {
     body.style.fontSize = e.target.value + 'px'
+    if (enabled && joined && !join.hidden) {
+      body.scrollTop = 0
+      revealPhrase()
+    }
   })
   segments.forEach(({ from, to, name }, i) => {
     const label = name + '  ·  ' + tc(from)

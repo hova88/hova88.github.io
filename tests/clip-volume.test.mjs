@@ -2,11 +2,30 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { sections, captionRange, upcoming } from '../clip/sections.js'
 import { hitTime, trackWindow } from '../clip/timeline-view.js'
-import { promptLines } from '../clip/timed-reader.js'
+import { phraseMap, promptLines } from '../clip/timed-reader.js'
 import { volumeSheets, volumeShots, narrationRows, wideLeaves } from '../clip/volume.js'
 import { turnToFit, applyCamera, validCamera, pagePreset } from '../clip/motion.js'
 import { pageLayout } from '../clip/model.js'
 import { masterSpace } from '../clip/delivery.js'
+
+test('The prompter can hold a phrase across cuts without changing cues or hiding script corrections', () => {
+  const lines = ['可看到这张画，', '我倒想让他俩', '在海边再多待一会儿。', '还要等，', '好久。', '别动！', '飞了。']
+  const cues = lines.map((s, i) => ({ text: s.replace(/[，。]$/u, ''), at: 48 * i, len: 48 }))
+  const original = structuredClone(cues)
+  const script = lines.join('\n')
+  const groups = (parts = []) => phraseMap(cues, promptLines(cues, script), parts, 24)
+  assert.deepEqual(groups(), [0, 0, 0, 3, 3, 5, 6])
+  assert.deepEqual(groups([{ from: 48 }]), [0, 1, 1, 3, 3, 5, 6])
+  assert.deepEqual(cues, original)
+  cues[3].len = 36
+  assert.equal(groups()[4], 4)
+  cues[1].text = '我想'
+  assert.deepEqual(promptLines(cues, script), lines.with(1, '我想'))
+  assert.deepEqual(promptLines(cues, script + '\n加一句。'), cues.map((c) => c.text))
+  const short = Array.from({ length: 6 }, (_, i) => ({ at: i * 24, len: 24 }))
+  assert.deepEqual(phraseMap(short, ['一', '二', '三', '四', '五', '六'], [], 24), [0, 0, 0, 3, 3, 3])
+  assert.deepEqual(phraseMap(short, ['a'.repeat(39), '二', '三\n四', '五', '“六？”', '七'], [], 24), [0, 1, 2, 3, 4, 5])
+})
 
 test('Chapter boundaries exclude the out-point and intersect clipped captions without mutating timing', () => {
   const p = {

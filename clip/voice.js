@@ -1,5 +1,5 @@
 import { takePlan, punchPlan } from './narration.js'
-import { timedReader } from './timed-reader.js?v=2.7.2'
+import { timedReader } from './timed-reader.js?v=2.7.2-read'
 import { cueControls } from './headphones.js?v=2.7.2'
 import { promptCues } from './prompter.js'
 import { beginRecording, saveTake, removeTake, listTakes } from './recording.js'

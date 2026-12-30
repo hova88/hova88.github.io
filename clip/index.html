@@ -7,22 +7,22 @@
 <meta name="color-scheme" content="dark">
 <meta name="referrer" content="no-referrer">
 <title>Clip Studio — hova</title>
-<meta name="description" content="在浏览器里剪辑影片与漫画。打开《浪客行 · 预言》水墨样片，逐镜换画、调字幕或跟着提词器录音。素材与成片留在本机。">
-<meta property="og:title" content="浪客行 · 预言 ｜ Clip Studio">
-<meta property="og:description" content="给十七岁的武藏写一句预言，你会写什么？打开 27 秒水墨样片，试剪、换画或录一段自己的讲述。">
-<meta property="og:image" content="https://hova88.github.io/clip/ink-cover.jpg">
+<meta name="description" content="在浏览器里剪辑影片与漫画。打开《浪客行 · 重读》，跟着井上雄彦的四幅画试剪、改字幕、录口播。素材与成片留在本机。">
+<meta property="og:title" content="浪客行 · 重读 ｜ Clip Studio">
+<meta property="og:description" content="武藏肩上站着什么？用 45 秒读井上雄彦的四幅画，打开时间线，试着讲一遍。">
+<meta property="og:image" content="https://hova88.github.io/clip/read-cover.jpg">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="720">
-<meta property="og:image:alt" content="暮色群山前，一名戴斗笠的旅人背对观众。右侧是浪客行的竖排题签和预言朱印。">
+<meta property="og:image:alt" content="一道墨痕掠过武藏眼下，旁边是浪客行的竖排题签和重读朱印。">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="modulepreload" href="./app.js?v=2.7.2">
-<link rel="modulepreload" href="./editor.js?v=2.7.2">
-<script src="./cover.js?v=2.7.2" defer></script>
+<link rel="modulepreload" href="./app.js?v=2.7.2-read">
+<link rel="modulepreload" href="./editor.js?v=2.7.2-read">
+<script src="./cover.js?v=2.7.2-read" defer></script>
 <link rel="stylesheet" href="/assets/fonts.css">
 <link rel="stylesheet" href="./style.css">
 <link rel="stylesheet" href="./edit.css?v=2.7.2">
 <link rel="stylesheet" href="./precision.css?v=2.7.2">
-<link rel="stylesheet" href="./publishing.css?v=2.7.2">
+<link rel="stylesheet" href="./publishing.css?v=2.7.2-read">
 <link rel="icon" href="./mark.svg">
 </head>
 <body>
@@ -139,7 +139,7 @@
     </div>
     <div id="monitor">
       <video playsinline preload="metadata"></video>
-      <div id="coverNote" hidden>浪客行 · 预言 <span>正在打开剪辑台…</span></div>
+      <div id="coverNote" hidden>浪客行 · 重读 <span>正在打开剪辑台…</span></div>
       <div id="reelLoading" hidden>
         <span id="reelProgress" role="status">准备样片</span>
         <button id="reelRetry" hidden>重试</button>
@@ -322,7 +322,7 @@
       </div>
       <small id="pickInfo" role="status" hidden></small>
       <div id="timedPaper" hidden>
-        <div class="timedHead"><span class="mono" id="timedClock"></span><span id="timedHint"></span><span class="grow"></span><span class="mono" id="timedCount"></span></div>
+        <div class="timedHead"><button id="timedJoin" aria-pressed="true" title="把同一句话的字幕连起来读。逐条高亮，点字定位，不改变时长或录音范围。" hidden>连读</button><span class="mono" id="timedClock"></span><span id="timedHint"></span><span class="grow"></span><span class="mono" id="timedCount"></span></div>
         <div class="timedRail"><i id="timedProgress"></i></div>
         <div id="timedLines"></div>
       </div>
@@ -571,7 +571,8 @@
  <button id="loadProject">打开工程</button>
  <small>支持 .clip.json 和工程 ZIP。可将工程与素材一起拖入，或一次选齐书籍分包。</small>
  <button id="newProject">新建空白工程</button>
- <div class="projectExamples"><a class="practice" href="?source=ink" target="_blank" rel="noopener">预言 · 27 秒 ↗</a><a class="practice" href="?source=prologue" target="_blank" rel="noopener">完整序章 · 72 秒 ↗</a><a class="practice" href="?source=coast" target="_blank" rel="noopener">海风来信 ↗</a></div>
+ <div class="projectExamples"><a class="practice" href="?source=reading" target="_blank" rel="noopener">重读 · 45 秒 ↗</a><a class="practice" href="?source=ink" target="_blank" rel="noopener">预言 · 27 秒 ↗</a><a class="practice" href="?source=prologue" target="_blank" rel="noopener">预言长版 · 72 秒 ↗</a><a class="practice" href="?source=coast" target="_blank" rel="noopener">海风来信 ↗</a></div>
+ <small>《重读》画作评析　井上雄彦 © I.T.PLANNING, INC.　<a class="practice" href="https://www.manga-news.com/index.php/serie/images/Vagabond" target="_blank" rel="noopener noreferrer">画作出处 ↗</a></small>
  <input id="projectFile" type="file" accept=".json,.zip" multiple hidden>
 </template>
 <template id="voiceMergePanel">
@@ -733,5 +734,5 @@
   <p>可勾选「登录电脑时启动」。浏览器首次询问时允许访问本地网络。若浏览器限制连接，可在安装器内打开本机工作台。</p>
   <small>安装器未签名，macOS 及 Windows 可能提示验证。原片和导出文件始终留在本机。</small>
 </template>
-<script type="module" src="./app.js?v=2.7.2"></script>
+<script type="module" src="./app.js?v=2.7.2-read"></script>
 </body></html>

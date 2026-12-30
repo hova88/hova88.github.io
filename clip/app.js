@@ -1,7 +1,7 @@
 import { clock as elapsed } from './subtitles.js'
 import { sheetAsset } from './spread.js'
-import { sampleReel, poster } from './reel.js?v=2.7.2'
-import { editor } from './editor.js?v=2.7.2'
+import { reelForSource, poster } from './reel.js?v=2.7.2-read'
+import { editor } from './editor.js?v=2.7.2-read'
 import { fileSize, fileType } from './delivery.js'
 import * as bridge from './bridge.js'
 import { icon } from './icons.js'
@@ -1406,9 +1406,8 @@ else if (source === 'comic') studio.startComic()
 else if (source === 'afterglow') sample()
 else if (source === 'blank') studio.startClean()
 else {
-  const reel = sampleReel(source === 'coast', source === 'prologue')
-  if (source === 'coast') movie.poster = poster(reel.media[reel.index][0])
-  else if (!movie.poster) movie.poster = './ink-cover.jpg'
+  const reel = reelForSource(source)
+  if (source === 'coast' || !movie.poster) movie.poster = poster(reel.media[reel.index][0])
   $('filename').lastChild.textContent = reel.name
   $('sample').hidden = false
   studio.startDemo(reel)

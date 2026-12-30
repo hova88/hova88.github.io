@@ -1,3 +1,4 @@
+import { reading } from './reading.js?v=2.7.2-read'
 import { prologue } from './letter.js?v=2.7.2'
 
 // Only local, named assets in this catalogue can be loaded as demo media.
@@ -74,13 +75,18 @@ const ink = {
     { at: 581, len: 67, text: '关原', style: 4, seal: '卷一', size: 11.8, x: 12, y: 36, leave: 0.4 }
   ]
 }
-export const sampleMedia = [...ink.media, ...shots, ...prologue.media]
+export const sampleMedia = [...ink.media, ...shots, ...prologue.media, ...reading.media]
 export const inkScript = ink.media
   .slice(0, -1)
   .map((s) => s[2])
   .join('\n')
 export const sampleReel = (legacy, full = false) => (legacy ? coast : full ? prologue : ink)
-export const sampleScript = (text) => text === inkScript || text === prologue.script
+export function reelForSource(source) {
+  if (source === 'coast' || source === 'prologue' || source === 'ink')
+    return sampleReel(source === 'coast', source === 'prologue')
+  return reading
+}
+export const sampleScript = (text) => text === reading.script || text === inkScript || text === prologue.script
 export const poster = (name) =>
   sampleMedia.find(([key]) => key === name)?.[1].replace('.mp4', '.jpg') || 'afterglow.jpg'
 
@@ -120,7 +126,8 @@ export function composeReel(reel, bins, movie, type) {
     const lines = reel.cues?.[i] || [reel.media[i].slice(2)]
     for (const [text, from = i === 0 ? 52 : 24, to = i === 0 ? 102 : Math.min(110, len - 6)] of lines) {
       const cue = type('CC', at + from, to - from, text)
-      if (!legacy)
+      if (reel === reading) Object.assign(cue, { color: '#ffe477', y: 94, size: 5.25, leave: 0 })
+      else if (!legacy)
         Object.assign(cue, { color: '#fff4d9', y: 91, size: 5.15, leave: reel === prologue ? 0.08 : 0.12 })
       cue.anchor = shot.id
       clips.push(cue)

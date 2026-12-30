@@ -2058,6 +2058,40 @@
   color: #f5f2ff;
   border-color: #ab9ce7;
 }
+#voiceDialog #timedJoin {
+  width: auto;
+  height: 23px;
+  margin: 0;
+  padding: 0 8px;
+  font-size: 11px;
+  flex-shrink: 0;
+  color: #ceccdb;
+}
+#voiceDialog #timedJoin[aria-pressed='true'] {
+  background: #40375c;
+  color: #eee8ff;
+}
+#voiceDialog #timedLines.joined .inPhrase {
+  background: #27242d;
+  border-color: #fee67d;
+  color: #e4e1e9;
+}
+#voiceDialog #timedLines.joined span.past {
+  max-height: none;
+  color: #9694a6;
+}
+#voiceDialog #timedLines.joined span[role='button'] {
+  cursor: pointer;
+}
+#voiceDialog #timedLines.joined span[role='button']:hover,
+#voiceDialog #timedLines.joined span[role='button']:focus-visible {
+  color: white;
+  background: #443d56;
+}
+#voiceDialog #timedLines.joined span.speaking {
+  color: #ffe68d;
+  background: transparent;
+}
 #timedActions {
   flex: 1;
   justify-content: flex-end;
@@ -2130,7 +2164,7 @@
     margin: 0;
   }
   /* In a short prompter the previous line must not cover the spoken one. */
-  #timedLines .past:has(+ :is(.speaking, .soon)) {
+  #timedLines > .past:has(+ :is(.speaking, .soon, .inPhrase)) {
     display: none;
   }
   #voiceDialog #timedBar,
