@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { sections, captionRange, upcoming } from '../clip/sections.js'
 import { hitTime, trackWindow } from '../clip/timeline-view.js'
+import { wordingPlan } from '../clip/wording.js'
 import { phraseMap, promptLines } from '../clip/timed-reader.js'
 import { volumeSheets, volumeShots, narrationRows, wideLeaves } from '../clip/volume.js'
 import { turnToFit, applyCamera, validCamera, pagePreset } from '../clip/motion.js'
@@ -25,6 +26,35 @@ test('The prompter can hold a phrase across cuts without changing cues or hiding
   const short = Array.from({ length: 6 }, (_, i) => ({ at: i * 24, len: 24 }))
   assert.deepEqual(phraseMap(short, ['一', '二', '三', '四', '五', '六'], [], 24), [0, 0, 0, 3, 3, 3])
   assert.deepEqual(phraseMap(short, ['a'.repeat(39), '二', '三\n四', '五', '“六？”', '七'], [], 24), [0, 1, 2, 3, 4, 5])
+})
+
+test('Inline wording links one matched cue, keeping blank lines, original punctuation policy and cue IDs', () => {
+  const cues = [{ id: 18, text: '看这张', at: 42, len: 51 }, { id: 21, text: '哎，它敢', at: 95, len: 28 }]
+  const old = structuredClone(cues)
+  const source = ' 看这张，\r\n\r\n\t哎，它敢。  \r\n'
+  const form = wordingPlan(cues, source, 1)
+  assert.equal(form.original, '哎，它敢。')
+  assert.equal(form.linked, true)
+  assert.deepEqual(form.revise('嘿，它就敢。'), {
+    text: '嘿，它就敢',
+    script: ' 看这张，\r\n\r\n\t嘿，它就敢。  \r\n',
+    changed: true
+  })
+  assert.equal(form.revise('哎，它敢。').changed, false)
+  assert.equal(form.revise('嘿！').text, '嘿！')
+  assert.equal(form.revise('嘿，它就敢。', false).script, source)
+  assert.ok(form.revise('\n').error)
+  assert.ok(form.revise('。').error)
+  assert.ok(form.revise('我\n猜你。').error)
+  assert.ok(form.revise('一'.repeat(1201)).error)
+  const dual = wordingPlan(cues, '独立文稿\n没有对应', 1)
+  assert.equal(dual.linked, false)
+  assert.equal(dual.revise('改字幕').script, '独立文稿\n没有对应')
+  assert.equal(dual.revise('只改\n字幕').text, '只改\n字幕')
+  assert.equal(wordingPlan(cues, '', 0).linked, false)
+  assert.equal(wordingPlan(cues, source + '\n其他', 0).linked, false)
+  assert.ok(wordingPlan(cues, ' '.repeat(199990) + '看这张\n哎，它敢', 0).revise('字'.repeat(25)).error)
+  assert.deepEqual(cues, old)
 })
 
 test('Chapter boundaries exclude the out-point and intersect clipped captions without mutating timing', () => {

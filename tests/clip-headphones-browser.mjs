@@ -142,6 +142,7 @@ try {
   )
   await click('startMic')
   await state('running')
+  assert(await p.isHidden('#timedEdit'))
   await p.waitForFunction(() => window.voiceVideos().some((v) => v.currentTime > 0.35))
   await silentBus()
   await click('stopMic')
@@ -229,7 +230,7 @@ try {
       await p.setViewportSize({ width, height })
       await p.locator('#cueStrip').scrollIntoViewIfNeeded()
       const stats = await p.evaluate(() =>
-        ['#cueStrip', '.cueRow', '#timedBar', '#voiceDialog', '.voiceDeck'].map((s) => {
+        ['#cueStrip', '.cueRow', '#timedBar', '#voiceDialog', '.voiceDeck', '.timedHead', '#timedActions'].map((s) => {
           const el = document.querySelector(s)
           return [s, el.scrollWidth - el.clientWidth]
         })

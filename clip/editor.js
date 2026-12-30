@@ -8,7 +8,7 @@ import { trackWindow, overview } from './timeline-view.js'
 import { node, button } from './ui.js'
 import { takePlan, punchRemainder } from './narration.js'
 import { voiceMergeDialog } from './voice-merge-ui.js?v=2.7.2'
-import { voiceDialog, takeLibrary } from './voice.js?v=2.7.2-read'
+import { voiceDialog, takeLibrary } from './voice.js?v=2.7.2-talk'
 import { saveTake, loadTake, saveNarrationFolder } from './recording.js'
 import { cameraControls } from './camera-ui.js'
 import { pageMarkers } from './volume.js'
@@ -1892,10 +1892,17 @@ export function editor(host) {
         if (wasEditing) refresh()
         else mode(false, false)
       },
-      script(text) {
+      script(text, cue, wording) {
         checkpoint()
+        // The prompter temporarily moves the monitor. Undo belongs at the
+        // edit's original playhead, even after a long rehearsal.
+        past.at(-1).at = origin
         if (text) seq.script = text
         else delete seq.script
+        if (cue) {
+          cue.text = wording
+          if (observer) sync(true)
+        }
         $('undo').disabled = false
         $('redo').disabled = true
       },

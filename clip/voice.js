@@ -1,5 +1,5 @@
 import { takePlan, punchPlan } from './narration.js'
-import { timedReader } from './timed-reader.js?v=2.7.2-read'
+import { timedReader } from './timed-reader.js?v=2.7.2-talk'
 import { cueControls } from './headphones.js?v=2.7.2'
 import { promptCues } from './prompter.js'
 import { beginRecording, saveTake, removeTake, listTakes } from './recording.js'
@@ -129,6 +129,11 @@ export function voiceDialog({ p, at, selection, dialog, monitor, setCue, restore
     cues,
     origin: at,
     selection,
+    revise(cue, result) {
+      script(result.script, cue, result.text)
+      area.value = result.script
+      count()
+    },
     change: state,
     status,
     monitor: (frame, running) => {

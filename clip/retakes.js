@@ -12,6 +12,10 @@ const clock = /^\d{2,3}:\d\d:\d\d,\d{3}$/
 // An imported list can only select existing captions. Never take replacement
 // boundaries from a text file. On chapter timelines compare the local clocks.
 export function readRetakes(source, p, cues) {
+  return matchList(source, p, cues, new Map())
+}
+
+function matchList(source, p, cues, revisions) {
   const invalid = () => {
     throw Error('请选择对稿台保存的完整补录清单 TXT。')
   }
@@ -77,7 +81,7 @@ export function readRetakes(source, p, cues) {
       parsePosition(start, p.fps) !== cue.at - marker.at ||
       (whole && parsePosition(at, p.fps) !== cue.at) ||
       +length !== cue.len ||
-      tidy(text) !== tidy(cue.text) ||
+      tidy(revisions.get(index) ?? text) !== tidy(cue.text) ||
       (result.length && result.at(-1) >= index)
     )
       mismatch()
@@ -120,9 +124,9 @@ export function retakeControls({ p, cues, choose, status, current, ready }) {
     select.value = first === last && list.ids.includes(first) ? String(first) : ''
     next.disabled = list.ids.length === 1 && select.value !== ''
   }
-  function read(source, done = new Set()) {
-    const { ids, skipped } = readRetakes(source, p, cues)
-    list = { source, ids, done }
+  function read(source, done = new Set(), revisions = new Map()) {
+    const { ids, skipped } = matchList(source, p, cues, revisions)
+    list = { source, ids, done, revisions }
     lists.set(p, list)
     render()
     return skipped
@@ -130,7 +134,7 @@ export function retakeControls({ p, cues, choose, status, current, ready }) {
   if (lists.has(p)) {
     const previous = lists.get(p)
     try {
-      read(previous.source, previous.done)
+      read(previous.source, previous.done, previous.revisions)
     } catch {
       lists.delete(p)
     }
@@ -178,6 +182,14 @@ export function retakeControls({ p, cues, choose, status, current, ready }) {
   }
   return {
     sync,
+    revised(i) {
+      if (!list?.ids.includes(i)) return
+      // This local edit cannot change the list's cue IDs or timing. Keep
+      // the current queue usable but don't mark a rewritten take as done.
+      list.revisions.set(i, cues[i].text)
+      list.done.delete(i)
+      render()
+    },
     placed() {
       const range = current()
       if (!list || !range) return

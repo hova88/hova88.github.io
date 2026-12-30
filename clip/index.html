@@ -15,14 +15,14 @@
 <meta property="og:image:height" content="720">
 <meta property="og:image:alt" content="一道墨痕掠过武藏眼下，旁边是浪客行的竖排题签和重读朱印。">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="modulepreload" href="./app.js?v=2.7.2-read">
-<link rel="modulepreload" href="./editor.js?v=2.7.2-read">
+<link rel="modulepreload" href="./app.js?v=2.7.2-talk">
+<link rel="modulepreload" href="./editor.js?v=2.7.2-talk">
 <script src="./cover.js?v=2.7.2-read" defer></script>
 <link rel="stylesheet" href="/assets/fonts.css">
 <link rel="stylesheet" href="./style.css">
 <link rel="stylesheet" href="./edit.css?v=2.7.2">
 <link rel="stylesheet" href="./precision.css?v=2.7.2">
-<link rel="stylesheet" href="./publishing.css?v=2.7.2-read">
+<link rel="stylesheet" href="./publishing.css?v=2.7.2-talk">
 <link rel="icon" href="./mark.svg">
 </head>
 <body>
@@ -322,9 +322,21 @@
       </div>
       <small id="pickInfo" role="status" hidden></small>
       <div id="timedPaper" hidden>
-        <div class="timedHead"><button id="timedJoin" aria-pressed="true" title="把同一句话的字幕连起来读。逐条高亮，点字定位，不改变时长或录音范围。" hidden>连读</button><span class="mono" id="timedClock"></span><span id="timedHint"></span><span class="grow"></span><span class="mono" id="timedCount"></span></div>
+        <div class="timedHead"><button id="timedEdit" title="改当前一句，保留时码和录音。试读中点按可停在当句。">改词</button><button id="timedJoin" aria-pressed="true" title="把同一句话的字幕连起来读。逐条高亮，点字定位，不改变时长或录音范围。" hidden>连读</button><span class="mono" id="timedClock"></span><span id="timedHint"></span><span class="grow"></span><span class="mono" id="timedCount"></span></div>
         <div class="timedRail"><i id="timedProgress"></i></div>
         <div id="timedLines"></div>
+        <dialog id="wording" aria-labelledby="wordingTitle">
+          <div class="bar"><b id="wordingTitle">改词</b><span class="grow"></span><button id="leaveWording">取消</button></div>
+          <div class="wordingBody">
+            <p id="wordingBefore"></p>
+            <textarea id="newWording" rows="2" maxlength="1200" aria-label="修改当前一句" spellcheck="false"></textarea>
+            <p id="wordingAfter"></p>
+            <div role="status"><span id="wordingHint"></span><div id="wordingCC"></div></div>
+            <label><input type="checkbox" id="linkWording">同时修改文稿中对应的一行</label>
+            <small id="wordingOnly"></small>
+            <div class="bar"><button id="undoWording">还原这句</button><span class="grow"></span><button class="primary" id="keepWording">更新字幕和文稿</button></div>
+          </div>
+        </dialog>
       </div>
       <textarea id="voiceScript" aria-label="口播文稿" maxlength="200000" spellcheck="false" placeholder="输入或粘贴讲解稿…&#10;&#10;可以打开 TXT、Markdown，也可以直接使用时间线上的字幕。"></textarea>
       <div id="cuePaper" aria-live="polite" hidden></div>
@@ -734,5 +746,5 @@
   <p>可勾选「登录电脑时启动」。浏览器首次询问时允许访问本地网络。若浏览器限制连接，可在安装器内打开本机工作台。</p>
   <small>安装器未签名，macOS 及 Windows 可能提示验证。原片和导出文件始终留在本机。</small>
 </template>
-<script type="module" src="./app.js?v=2.7.2-read"></script>
+<script type="module" src="./app.js?v=2.7.2-talk"></script>
 </body></html>

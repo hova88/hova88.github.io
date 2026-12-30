@@ -2,7 +2,8 @@ import { timecode, clamp } from './time.js'
 import { sections, upcoming } from './sections.js'
 import { length, end } from './model.js?v=2.7.2'
 import { spokenLines, punchPlan } from './narration.js'
-import { retakeControls } from './retakes.js'
+import { retakeControls } from './retakes.js?v=2.7.2-talk'
+import { editWording, tidy } from './wording.js?v=2.7.2-talk'
 import { node } from './ui.js'
 const $ = (id) => document.getElementById(id)
 
@@ -10,7 +11,6 @@ const $ = (id) => document.getElementById(id)
 // marks from the rest of a chapter. Do not guess offsets across an insertion.
 export function promptLines(cues, script) {
   const lines = spokenLines(script || '')
-  const tidy = (s) => s.trim().replace(/[，、。；：]$/u, '')
   return cues.map((c, i) =>
     lines.length === cues.length && tidy(c.text) === tidy(lines[i]) ? lines[i] : c.text
   )
@@ -45,7 +45,7 @@ export function phraseMap(cues, lines, parts, fps) {
   return byLine
 }
 
-export function timedReader({ p, cues, selection = [], origin, change, monitor, status }) {
+export function timedReader({ p, cues, selection = [], origin, change, monitor, status, revise }) {
   const toggle = $('timedMode'),
     range = $('timedRange'),
     stop = $('timedStop')
@@ -56,7 +56,8 @@ export function timedReader({ p, cues, selection = [], origin, change, monitor, 
     home = $('timedHome')
   const paper = $('timedPaper'),
     body = $('timedLines')
-  const join = $('timedJoin')
+  const join = $('timedJoin'),
+    edit = $('timedEdit')
   const pick = $('timedPick'),
     span = $('pickSpan'),
     info = $('pickInfo')
@@ -105,6 +106,8 @@ export function timedReader({ p, cues, selection = [], origin, change, monitor, 
       current = i
       stamp = key
       const ready = phase === 'ready'
+      edit.hidden = !ready && phase !== 'rehearsing'
+      edit.disabled = !cue || done || cue.at >= stopAt
       prev.disabled = !ready || i <= 0 || (!chosen && end(cues[i - 1]) <= section().from)
       const nextLine = cues[active ? i + 1 : i]
       next.disabled = !ready || !nextLine || (!chosen && nextLine.at >= bound())
@@ -259,6 +262,36 @@ export function timedReader({ p, cues, selection = [], origin, change, monitor, 
     play.textContent = key === 'rehearsing' ? '结束试读' : '试读'
     step(key === 'ready' ? start : frame)
   }
+  function readLines() {
+    lines = promptLines(cues, $('voiceScript').value)
+    phrases = phraseMap(cues, lines, parts, p.fps)
+    join.hidden = !phrases.some((first, i) => first !== i)
+    join.setAttribute('aria-pressed', String(joined))
+    stamp = undefined
+  }
+  edit.onclick = () => {
+    if (!enabled || edit.disabled || edit.hidden) return
+    const index = current
+    if (phase === 'rehearsing') {
+      cancelAnimationFrame(raf)
+      change('ready', '准备录音')
+      // A selected punch-in always starts at its original first cue.
+      go(chosen ? chosen.from : cues[index].at)
+    }
+    editWording({
+      cues,
+      index,
+      fps: p.fps,
+      script: $('voiceScript').value,
+      apply(result) {
+        revise(cues[index], result)
+        retakes.revised(index)
+        readLines()
+        step(start)
+        status('已改第 ' + (index + 1) + ' 条。可以直接试读，返回剪辑台可撤销。')
+      }
+    })
+  }
   const set = (on) => {
     enabled = on
     if (!on && chosen) {
@@ -268,11 +301,7 @@ export function timedReader({ p, cues, selection = [], origin, change, monitor, 
     toggle.setAttribute('aria-pressed', String(enabled))
     if (on) {
       if ($('cueMode').getAttribute('aria-pressed') === 'true') $('cueMode').click()
-      lines = promptLines(cues, $('voiceScript').value)
-      phrases = phraseMap(cues, lines, parts, p.fps)
-      join.hidden = !phrases.some((first, i) => first !== i)
-      join.setAttribute('aria-pressed', String(joined))
-      stamp = undefined
+      readLines()
       body.style.fontSize = $('scriptSize').value + 'px'
     }
     change('ready', '准备录音')
@@ -416,6 +445,7 @@ export function timedReader({ p, cues, selection = [], origin, change, monitor, 
     setState,
     placed: retakes.placed,
     close() {
+      paper.querySelector('#wording')?.close()
       cancelAnimationFrame(raf)
     }
   }
