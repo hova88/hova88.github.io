@@ -1,7 +1,7 @@
 import { timecode, parsePosition } from './time.js'
-import { mainCuts, end, length } from './model.js?v=2.7.1'
+import { mainCuts, end, length } from './model.js?v=2.7.2'
 import { shiftPlan, spacePlan } from './precision.js'
-import { syncPlan, fields, styleOf, protect, effectFields } from './style-tools.js?v=2.7.1'
+import { syncPlan, fields, styleOf, protect, effectFields } from './style-tools.js?v=2.7.2'
 
 const $ = (id) => document.getElementById(id)
 const text = (c) => (c.text || '空字幕').replace(/\s+/g, ' ').slice(0, 22)

@@ -6,15 +6,15 @@ import {
   distinctPages,
   samplePages,
   inkProfile
-} from './album.js?v=2.7.1'
-import { pictureSlots } from './recast.js?v=2.7.1'
+} from './album.js?v=2.7.2'
+import { pictureSlots } from './recast.js?v=2.7.2'
 import { isBook, isImage, rasterPage, describeBook } from './page-source.js'
-import { observePage, releaseThumbs } from './page-thumbs.js?v=2.7.1'
+import { observePage, releaseThumbs } from './page-thumbs.js?v=2.7.2'
 import { matteSurface, matteOptions } from './page-matte.js'
-import { dimensions, textSurface, place, letters, alpha } from './art.js?v=2.7.1'
+import { dimensions, textSurface, place, letters, alpha } from './art.js?v=2.7.2'
 import { sheetAsset } from './spread.js'
 import { poseAt } from './motion.js'
-import { mainCuts, end, pageLayout } from './model.js?v=2.7.1'
+import { mainCuts, end, pageLayout } from './model.js?v=2.7.2'
 import { localPath } from './folders.js'
 import { clamp, timecode } from './time.js'
 import { node, button } from './ui.js'
@@ -499,7 +499,7 @@ export async function albumDialog({ host, p, assets, files, insert, register, op
     if (busy || proof.disabled) return
     lock(true)
     try {
-      const { proofZip } = await import('./album-proof.js?v=2.7.1')
+      const { proofZip } = await import('./album-proof.js?v=2.7.2')
       const selected = selection().map((i) => ({ slot: i + 1, index: mapped.get(i).index }))
       const zip = await proofZip(pages, selected, alive, (k, total, slot) => {
         note.textContent = '生成小样 ' + k + ' / ' + total + ' · 镜 ' + slot

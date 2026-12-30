@@ -1,6 +1,6 @@
 import { timecode, clamp } from './time.js'
 import { sections, upcoming } from './sections.js'
-import { length, end } from './model.js?v=2.7.1'
+import { length, end } from './model.js?v=2.7.2'
 import { spokenLines, punchPlan } from './narration.js'
 import { retakeControls } from './retakes.js'
 import { node } from './ui.js'
@@ -21,6 +21,7 @@ export function timedReader({ p, cues, selection = [], origin, change, monitor, 
     range = $('timedRange'),
     stop = $('timedStop')
   const play = $('timedPlay'),
+    loop = $('timedLoop'),
     prev = $('timedPrev'),
     next = $('timedNext'),
     home = $('timedHome')
@@ -191,7 +192,7 @@ export function timedReader({ p, cues, selection = [], origin, change, monitor, 
     $('voiceScript').hidden = $('readFlow').hidden = true
     $('loadText').disabled = $('fromCC').disabled = true
     range.disabled = stop.disabled = key !== 'ready'
-    play.hidden = !['ready', 'rehearsing'].includes(key)
+    loop.parentElement.hidden = play.hidden = !['ready', 'rehearsing'].includes(key)
     play.textContent = key === 'rehearsing' ? '结束试读' : '试读'
     step(key === 'ready' ? start : frame)
   }
@@ -265,12 +266,36 @@ export function timedReader({ p, cues, selection = [], origin, change, monitor, 
     if (phase === 'rehearsing') return finish()
     if (phase !== 'ready') return
     change('rehearsing', '正在试读')
-    status('试读中 · 合成静音，未连接麦克风。结束后回到本次入点。')
-    const zero = performance.now()
+    status('试读中，未连接麦克风。结束后回到本次入点。')
+    monitor(start, true)
+    let zero = performance.now()
+    let resting = false
     function tick(now) {
       if (phase !== 'rehearsing' || !paper.isConnected) return
+      if (resting) {
+        if (!loop.checked) return finish()
+        if (now < zero) {
+          raf = requestAnimationFrame(tick)
+          return
+        }
+        resting = false
+        zero = now
+        step(start)
+        monitor(start, true)
+      }
       const f = start + Math.floor((Math.max(0, now - zero) * p.fps) / 1000)
-      if (f >= bound()) return finish()
+      if (f >= bound()) {
+        if (!loop.checked) return finish()
+        // Re-prime at the selected frame with a silent half-second to breathe.
+        // Recording and automatic punch-out never go through this rehearsal loop.
+        resting = true
+        zero = now + 500
+        monitor(start, false)
+        step(start)
+        $('timedHint').textContent = '准备再读'
+        raf = requestAnimationFrame(tick)
+        return
+      }
       if (f !== frame) {
         step(f)
         monitor(f, true)

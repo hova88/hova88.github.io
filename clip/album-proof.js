@@ -1,5 +1,5 @@
 import { rasterPage } from './page-source.js'
-import { pack } from './kit.js?v=2.7.1'
+import { pack } from './kit.js?v=2.7.2'
 
 const limit = 24 * 1024 ** 2
 const digits = (n) => String(n).padStart(4, '0')

@@ -19,7 +19,7 @@ var setupHTML []byte
 //go:embed studio.zip
 var bundle []byte
 
-const version = "2.7.1"
+const version = "2.7.2"
 const addr = "127.0.0.1:39761"
 const local = "http://" + addr
 const site = "https://hova88.github.io"

@@ -8,7 +8,7 @@ import {
   pagePng,
   uprightBitmap
 } from './page-source.js'
-import { mainCuts, end } from './model.js?v=2.7.1'
+import { mainCuts, end } from './model.js?v=2.7.2'
 import { matteOptions } from './page-matte.js'
 import { cameraPresets, parsePages, pageLengths } from './motion.js'
 import { observePage, releaseThumbs } from './page-thumbs.js'

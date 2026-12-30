@@ -1,6 +1,6 @@
 import { splitCamera, resizeCamera } from './motion.js'
 import { clamp } from './time.js'
-import { overlay } from './art.js?v=2.7.1'
+import { overlay } from './art.js?v=2.7.2'
 export const tracks = ['CC', 'T1', 'G1', 'V2', 'V1', 'A1', 'A2', 'A3', 'A4']
 export const end = (c) => c.at + c.len
 export const limitClips = (clips, stop) =>

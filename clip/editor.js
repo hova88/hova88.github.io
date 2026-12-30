@@ -1,14 +1,14 @@
-import { playbackPlan, previewClock } from './playback.js?v=2.7.1'
-import { pictureSlots, replacePictures } from './recast.js?v=2.7.1'
-import { albumCamera } from './album.js?v=2.7.1'
+import { playbackPlan, previewClock } from './playback.js?v=2.7.2'
+import { pictureSlots, replacePictures } from './recast.js?v=2.7.2'
+import { albumCamera } from './album.js?v=2.7.2'
 import { paceDialog } from './pace-ui.js'
-import { shotGuide } from './shot-guide.js?v=2.7.1'
+import { shotGuide } from './shot-guide.js?v=2.7.2'
 import { sections, captionRange, chapterJobs } from './sections.js'
 import { trackWindow, overview } from './timeline-view.js'
 import { node, button } from './ui.js'
 import { takePlan, punchRemainder } from './narration.js'
-import { voiceMergeDialog } from './voice-merge-ui.js?v=2.7.1'
-import { voiceDialog, takeLibrary } from './voice.js?v=2.7.1'
+import { voiceMergeDialog } from './voice-merge-ui.js?v=2.7.2'
+import { voiceDialog, takeLibrary } from './voice.js?v=2.7.2'
 import { saveTake, loadTake, saveNarrationFolder } from './recording.js'
 import { cameraControls } from './camera-ui.js'
 import { pageMarkers } from './volume.js'
@@ -17,7 +17,7 @@ import { cropDialog } from './crop.js'
 import { pageView, warmPage } from './page-view.js'
 import { alignment, sheetAsset } from './spread.js'
 import { matteOptions } from './page-matte.js'
-import { pageShelf } from './books.js?v=2.7.1'
+import { pageShelf } from './books.js?v=2.7.2'
 import { referenceIndex, droppedDirectory } from './folders.js'
 import { readingTurn } from './volume.js'
 import { observePage, releaseThumbs } from './page-thumbs.js'
@@ -31,7 +31,7 @@ import {
   styleDialog,
   overrideDialog,
   presetDialog
-} from './edit-dialogs.js?v=2.7.1'
+} from './edit-dialogs.js?v=2.7.2'
 import {
   exportSpec,
   previewAlternative,
@@ -42,11 +42,11 @@ import {
   audibleSource
 } from './delivery.js'
 import { shiftPlan, previewBounds, trimPlan, snapDelta, overlaps, collisionMessage } from './precision.js'
-import { fields, colors, identical, protect, setEffect } from './style-tools.js?v=2.7.1'
-import { waves } from './waves.js?v=2.7.1'
+import { fields, colors, identical, protect, setEffect } from './style-tools.js?v=2.7.2'
+import { waves } from './waves.js?v=2.7.2'
 import { peakMax, peakBetween } from './voice-wave.js'
-import { sampleFile, poster, composeReel, reelAsset, sampleScript } from './reel.js?v=2.7.1'
-import { isZip, isProject } from './kit.js?v=2.7.1'
+import { sampleFile, poster, composeReel, reelAsset, sampleScript } from './reel.js?v=2.7.2'
+import { isZip, isProject } from './kit.js?v=2.7.2'
 import {
   readAlbum,
   readKit,
@@ -55,8 +55,8 @@ import {
   expand,
   portable,
   restorePreview
-} from './kit-ui.js?v=2.7.1'
-import { serialize, projectIds, parseProject, matches, extract } from './project.js?v=2.7.1'
+} from './kit-ui.js?v=2.7.2'
+import { serialize, projectIds, parseProject, matches, extract } from './project.js?v=2.7.2'
 import { transcript, downloadText } from './transcript.js'
 import { inRange, sidecarMatches, isSidecar, asSrt } from './subtitles.js'
 import {
@@ -72,11 +72,12 @@ import {
   ratios,
   dimensions,
   effects
-} from './art.js?v=2.7.1'
+} from './art.js?v=2.7.2'
 import { previewSurface } from './monitor.js'
 import { adjustments, looks, hasGrade, setLook, scopes } from './color.js'
 import { icon } from './icons.js'
-import { audioPanel, createMixer } from './mixer.js?v=2.7.1'
+import { cueSource, headphoneGain } from './headphones.js?v=2.7.2'
+import { audioPanel, createMixer } from './mixer.js?v=2.7.2'
 import { timecode, clamp, minorTick, parsePosition } from './time.js'
 import {
   soundLane,
@@ -95,7 +96,7 @@ import {
   anchorCaption,
   divideCaptions,
   validLanes
-} from './model.js?v=2.7.1'
+} from './model.js?v=2.7.2'
 
 const $ = (id) => document.getElementById(id)
 const labels = ['字幕', '文字', '图片', '画中画', '主画面', '原声', '配乐', '音效', '口播']
@@ -106,7 +107,7 @@ function toast(text) {
   $('toast').hidden = false
   timer = setTimeout(() => ($('toast').hidden = true), 3500)
 }
-const makeWorker = () => new Worker('./render.js?v=2.7.1', { type: 'module' })
+const makeWorker = () => new Worker('./render.js?v=2.7.2', { type: 'module' })
 export function editor(host) {
   const assets = [],
     past = [],
@@ -198,7 +199,7 @@ export function editor(host) {
       $('redo').disabled = true
       for (const c of active(seq, at)) {
         const v = players.get(c.id)
-        if (v) volume(v, silent ? 0 : gain(seq, c, at, envelope), soundLane(c))
+        if (v) volume(v, monitorGain(seq, c, at), soundLane(c))
       }
     }
   })
@@ -894,7 +895,7 @@ export function editor(host) {
       return books.add(files)
     }
     try {
-      const { albumDialog } = await import('./album-ui.js?v=2.7.1')
+      const { albumDialog } = await import('./album-ui.js?v=2.7.2')
       if (seq !== target || (meter ? !meter.isConnected || !$('modal').open : $('modal').open))
         return archive?.dispose?.()
       await albumDialog({
@@ -1837,17 +1838,38 @@ export function editor(host) {
       wasSilent = silent,
       wasEditing = editing()
     let observer
+    function setCue(amount, prime) {
+      if (!observer) return false
+      if (prime || amount > 0) {
+        try {
+          startMixer()
+          if (!mixer || mixer.context.state === 'closed') return false
+        } catch {
+          return false
+        }
+      }
+      if (headphones === amount) return true
+      headphones = amount
+      for (const c of visibleClips()) {
+        const v = players.get(c.id)
+        if (v) volume(v, monitorGain(seq, c, at), soundLane(c))
+      }
+      return true
+    }
+    const backing = seq.clips.some((c) => cueSource(c) && assets[c.asset]?.audio)
     voiceDialog({
       p: seq,
       selection: subtitleSelection(),
       at,
       dialog: host.dialog,
+      setCue: backing && window.AudioContext ? setCue : null,
       monitor(root, target, playing) {
         if (!observer) {
           root.append($('screen'))
           observer = new ResizeObserver(resize)
           observer.observe(root)
           silent = true
+          headphones = 0
           resize()
         }
         const next = clamp(target, 0, Math.max(0, duration() - 1))
@@ -1865,6 +1887,7 @@ export function editor(host) {
         observer?.disconnect()
         if (observer) $('stage').append($('screen'))
         at = origin
+        headphones = null
         silent = wasSilent
         if (wasEditing) refresh()
         else mode(false, false)
@@ -2074,7 +2097,16 @@ export function editor(host) {
     v.load()
     v.remove()
   }
+  let headphones = null
+  function monitorGain(project, clip, frame) {
+    if (headphones !== null) return headphoneGain(project, clip, frame, headphones)
+    return silent ? 0 : gain(project, clip, frame, envelope)
+  }
   function volume(v, level, lane) {
+    // Some mobile browsers ignore element.volume. Hard-mute the silent
+    // recording preview even if a Web Audio graph could not be created.
+    const quiet = headphones !== null && (!level || !mixer)
+    if (v.muted !== quiet) v.muted = quiet
     if (!mixer) {
       v.volume = level
       return
@@ -2092,7 +2124,10 @@ export function editor(host) {
       v.nodes.level.connect(mixer.channels[lane] || mixer.bus)
       v.nodes.lane = lane
     }
-    v.nodes.level.gain.setTargetAtTime(level, mixer.context.currentTime, 0.008)
+    if (v.nodes.applied !== level) {
+      v.nodes.level.gain.setTargetAtTime(level, mixer.context.currentTime, 0.008)
+      v.nodes.applied = level
+    }
   }
   function player(c, t) {
     const v = document.createElement(c.track[0] === 'V' ? 'video' : 'audio')
@@ -2376,7 +2411,7 @@ export function editor(host) {
       if (picture && (fresh || force)) gradeVideo(v, c)
       else if (v.grade && !v.requestVideoFrameCallback && run) updateGrade(v)
       if (picture && run && !hasGrade(c)) paintScope(v)
-      volume(v, silent ? 0 : gain(levels, c, at, envelope), soundLane(c))
+      volume(v, monitorGain(levels, c, at), soundLane(c))
       if (run && v.paused && !v.ended)
         v.play().catch((e) => {
           if (e.name !== 'AbortError') toast('预览播放失败')
@@ -2393,7 +2428,7 @@ export function editor(host) {
       for (const c of next) {
         if (warm.has(c.id)) continue
         const v = player(c, c.src)
-        if (mixer) volume(v, silent ? 0 : gain(levels, c, c.at, envelope), soundLane(c))
+        if (mixer) volume(v, monitorGain(levels, c, c.at), soundLane(c))
         warm.set(c.id, v)
       }
       updateMeter()
@@ -2449,13 +2484,15 @@ export function editor(host) {
   function updateClock() {
     guide.sync(at)
     if (updateCamera) updateCamera()
-    $('pc').textContent = tc(at)
-    if ($('labels').firstChild) $('labels').firstChild.textContent = tc(at)
+    const counter = tc(at)
+    $('pc').textContent = counter
+    if ($('labels').firstChild) $('labels').firstChild.textContent = counter
     $('shuttle').value = at
     $('shuttle').style.setProperty('--pct', (at / Math.max(1, duration() - 1)) * 100 + '%')
     $('needle').style.left = (at / Math.max(1, drag?.span || duration())) * 100 + '%'
     const cut = splitTarget()
-    $('split').disabled = multi.size > 1 || !cut || cut.at >= at
+    const disabled = multi.size > 1 || !cut || cut.at >= at
+    if ($('split').disabled !== disabled) $('split').disabled = disabled
   }
   function ensureVisible() {
     // A fitted timeline cannot scroll horizontally. Avoid a synchronous

@@ -15,14 +15,14 @@
 <meta property="og:image:height" content="720">
 <meta property="og:image:alt" content="暮色群山前，一名戴斗笠的旅人背对观众。右侧是浪客行的竖排题签和预言朱印。">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="modulepreload" href="./app.js?v=2.7.1">
-<link rel="modulepreload" href="./editor.js?v=2.7.1">
-<script src="./cover.js?v=2.7.1" defer></script>
+<link rel="modulepreload" href="./app.js?v=2.7.2">
+<link rel="modulepreload" href="./editor.js?v=2.7.2">
+<script src="./cover.js?v=2.7.2" defer></script>
 <link rel="stylesheet" href="/assets/fonts.css">
 <link rel="stylesheet" href="./style.css">
-<link rel="stylesheet" href="./edit.css?v=2.7.1">
-<link rel="stylesheet" href="./precision.css?v=2.7.1">
-<link rel="stylesheet" href="./publishing.css?v=2.7.1">
+<link rel="stylesheet" href="./edit.css?v=2.7.2">
+<link rel="stylesheet" href="./precision.css?v=2.7.2">
+<link rel="stylesheet" href="./publishing.css?v=2.7.2">
 <link rel="icon" href="./mark.svg">
 </head>
 <body>
@@ -312,7 +312,8 @@
         </div>
         <button id="loadPickList" hidden title="从本机读取对稿台保存的补录清单 TXT，自动核对字幕编号和时间">读入清单</button>
         <input type="file" id="pickListFile" hidden accept=".txt,text/plain">
-        <button id="timedPlay" title="静音试读，不申请麦克风权限">试读</button>
+        <label title="仅试读时循环，段间停半秒，不改变录音范围"><input id="timedLoop" type="checkbox">循环试读</label>
+        <button id="timedPlay" title="按当前区间跟读，未开启耳机伴听时静音，不申请麦克风权限">试读</button>
       </div>
       <div id="retakeStrip" hidden>
         <select id="retakeChoice" aria-label="清单里的补录点" title="选择一句，勾号表示本次已加入 A4"></select>
@@ -349,6 +350,19 @@
         <div class="row"><label>倒计时<select id="voiceDelay"><option value="0">关闭</option><option value="3" selected>3 秒</option><option value="5">5 秒</option></select></label><label>降噪<input type="checkbox" id="denoise"></label></div>
         <div class="row"><label>跟随画面<input id="followVoice" type="checkbox" checked></label><label>本机留存<input id="storeVoice" type="checkbox" checked></label></div>
       </div>
+      <div id="cueStrip" hidden>
+        <div class="cueRow">
+          <label for="cueMix">耳机伴听</label>
+          <select id="cueMix" aria-describedby="cueNote" title="只听原声、配乐和音效。耳机音量不影响导出或录音文件">
+            <option value="off" selected>关闭</option>
+            <option value="listen">试读和回听</option>
+            <option value="record">录音时也听</option>
+          </select>
+          <input type="range" min="0" max="100" value="35" id="cueVolume" disabled aria-label="耳机伴听音量">
+          <output for="cueVolume" class="mono" id="cueValue">35%</output>
+        </div>
+        <small id="cueNote" hidden></small>
+      </div>
       <div id="voiceButtons"><button id="startMic" class="primary">开始录音</button><button id="pauseMic" hidden>暂停</button><button id="stopMic" hidden>停止并试听</button></div>
       <div id="takeReview" hidden>
         <audio id="listenTake" controls preload="metadata"></audio>
@@ -361,7 +375,7 @@
         <label id="replaceRow" hidden><input type="checkbox" id="replaceVoice">确认仅替换这段 A4，保留两侧录音</label>
         <button class="primary" id="putTake">加入 A4 口播</button>
       </div>
-      <div role="status" id="voiceStatus">点击试音或录音才会申请麦克风权限。录音时合成静音。文稿随工程保存，录音仅保存在本机。</div>
+      <div role="status" id="voiceStatus">点击试音或录音才会申请麦克风权限。默认静音。文稿随工程保存，录音仅保存在本机。</div>
     </div>
   </div>
 </template>
@@ -701,11 +715,12 @@
   </div>
   <p>时间码依次为时、分、秒、帧。出点是下一段的第一帧。搜索原片台词后，按 Enter 定位到第一条结果，按 Shift + Enter 选取整句。</p>
   <p>导入时可用「框选分镜」跨页拖框。在时间线上选中书页后，拖动画面平移，滚轮对着细节缩放。录音时打开「逐句打点」，用 Enter 标记下一句，Backspace 撤回。文稿每行一句，可指定本次录制范围。已有字幕时选「跟字幕 → 选句补录」，可读入对稿台保存的补录清单 TXT。</p>
+  <p>「循环试读」每轮停半秒，不接入麦克风。戴好耳机后可以开启伴听，录音时只保存麦克风输入。请勿外放，以免串音。</p>
   <a class="practice" href="?source=afterglow" target="_blank" rel="noopener">打开单镜头练习 · Afterglow ↗</a>
 </template>
 <template id="install">
   <p>下载后打开安装器，点击「安装并启动」。首次安装会自动下载约 38–60 MB 媒体组件，无需手动安装依赖。</p>
-  <small>2.7.1 支持完整序章、画集按需读取、导出选页小样和口播压低配乐。含新功能的工程请用 2.7 或更新版本打开。网页版可直接使用，兼容 2.x 引擎。更新离线版时，请先退出旧引擎再启动新版。</small>
+  <small>2.7.2 支持完整序章、画集换画、耳机伴听和循环试读。含新功能的工程请用 2.7 或更新版本打开。网页版可直接使用，兼容 2.x 引擎。更新离线版时，请先退出旧引擎再启动新版。</small>
   <select id="platform" aria-label="操作系统">
     <option value="windows-x64.exe">Windows · x64</option>
     <option value="mac-arm64.zip">macOS · Apple 芯片</option>
@@ -718,5 +733,5 @@
   <p>可勾选「登录电脑时启动」。浏览器首次询问时允许访问本地网络。若浏览器限制连接，可在安装器内打开本机工作台。</p>
   <small>安装器未签名，macOS 及 Windows 可能提示验证。原片和导出文件始终留在本机。</small>
 </template>
-<script type="module" src="./app.js?v=2.7.1"></script>
+<script type="module" src="./app.js?v=2.7.2"></script>
 </body></html>

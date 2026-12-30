@@ -1,10 +1,11 @@
 import { takePlan, punchPlan } from './narration.js'
-import { timedReader } from './timed-reader.js?v=2.7.1'
+import { timedReader } from './timed-reader.js?v=2.7.2'
+import { cueControls } from './headphones.js?v=2.7.2'
 import { promptCues } from './prompter.js'
 import { beginRecording, saveTake, removeTake, listTakes } from './recording.js'
 import { node, button } from './ui.js'
 import { clamp, timecode } from './time.js'
-import { mainCuts, nextFree } from './model.js?v=2.7.1'
+import { mainCuts, nextFree } from './model.js?v=2.7.2'
 const $ = (id) => document.getElementById(id)
 const clock = (s) =>
   [Math.floor(s / 3600), Math.floor(s / 60) % 60, Math.floor(s) % 60]
@@ -21,7 +22,7 @@ const reason = (e) => {
   if (e.name === 'QuotaExceededError') return '本机存储空间不足，未能写入录音。'
   return e.message
 }
-export function voiceDialog({ p, at, selection, dialog, monitor, restore, script, insert, keep }) {
+export function voiceDialog({ p, at, selection, dialog, monitor, setCue, restore, script, insert, keep }) {
   dialog('口播录音 · A4', $('voicePanel').innerHTML)
   const modal = $('modal'),
     root = $('voiceDialog'),
@@ -131,11 +132,17 @@ export function voiceDialog({ p, at, selection, dialog, monitor, restore, script
     change: state,
     status,
     monitor: (frame, running) => {
+      if (phase === 'rehearsing') $('voiceClock').textContent = clock(Math.max(0, frame - timed.at) / p.fps)
       if (hasPicture) monitor(screen, frame, running)
     }
   })
+  const headphones = cueControls(root, follow, hasPicture && setCue, status)
   const editMode = () => ['ready', 'review'].includes(phase)
   function state(key, label) {
+    if (phase === 'rehearsing' || key === 'rehearsing') {
+      $('voiceClock').textContent = clock(0)
+      $('voiceClock').title = key === 'rehearsing' ? '本轮试读用时' : '本次录音时长'
+    }
     phase = root.dataset.state = key
     reader.setState(key)
     $('voiceState').textContent = label
@@ -155,6 +162,7 @@ export function voiceDialog({ p, at, selection, dialog, monitor, restore, script
     $('loadText').disabled = !editMode()
     fromCC.disabled = !editMode() || !cues.length
     timed.setState(key)
+    headphones(key)
     $('close').disabled = key === 'finishing'
     start.textContent =
       key === 'opening'

@@ -1,10 +1,10 @@
 import { node } from './ui.js'
 import { timecode } from './time.js'
-import { parseProject } from './project.js?v=2.7.1'
-import { isZip } from './kit.js?v=2.7.1'
-import { expand } from './kit-ui.js?v=2.7.1'
+import { parseProject } from './project.js?v=2.7.2'
+import { isZip } from './kit.js?v=2.7.2'
+import { expand } from './kit-ui.js?v=2.7.2'
 import { loadTake } from './recording.js'
-import { planVoiceMerge, verifyVoiceFile } from './voice-merge.js?v=2.7.1'
+import { planVoiceMerge, verifyVoiceFile } from './voice-merge.js?v=2.7.2'
 
 const $ = (id) => document.getElementById(id)
 export function voiceMergeDialog({ p, existing, dialog, apply }) {

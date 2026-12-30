@@ -1,4 +1,4 @@
-import { prologue } from './letter.js?v=2.7.1'
+import { prologue } from './letter.js?v=2.7.2'
 
 // Only local, named assets in this catalogue can be loaded as demo media.
 // Preserve media names and offsets used by old .clip.json documents.

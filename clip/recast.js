@@ -1,4 +1,4 @@
-import { mainCuts, end, validLanes } from './model.js?v=2.7.1'
+import { mainCuts, end, validLanes } from './model.js?v=2.7.2'
 
 // Match each incoming picture to a complete cut. Never shift the film or
 // stretch existing material to accommodate a different number of pages.

@@ -3331,3 +3331,61 @@
     z-index: 2;
   }
 }
+
+/* A monitor control stays reachable during rehearsal, recording and review. */
+#cueStrip {
+  flex: none;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+  font-size: 12px;
+}
+#cueStrip .cueRow {
+  display: grid;
+  grid-template-columns: max-content minmax(96px, 31%) minmax(40px, 1fr) 35px;
+  gap: 8px;
+  align-items: center;
+}
+#cueMix {
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  padding-inline: 5px;
+  font-size: 12px;
+}
+#cueVolume {
+  margin: 0;
+  width: 100%;
+  min-width: 0;
+}
+#cueVolume:disabled,
+#cueVolume:disabled + output {
+  opacity: 0.45;
+}
+#cueValue {
+  text-align: right;
+  color: var(--soft);
+}
+#cueStrip.audible :is(label, output) {
+  color: #86e1c5;
+}
+#cueNote {
+  display: block;
+  color: var(--soft);
+  font-size: 11px;
+  margin: 5px 0 0;
+  line-height: 1.5;
+}
+#cueStrip:has(option[value="record"]:checked) #cueNote {
+  color: #ffd695;
+}
+@media (max-width: 370px) {
+  #cueStrip .cueRow {
+    gap: 5px;
+  }
+}
+#voiceDialog[data-state='rehearsing'] .voiceVolume {
+  display: none;
+}
+#voiceDialog[data-state='rehearsing'] .voiceTime i {
+  background: var(--accent);
+}

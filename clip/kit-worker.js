@@ -1,4 +1,4 @@
-import { unpack, pack } from './kit.js?v=2.7.1'
+import { unpack, pack } from './kit.js?v=2.7.2'
 self.onmessage = async ({ data }) => {
   let last = -1
   function update(value, name) {

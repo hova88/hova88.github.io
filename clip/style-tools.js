@@ -1,4 +1,4 @@
-import { effects, textKeys, effectKeys } from './art.js?v=2.7.1'
+import { effects, textKeys, effectKeys } from './art.js?v=2.7.2'
 
 export const fields = {
   x: '水平位置',

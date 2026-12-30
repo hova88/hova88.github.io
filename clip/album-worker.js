@@ -1,4 +1,4 @@
-import { pictureFile, pictureIndex } from './kit.js?v=2.7.1'
+import { pictureFile, pictureIndex } from './kit.js?v=2.7.2'
 
 // Keep the archive and its central directory in this worker. A bad picture
 // affects only that page. The parent closes this worker with the dialog.

@@ -6,7 +6,7 @@ import { localPath, rememberPath } from './folders.js'
 export function openPictures(archive, signal) {
   return new Promise((resolve, reject) => {
     signal.throwIfAborted()
-    const worker = new Worker('./album-worker.js?v=2.7.1', { type: 'module' })
+    const worker = new Worker('./album-worker.js?v=2.7.2', { type: 'module' })
     const pending = new Map(),
       recent = new Map()
     const limit = 24 * 1024 ** 2
