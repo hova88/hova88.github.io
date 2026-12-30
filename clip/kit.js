@@ -1,7 +1,7 @@
 // Portable local projects and the single-file volumes written by Clip Local Split.
 // Read the central directory only. Never unpack paths to disk, execute anything
 // in an archive, or load the full movie / ebook into an ArrayBuffer.
-import { cacheName, cacheLimit, attachPreviews, previewIndex } from './kit-cache.js?v=2.7.0'
+import { cacheName, cacheLimit, attachPreviews, previewIndex } from './kit-cache.js?v=2.7.1'
 const unit = 24 * 1024 * 1024
 const split = /^Clip-(\d{1,11})-(\d{3,4})-of-(\d{3,4})\.zip$/i
 const utf8 = new TextEncoder()
@@ -177,6 +177,21 @@ const type = (name) => types[name.split('.').pop().toLowerCase()] || ''
 export const isProject = (f) => /\.clip\.json$/i.test(f.name)
 export const isZip = (f) => /\.zip$/i.test(f.name)
 export const isSplit = (f) => split.test(f.name)
+
+// Illustration-only archives can be much larger than the pages a cut
+// actually needs. Reading the directory does not vouch for the contents.
+// Every page that is previewed or inserted must still pass extract().
+export async function pictureIndex(archive) {
+  const entries = await directory(archive)
+  if (entries.some(({ path }) => /\.(?:clip\.json|mobi|pdf|azw3?)$/i.test(path))) return []
+  return entries.filter(({ path }) => type(path).startsWith('image/'))
+}
+export async function pictureFile(item) {
+  if (!type(item.path).startsWith('image/')) invalid('需要图像文件')
+  if (item.method && item.size > 96 * 1024 ** 2) invalid('单张图解压后超过 96 MB，请单独解压后选图')
+  const bytes = await extract(item, () => {})
+  return new File([bytes], item.path.split('/').pop(), { type: type(item.path) })
+}
 
 async function bookName(blob) {
   const head = view(await bytes(blob, 0, Math.min(86, blob.size)))

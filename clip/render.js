@@ -14,8 +14,8 @@ import {
   canEncodeAudio
 } from '/assets/vendor/media.js'
 import { matteSurface } from './page-matte.js'
-import { end, length, gain, musicEnvelope, layout, pageLayout, tracks } from './model.js?v=2.7.0'
-import { alpha, letters, overlay, place, textSurface, bitRate } from './art.js?v=2.7.0'
+import { end, length, gain, musicEnvelope, layout, pageLayout, tracks } from './model.js?v=2.7.1'
+import { alpha, letters, overlay, place, textSurface, bitRate } from './art.js?v=2.7.1'
 import { poseAt, maxZoom } from './motion.js'
 import { previewMB, audibleSource } from './delivery.js'
 import { gradingSurface, hasGrade } from './color.js'

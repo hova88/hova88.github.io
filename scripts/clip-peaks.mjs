@@ -13,7 +13,7 @@ for (const [name, path] of sampleMedia) {
   const bytes = execFileSync(
     'ffmpeg',
     ['-v', 'error', '-i', input, '-vn', '-ac', '1', '-ar', '16000', '-f', 'f32le', '-'],
-    { maxBuffer: 4e6 }
+    { maxBuffer: 6e6 }
   )
   const samples = bytes.length / 4
   const values = new Float32Array(1800)

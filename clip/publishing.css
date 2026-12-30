@@ -2950,14 +2950,24 @@
   border: 1px solid #343540;
   border-radius: 6px;
 }
-#slotAudio { justify-content: start; gap: 8px; color: #d8d6ee; }
-#slotAudio #keepSlotAudio { flex: none; width: 29px; height: 16px; }
+#slotAudio {
+  justify-content: start;
+  gap: 8px;
+  color: #d8d6ee;
+}
+#slotAudio #keepSlotAudio {
+  flex: none;
+  width: 29px;
+  height: 16px;
+}
 #slotList {
   max-height: 90px;
   overflow-y: auto;
   margin: 0;
   padding: 0;
-  font: 11px/1.9 "IBM Plex Mono", monospace;
+  font:
+    11px/1.9 'IBM Plex Mono',
+    monospace;
   color: #babccf;
   list-style: none;
 }
@@ -3037,6 +3047,35 @@
 }
 .albumBar b {
   color: #eeeff6;
+}
+#albumScope {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #cbc6ff;
+  white-space: nowrap;
+}
+#albumScope input {
+  width: 26px;
+  height: 16px;
+  padding: 0;
+}
+#albumCount.streamed::after {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  background: #63d9bf;
+  border-radius: 50%;
+  vertical-align: 2px;
+  margin-left: 5px;
+}
+#albumProof {
+  color: #d0c8ff;
+}
+#albumTotal {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 #albumDesk #albumJump {
   text-align: center;

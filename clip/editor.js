@@ -1,13 +1,14 @@
-import { pictureSlots, replacePictures } from './recast.js?v=2.7.0'
-import { albumCamera } from './album.js?v=2.7.0'
+import { playbackPlan, previewClock } from './playback.js?v=2.7.1'
+import { pictureSlots, replacePictures } from './recast.js?v=2.7.1'
+import { albumCamera } from './album.js?v=2.7.1'
 import { paceDialog } from './pace-ui.js'
-import { shotGuide } from './shot-guide.js?v=2.7.0'
+import { shotGuide } from './shot-guide.js?v=2.7.1'
 import { sections, captionRange, chapterJobs } from './sections.js'
 import { trackWindow, overview } from './timeline-view.js'
 import { node, button } from './ui.js'
 import { takePlan, punchRemainder } from './narration.js'
-import { voiceMergeDialog } from './voice-merge-ui.js?v=2.7.0'
-import { voiceDialog, takeLibrary } from './voice.js?v=2.7.0'
+import { voiceMergeDialog } from './voice-merge-ui.js?v=2.7.1'
+import { voiceDialog, takeLibrary } from './voice.js?v=2.7.1'
 import { saveTake, loadTake, saveNarrationFolder } from './recording.js'
 import { cameraControls } from './camera-ui.js'
 import { pageMarkers } from './volume.js'
@@ -16,7 +17,7 @@ import { cropDialog } from './crop.js'
 import { pageView, warmPage } from './page-view.js'
 import { alignment, sheetAsset } from './spread.js'
 import { matteOptions } from './page-matte.js'
-import { pageShelf } from './books.js?v=2.7.0'
+import { pageShelf } from './books.js?v=2.7.1'
 import { referenceIndex, droppedDirectory } from './folders.js'
 import { readingTurn } from './volume.js'
 import { observePage, releaseThumbs } from './page-thumbs.js'
@@ -30,7 +31,7 @@ import {
   styleDialog,
   overrideDialog,
   presetDialog
-} from './edit-dialogs.js?v=2.7.0'
+} from './edit-dialogs.js?v=2.7.1'
 import {
   exportSpec,
   previewAlternative,
@@ -41,13 +42,21 @@ import {
   audibleSource
 } from './delivery.js'
 import { shiftPlan, previewBounds, trimPlan, snapDelta, overlaps, collisionMessage } from './precision.js'
-import { fields, colors, identical, protect, setEffect } from './style-tools.js?v=2.7.0'
-import { waves } from './waves.js?v=2.7.0'
+import { fields, colors, identical, protect, setEffect } from './style-tools.js?v=2.7.1'
+import { waves } from './waves.js?v=2.7.1'
 import { peakMax, peakBetween } from './voice-wave.js'
-import { sampleFile, poster, composeReel, reelAsset, inkScript } from './reel.js?v=2.7.0'
-import { isZip, isProject } from './kit.js?v=2.7.0'
-import { readKit, projectsIn, projectChoices, expand, portable, restorePreview } from './kit-ui.js?v=2.7.0'
-import { serialize, projectIds, parseProject, matches, extract } from './project.js?v=2.7.0'
+import { sampleFile, poster, composeReel, reelAsset, sampleScript } from './reel.js?v=2.7.1'
+import { isZip, isProject } from './kit.js?v=2.7.1'
+import {
+  readAlbum,
+  readKit,
+  projectsIn,
+  projectChoices,
+  expand,
+  portable,
+  restorePreview
+} from './kit-ui.js?v=2.7.1'
+import { serialize, projectIds, parseProject, matches, extract } from './project.js?v=2.7.1'
 import { transcript, downloadText } from './transcript.js'
 import { inRange, sidecarMatches, isSidecar, asSrt } from './subtitles.js'
 import {
@@ -63,11 +72,11 @@ import {
   ratios,
   dimensions,
   effects
-} from './art.js?v=2.7.0'
+} from './art.js?v=2.7.1'
 import { previewSurface } from './monitor.js'
 import { adjustments, looks, hasGrade, setLook, scopes } from './color.js'
 import { icon } from './icons.js'
-import { audioPanel, createMixer } from './mixer.js?v=2.7.0'
+import { audioPanel, createMixer } from './mixer.js?v=2.7.1'
 import { timecode, clamp, minorTick, parsePosition } from './time.js'
 import {
   soundLane,
@@ -86,7 +95,7 @@ import {
   anchorCaption,
   divideCaptions,
   validLanes
-} from './model.js?v=2.7.0'
+} from './model.js?v=2.7.1'
 
 const $ = (id) => document.getElementById(id)
 const labels = ['字幕', '文字', '图片', '画中画', '主画面', '原声', '配乐', '音效', '口播']
@@ -97,7 +106,7 @@ function toast(text) {
   $('toast').hidden = false
   timer = setTimeout(() => ($('toast').hidden = true), 3500)
 }
-const makeWorker = () => new Worker('./render.js?v=2.7.0', { type: 'module' })
+const makeWorker = () => new Worker('./render.js?v=2.7.1', { type: 'module' })
 export function editor(host) {
   const assets = [],
     past = [],
@@ -127,7 +136,9 @@ export function editor(host) {
   const subtitleSelection = () => (chosen()?.track === 'CC' ? chosenItems() : [])
   const inSelection = (id) => id === selected || (multi.has(selected) && multi.has(id))
   const sourceKeys = $('footKeys').innerHTML
-  const duration = () => length(seq)
+  let playback
+  const duration = () => playback?.duration ?? length(seq)
+  const visibleClips = () => (playback ? playback.current(at) : active(seq, at))
   const players = new Map()
   let pane = 'library',
     section = 'picture',
@@ -144,7 +155,7 @@ export function editor(host) {
     sourceRange: host.sourceRange,
     importCues
   })
-  const videoAt = () => active(seq, at).find((c) => c.track === 'V1')
+  const videoAt = () => visibleClips().find((c) => c.track === 'V1')
   function atPlayhead() {
     const c = chosen()
     if (c && c.at <= at && at < end(c)) return c
@@ -866,10 +877,12 @@ export function editor(host) {
     stop()
     host.pause()
     const target = seq
-    let meter
+    const originals = files
+    let meter, archive
     if (files.some(isZip)) {
-      files = await readKit(host, files)
-      if (!files) return
+      archive = mainCuts(seq).length ? await readAlbum(host, files) : { files: await readKit(host, files) }
+      if (!archive?.files) return
+      files = archive.files
       meter = $('kitMeter')
     }
     if (!files.some((f) => isBook(f) || isImage(f))) {
@@ -881,21 +894,32 @@ export function editor(host) {
       return books.add(files)
     }
     try {
-      const { albumDialog } = await import('./album-ui.js?v=2.7.0')
-      if (seq !== target || (meter ? !meter.isConnected || !$('modal').open : $('modal').open)) return
+      const { albumDialog } = await import('./album-ui.js?v=2.7.1')
+      if (seq !== target || (meter ? !meter.isConnected || !$('modal').open : $('modal').open))
+        return archive?.dispose?.()
       await albumDialog({
         host,
         p: seq,
         assets,
         files,
         insert: insertPages,
-        open: () => books.add(files, 'recast'),
-        register: ({ file, page }) => {
-          books.add(files, false)
+        releaseArchive: archive?.dispose,
+        open: async () => {
+          if (!archive?.dispose) return books.add(files, 'recast')
+          archive.dispose()
+          const shelf = await readKit(host, originals)
+          if (!shelf || seq !== target) return
+          $('modal').close()
+          books.add(shelf, 'recast')
+        },
+        register: (refs) => {
+          const { file, page } = refs[0]
+          books.add(archive?.dispose ? Array.from(new Set(refs.map((r) => r.file))) : files, false)
           books.locate(file, page)
         }
       })
     } catch (err) {
+      archive?.dispose?.()
       if (meter?.isConnected) $('modal').close()
       toast(err.message)
     }
@@ -1021,7 +1045,7 @@ export function editor(host) {
     const mapping = recast ? pictureSlots(base, assets, slot, refs.length, keepSound) : null
     if (mapping?.conflict) throw Error(mapping.conflict)
     if (replace) base.clips = base.clips.filter((c) => c.track !== 'V1')
-    if (fresh && seq.script && (dest === 'voice' || !before.demo || seq.script !== inkScript))
+    if (fresh && seq.script && (dest === 'voice' || !before.demo || !sampleScript(seq.script)))
       base.script = seq.script
     if (dest === 'voice') {
       base.clips = structuredClone(seq.clips.filter((c) => c.track === 'A4'))
@@ -2011,6 +2035,7 @@ export function editor(host) {
     originalOnly = false
   function stop() {
     run = false
+    playback = null
     audition = null
     $('audition')?.setAttribute('aria-pressed', 'false')
     cancelAnimationFrame(raf)
@@ -2073,8 +2098,13 @@ export function editor(host) {
     const v = document.createElement(c.track[0] === 'V' ? 'video' : 'audio')
     v.playsInline = true
     v.preload = 'auto'
-    v.src = assets[c.asset].url
-    v.currentTime = t
+    const asset = assets[c.asset]
+    if (asset.demo && v.tagName === 'VIDEO' && c.at === 0 && t === 0) {
+      v.poster = poster(asset.name)
+      v.addEventListener('loadeddata', () => v.removeAttribute('poster'), { once: true })
+    }
+    v.src = asset.url
+    if (t > 0) v.currentTime = t
     v.onerror = () => toast('当前格式无法播放，请使用本地引擎选取片段')
     return v
   }
@@ -2297,7 +2327,8 @@ export function editor(host) {
     updateGrade(v)
   }
   function sync(force = false) {
-    const visible = active(seq, at)
+    if (run && !playback) playback = playbackPlan(seq, overlay)
+    const visible = visibleClips()
     const levels = audition?.solo ? { ...seq, solo: 'A1' } : seq
     for (const [id, v] of players) {
       if (!visible.some((c) => c.id === id)) {
@@ -2325,6 +2356,7 @@ export function editor(host) {
         (!v.seeking && Math.abs(v.currentTime - t) > 0.14)
       )
         v.currentTime = Math.max(0, t)
+      if (force) v.previewOrigin = t
       if (picture && (fresh || force)) {
         const [x, y, w, h] = layout(c, rect.width, rect.height, a.width, a.height)
         Object.assign(v.style, {
@@ -2351,17 +2383,19 @@ export function editor(host) {
         })
     }
     if (run) {
-      const next = seq.clips
-        .filter((c) => !c.gap && !overlay(c) && c.at > at && c.at - at <= seq.fps * 0.7)
-        .sort((a, b) => a.at - b.at)
-        .slice(0, 2)
-      const ahead = new Map()
-      for (const c of seq.clips)
-        if (c.still && !seq.muted[c.track] && c.at > at && c.at - at <= seq.fps * 1.25) {
-          if (!ahead.has(c.track) || ahead.get(c.track).at > c.at) ahead.set(c.track, c)
-        }
-      for (const c of ahead.values()) warmPage(sheetAsset(assets, c), c)
-      for (const c of next) if (!warm.has(c.id)) warm.set(c.id, player(c, c.src))
+      const { next, ahead } = playback.upcoming(at)
+      for (const [id, v] of warm) {
+        if (next.some((c) => c.id === id)) continue
+        dispose(v)
+        warm.delete(id)
+      }
+      for (const c of ahead) warmPage(sheetAsset(assets, c), c)
+      for (const c of next) {
+        if (warm.has(c.id)) continue
+        const v = player(c, c.src)
+        if (mixer) volume(v, silent ? 0 : gain(levels, c, c.at, envelope), soundLane(c))
+        warm.set(c.id, v)
+      }
       updateMeter()
     }
   }
@@ -2424,6 +2458,9 @@ export function editor(host) {
     $('split').disabled = multi.size > 1 || !cut || cut.at >= at
   }
   function ensureVisible() {
+    // A fitted timeline cannot scroll horizontally. Avoid a synchronous
+    // layout read immediately after updating the timecode and needle.
+    if (run && $('magnify').value === '1') return
     const box = $('scroll'),
       x = (at / Math.max(1, duration())) * $('lines').clientWidth
     if (x < box.scrollLeft || x > box.scrollLeft + box.clientWidth - 1)
@@ -2446,15 +2483,53 @@ export function editor(host) {
     audition = range?.bounds ? range : null
     if (audition) $('audition')?.setAttribute('aria-pressed', 'true')
     if (at >= duration() - 1 && !audition) at = 0
-    const origin = at,
-      start = performance.now()
+    const origin = at
     startMixer()
     run = true
     icon($('run'), 'pause')
     sync(true)
+    // Exclude decoder and Web Audio setup from the playback clock. At a
+    // cold start, let the first visible frame arrive before advancing the
+    // playhead. A missing/slow track must never stall the entire project.
+    let start = performance.now()
+    const deadline = start + 220
+    const initial = Array.from(players.values())
+    let frameAt = previewClock(origin, seq.fps, start)
+    const anchor =
+      !audition &&
+      !silent &&
+      ['A4', 'A2']
+        .map((track) =>
+          visibleClips().find(
+            (c) =>
+              c.track === track &&
+              end(c) >= duration() &&
+              !c.muted &&
+              !seq.muted[track] &&
+              (!seq.solo || seq.solo === track)
+          )
+        )
+        .find(Boolean)
+    let priming = initial.some((v) => v.seeking || v.readyState < 2)
     function step(now) {
       if (!run) return
-      const target = origin + Math.floor((Math.max(0, now - start) * seq.fps) / 1000)
+      if (priming) {
+        const ready = initial.every((v) => !v.seeking && v.readyState >= 2)
+        if (!ready && now < deadline) {
+          raf = requestAnimationFrame(step)
+          return
+        }
+        priming = false
+        const clocks = initial.map((v) => v.currentTime - v.previewOrigin).filter((t) => t >= 0 && t <= 0.25)
+        start = now - 1000 * (clocks.length ? Math.min(...clocks) : 0)
+        frameAt = previewClock(origin, seq.fps, start)
+      }
+      const source = anchor && players.get(anchor.id)
+      const audioFrame =
+        source && !source.paused && !source.seeking && source.readyState >= 2
+          ? anchor.at + (source.currentTime - anchor.src) * seq.fps
+          : undefined
+      const target = frameAt(now, audioFrame)
       if (audition && target >= audition.bounds[1]) {
         const range = audition
         seek(repeat ? range.bounds[0] : range.bounds[1] - 1)
@@ -3654,6 +3729,7 @@ export function editor(host) {
     }
   }
   function refresh() {
+    playback = null
     envelope = musicEnvelope(seq)
     $('comicStart').hidden = !comicMode || !!seq.clips.length
     if (!multi.has(selected)) multi.clear()

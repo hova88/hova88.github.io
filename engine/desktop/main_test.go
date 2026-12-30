@@ -105,7 +105,7 @@ func TestOfflineRefreshRequiresLocalAction(t *testing.T) {
 			t.Fatalf("unexpected offline upgrade eligibility for %s", existing)
 		}
 	}
-	for _, existing := range []string{"2.1.0", "2.2.0", "2.2.1", "2.3.0", "2.3.1", "2.3.2", "2.3.3", "2.3.4", "2.4.0", "2.5.0", "2.6.0", "2.6.1", "2.6.2", "2"} {
+	for _, existing := range []string{"2.1.0", "2.2.0", "2.2.1", "2.3.0", "2.3.1", "2.3.2", "2.3.3", "2.3.4", "2.4.0", "2.5.0", "2.6.0", "2.6.1", "2.6.2", "2.7.0", "2"} {
 		write(filepath.Join(home, "installed-v2"), existing)
 		if !canRefresh() {
 			t.Fatalf("missing offline upgrade for %s", existing)

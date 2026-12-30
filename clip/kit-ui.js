@@ -1,6 +1,6 @@
 import { fileSize } from './delivery.js'
-import { isZip, isSplit, isProject } from './kit.js?v=2.7.0'
-import { previewOf } from './kit-cache.js?v=2.7.0'
+import { isZip, isSplit, isProject } from './kit.js?v=2.7.1'
+import { previewOf } from './kit-cache.js?v=2.7.1'
 import { localPath, rememberPath } from './folders.js'
 import { node } from './ui.js'
 
@@ -8,7 +8,7 @@ const $ = (id) => document.getElementById(id)
 function run(data, report, signal) {
   return new Promise((resolve, reject) => {
     signal.throwIfAborted()
-    const worker = new Worker('./kit-worker.js?v=2.7.0', { type: 'module' })
+    const worker = new Worker('./kit-worker.js?v=2.7.1', { type: 'module' })
     const close = () => {
       worker.terminate()
       signal.removeEventListener('abort', cancel)
@@ -105,6 +105,7 @@ async function work(host, title, job) {
       label.textContent = n + '% · ' + name
     }, task.signal)
     if (meter.isConnected && modal.open && !task.signal.aborted) return result
+    task.abort()
   } catch (error) {
     if (!task.signal.aborted && meter.isConnected && modal.open) {
       meter.hidden = true
@@ -115,6 +116,17 @@ async function work(host, title, job) {
   } finally {
     modal.removeEventListener('close', abort)
   }
+}
+export async function readAlbum(host, files) {
+  if (files.length === 1 && isZip(files[0]) && !isSplit(files[0])) {
+    return work(host, '读取画集目录', async (report, signal) => {
+      const { openPictures } = await import('./album-archive.js?v=2.7.1')
+      const album = await openPictures(files[0], signal)
+      return album || { files: await expand(files, report, signal) }
+    })
+  }
+  const expanded = await readKit(host, files)
+  return expanded && { files: expanded }
 }
 export async function readKit(host, files) {
   const split = files.some(isSplit)

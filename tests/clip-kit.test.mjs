@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { deflateRawSync, crc32 } from 'node:zlib'
-import { isSplit, pack, unpack } from '../clip/kit.js'
+import { isSplit, pack, unpack, pictureFile, pictureIndex } from '../clip/kit.js'
 import { referenceIndex, collection, rememberPath } from '../clip/folders.js'
 import { projectIds } from '../clip/project.js'
 import { punchPlan, punchRemainder } from '../clip/narration.js'
@@ -78,6 +78,31 @@ test('CRC, duplicate names, filenames, size limits and encrypted members are che
   await assert.rejects(pack([{ path: 'large.mp4', file: { size: 2 ** 32 } }]), /容量/)
   await assert.rejects(unpack([await zip([entry('readme.txt', 'notes')])]), /没找到/)
   await assert.rejects(unpack([await zip([item]), await zip([item])]), /一个工程包/)
+})
+
+test('An artwork directory lists only images and validates bytes lazily per chosen page', async () => {
+  const original = await zip([
+    entry(source, 'good'),
+    entry('另一张.jpg', 'broken'),
+    entry('skip.mp4', 'movie')
+  ])
+  const data = Buffer.from(await original.arrayBuffer())
+  data[data.indexOf('broken')] ^= 1
+  const archive = new File([data], 'artwork.zip')
+  const items = await pictureIndex(archive)
+  assert.deepEqual(
+    items.map((x) => x.path),
+    [source, '另一张.jpg']
+  )
+  const photo = await pictureFile(items[0])
+  assert.deepEqual([photo.name, photo.type, await photo.text()], ['细节.png', 'image/png', 'good'])
+  await assert.rejects(pictureFile(items[1]), /校验失败/)
+  await assert.rejects(pictureFile({ ...items[0], size: 97 * 1024 ** 2, method: 8 }), /96 MB/)
+  await assert.rejects(pictureFile({ ...items[0], path: 'original.mp4' }), /图像/)
+  for (const file of ['Start.clip.json', '01.pdf', '01.mobi', '01.azw3']) {
+    const main = await zip([entry(source, 'ok'), entry(file, 'main')])
+    assert.deepEqual(await pictureIndex(main), [])
+  }
 })
 
 test('A standard DEFLATE member is size bounded, verified and opened without extracting other files', async () => {

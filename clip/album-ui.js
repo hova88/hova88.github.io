@@ -6,15 +6,15 @@ import {
   distinctPages,
   samplePages,
   inkProfile
-} from './album.js?v=2.7.0'
-import { pictureSlots } from './recast.js?v=2.7.0'
+} from './album.js?v=2.7.1'
+import { pictureSlots } from './recast.js?v=2.7.1'
 import { isBook, isImage, rasterPage, describeBook } from './page-source.js'
-import { observePage, releaseThumbs } from './page-thumbs.js'
+import { observePage, releaseThumbs } from './page-thumbs.js?v=2.7.1'
 import { matteSurface, matteOptions } from './page-matte.js'
-import { dimensions, textSurface, place, letters, alpha } from './art.js?v=2.7.0'
+import { dimensions, textSurface, place, letters, alpha } from './art.js?v=2.7.1'
 import { sheetAsset } from './spread.js'
 import { poseAt } from './motion.js'
-import { mainCuts, end, pageLayout } from './model.js?v=2.7.0'
+import { mainCuts, end, pageLayout } from './model.js?v=2.7.1'
 import { localPath } from './folders.js'
 import { clamp, timecode } from './time.js'
 import { node, button } from './ui.js'
@@ -39,7 +39,9 @@ async function sources(files) {
   return pages
 }
 
-export async function albumDialog({ host, p, assets, files, insert, register, open }) {
+const materialize = (file) => (file.loadPicture ? file.loadPicture() : file)
+
+export async function albumDialog({ host, p, assets, files, insert, register, open, releaseArchive }) {
   const cuts = mainCuts(p)
   if (!cuts.length) return open()
   host.dialog('画集换画', $('albumPanel').innerHTML)
@@ -54,6 +56,15 @@ export async function albumDialog({ host, p, assets, files, insert, register, op
   $('albumToShelf').onclick = () => {
     modal.close()
     open()
+  }
+  if (releaseArchive) {
+    $('albumToShelf').title = '转入书页时将完整读取 ZIP。只需少数图页，可留在这里换画。'
+    const close = () => {
+      if (alive()) return
+      modal.removeEventListener('close', close)
+      releaseArchive()
+    }
+    modal.addEventListener('close', close)
   }
   const body = desk.querySelector('.albumBody')
   const tabs = desk.querySelector('.albumTabs')
@@ -85,7 +96,20 @@ export async function albumDialog({ host, p, assets, files, insert, register, op
   const width = (preview.width = Math.ceil(w * scale))
   const height = (preview.height = Math.ceil(h * scale))
   const mapped = new Map()
-  const names = cuts.map((c) => (c.gap ? '空段' : assets[c.asset].name.replace(/\.[^.]+$/, '')))
+  const proof = $('albumProof')
+  const limited = $('albumLimited')
+  const ranked = cuts.flatMap((c, i) => (c.albumRank ? [i] : []))
+  const protect = cuts.length > 24 && ranked.length > 0 && ranked.length < cuts.length
+  $('albumScope').hidden = !protect
+  $('albumHeading').hidden = protect
+  const isLimited = () => protect && limited.checked
+  const slotsInView = () => (isLimited() ? ranked : cuts.map((_, i) => i))
+  const names = cuts.map((c, i) => {
+    if (c.gap) return '空段'
+    const name = assets[c.asset].name.replace(/\.[^.]+$/, '')
+    const prefix = pad(i) + '-'
+    return name.startsWith(prefix) && name.length > prefix.length ? name.slice(prefix.length) : name
+  })
   const words = p.clips.filter((c) => letters(c) && !p.muted[c.track]).sort((a, b) => a.at - b.at)
   let selected = 0,
     batch = -1,
@@ -221,7 +245,10 @@ export async function albumDialog({ host, p, assets, files, insert, register, op
     try {
       if (m || target.still) {
         const ref = m ? pages[m.index] : { file: sheetAsset(assets, target).file, page: target.page }
-        const bitmap = await rasterPage(ref.file, ref.page, { edge: 1480, box: m ? undefined : target.crop })
+        const bitmap = await rasterPage(await materialize(ref.file), ref.page, {
+          edge: 1480,
+          box: m ? undefined : target.crop
+        })
         if (revision !== loading || !alive()) return bitmap.close()
         image = bitmap
       } else if (target.gap) {
@@ -258,6 +285,11 @@ export async function albumDialog({ host, p, assets, files, insert, register, op
       b.classList.toggle('used', used.has(n))
     }
     $('albumTotal').textContent = mapped.size + ' / ' + cuts.length + ' 镜'
+    proof.disabled = busy || !used.size || used.size > 24
+    proof.title =
+      used.size > 24
+        ? '小样最多包含 24 张不同的图页。'
+        : '导出已分配的 ' + used.size + ' 张完整图页，JPG 小样合计小于 24 MiB。仅保存在本机。'
     note.classList.remove('error')
     $('albumAudio').hidden = true
     apply.disabled = true
@@ -327,17 +359,18 @@ export async function albumDialog({ host, p, assets, files, insert, register, op
   }
   function suggest(indices, all) {
     mapped.clear()
-    const slots = albumOrder(cuts, indices.length, all)
+    const slots = all && isLimited() ? ranked.slice(0, indices.length) : albumOrder(cuts, indices.length, all)
     const refs = all ? indices : samplePages(indices.length, slots.length).map((i) => indices[i])
     slots.forEach((i, k) => {
       mapped.set(i, { index: refs[k], move: k % 2 ? 'retreat' : 'gentle', matte: 'blur' })
     })
     cuts.forEach((_, i) => row(i))
-    select(slots[0] ?? 0, true)
+    select(slots[0] ?? slotsInView()[0], true)
   }
   function lock(value) {
     busy = value
     body.inert = tabs.inert = keep.disabled = apply.disabled = $('albumToShelf').disabled = value
+    if (value) proof.disabled = true
     if (value) pause()
   }
   $('albumAnalyse').onclick = async () => {
@@ -354,7 +387,7 @@ export async function albumDialog({ host, p, assets, files, insert, register, op
         note.textContent = '检查画面 ' + (i + 1) + ' / ' + indices.length
         let frame
         try {
-          frame = await rasterPage(ref.file, ref.page, { edge: 96 })
+          frame = await rasterPage(await materialize(ref.file), ref.page, { edge: 96 })
           brush.fillStyle = '#fff'
           brush.fillRect(0, 0, 32, 32)
           brush.drawImage(frame, 0, 0, 32, 32)
@@ -447,6 +480,51 @@ export async function albumDialog({ host, p, assets, files, insert, register, op
     }
   }
   const allPages = pages.map((_, i) => i)
+  function applyScope() {
+    for (const [i, b] of Array.from(roll.children).entries()) b.hidden = isLimited() && !cuts[i].albumRank
+  }
+  limited.onchange = () => {
+    if (isLimited() && selection().some((i) => !cuts[i].albumRank)) {
+      limited.checked = false
+      return warning('还有推荐范围外的镜头已分配，请先保留那些原镜或清空分配。')
+    }
+    applyScope()
+    const i = isLimited() && !cuts[selected].albumRank ? ranked[0] : selected
+    select(i, true)
+    note.textContent = isLimited()
+      ? '自动分配和手动选图仅限 ' + ranked.length + ' 个推荐镜位。'
+      : '当前可修改全部 ' + cuts.length + ' 镜，顺序换画将从第一镜开始。'
+  }
+  proof.onclick = async () => {
+    if (busy || proof.disabled) return
+    lock(true)
+    try {
+      const { proofZip } = await import('./album-proof.js?v=2.7.1')
+      const selected = selection().map((i) => ({ slot: i + 1, index: mapped.get(i).index }))
+      const zip = await proofZip(pages, selected, alive, (k, total, slot) => {
+        note.textContent = '生成小样 ' + k + ' / ' + total + ' · 镜 ' + slot
+      })
+      if (!alive() || !zip) return
+      const link = node('a')
+      link.href = URL.createObjectURL(zip)
+      link.download = 'Clip-Album-' + new Set(selected.map((s) => s.index)).size + '.zip'
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(link.href), 60000)
+      lock(false)
+      refresh()
+      note.textContent =
+        '已生成 ' +
+        link.download +
+        ' · ' +
+        (zip.size / 1024 ** 2).toFixed(1) +
+        ' MiB。仅含选中图页的 JPG 和镜号表，工程未改动。'
+    } catch (error) {
+      if (!alive()) return
+      lock(false)
+      refresh()
+      warning(error.message)
+    }
+  }
   $('albumClear').onclick = () => suggest([], true)
   $('albumSequence').onclick = () => suggest(allPages, true)
   $('albumSuggest').onclick = () => suggest(allPages, false)
@@ -485,6 +563,10 @@ export async function albumDialog({ host, p, assets, files, insert, register, op
   $('albumBack').onclick = () => shelf(batch - pageBatch)
   $('albumMore').onclick = () => shelf(batch + pageBatch)
   $('albumCount').textContent = pages.length + ' 张'
+  if (releaseArchive) {
+    $('albumCount').title = '按需读取画集，仅将选中镜头的原图加入工程。'
+    $('albumCount').classList.add('streamed')
+  }
   for (const [i, c] of cuts.entries()) {
     const b = button('', '选择镜头 ' + pad(i) + ' · ' + names[i], () => select(i))
     b.dataset.slot = i + 1
@@ -506,7 +588,9 @@ export async function albumDialog({ host, p, assets, files, insert, register, op
     }
     if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
       e.preventDefault()
-      select(clamp(selected + (e.key === 'ArrowUp' ? -1 : 1), 0, cuts.length - 1), true)
+      const slots = slotsInView()
+      const at = slots.indexOf(selected)
+      select(slots[clamp(at + (e.key === 'ArrowUp' ? -1 : 1), 0, slots.length - 1)], true)
     }
   }
   apply.onclick = async () => {
@@ -518,18 +602,23 @@ export async function albumDialog({ host, p, assets, files, insert, register, op
       if (info.conflict) throw Error(info.conflict)
       const list = selection()
       const refs = []
-      const verified = new Set()
+      const verified = new Map()
+      const originals = new Set(list.map((key) => pages[mapped.get(key).index].file))
+      let compressed = 0
+      for (const file of originals) if (file.compressed) compressed += file.size
+      if (compressed > 512 * 1024 ** 2) throw Error('已选图页解压后超过 512 MB，请减少镜头或先解压。')
       for (const key of list) {
         const framing = mapped.get(key)
         const ref = pages[framing.index]
         if (!verified.has(framing.index)) {
           note.textContent = '校验原图 ' + (i + 1) + ' / ' + list.length
-          const check = await rasterPage(ref.file, ref.page, { edge: 80 })
+          const file = await materialize(ref.file)
+          const check = await rasterPage(file, ref.page, { edge: 80 })
           check.close()
           if (!alive()) return
-          verified.add(framing.index)
+          verified.set(framing.index, file)
         }
-        refs.push({ ...ref, framing })
+        refs.push({ ...ref, file: verified.get(framing.index), framing })
         i++
       }
       await insert(refs, {
@@ -541,7 +630,7 @@ export async function albumDialog({ host, p, assets, files, insert, register, op
         valid: alive
       })
       if (alive()) {
-        register(refs[0])
+        register(refs)
         modal.close()
       }
     } catch (e) {
@@ -551,6 +640,7 @@ export async function albumDialog({ host, p, assets, files, insert, register, op
       warning((i < mapped.size ? '镜 ' + pad(selection()[i]) + ' · ' : '') + e.message)
     }
   }
+  applyScope()
   shelf(0)
   lock(false)
   suggest(allPages, false)

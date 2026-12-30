@@ -1,6 +1,6 @@
 import { timecode, clamp } from './time.js'
 import { sections, upcoming } from './sections.js'
-import { length, end } from './model.js?v=2.7.0'
+import { length, end } from './model.js?v=2.7.1'
 import { spokenLines, punchPlan } from './narration.js'
 import { retakeControls } from './retakes.js'
 import { node } from './ui.js'

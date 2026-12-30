@@ -68,7 +68,8 @@ async function make(file, page, crop, turn) {
   if (urls.has(id)) return urls.get(id)
   if (!pending.has(id)) {
     const job = (async () => {
-      const image = uprightBitmap(await rasterPage(file, page, { edge: 248, box: crop }), turn)
+      const source = file.loadPicture ? await file.loadPicture() : file
+      const image = uprightBitmap(await rasterPage(source, page, { edge: 248, box: crop }), turn)
       const canvas = new OffscreenCanvas(image.width, image.height)
       canvas.getContext('bitmaprenderer').transferFromImageBitmap(image)
       const blob = await canvas.convertToBlob({ type: 'image/webp', quality: 0.84 })

@@ -4,6 +4,7 @@ cd "$(dirname "$0")/.."
 stage=$(mktemp -d)
 mkdir -p "$stage/studio/clip" "$stage/studio/assets/fonts" "$stage/studio/assets/vendor"
 cp clip/*.{js,css,html,svg,jpg,mp4,m4a} "$stage/studio/clip/"
+cp -R clip/letter "$stage/studio/clip/"
 cp assets/fonts.css "$stage/studio/assets/"
 cp assets/fonts/{dm-sans,ibm-plex-mono,space-grotesk}.* "$stage/studio/assets/fonts/"
 cp assets/vendor/{media.js,aac.js,media.LICENSE.txt} "$stage/studio/assets/vendor/"
@@ -37,7 +38,7 @@ for pair in windows/amd64 linux/amd64 linux/arm64 darwin/arm64 darwin/amd64; do
 <key>CFBundleIdentifier</key><string>io.github.hova88.clip</string>
 <key>CFBundleName</key><string>Clip Studio</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>2.7.0</string>
+<key>CFBundleVersion</key><string>2.7.1</string>
 <key>LSUIElement</key><true/>
 </dict></plist>
 PLIST

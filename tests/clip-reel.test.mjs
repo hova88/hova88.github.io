@@ -12,8 +12,8 @@ import { validCamera, poseAt } from '../clip/motion.js'
 import { styleOf, syncPlan, protect } from '../clip/style-tools.js'
 
 const close = (v, expected) => assert(Math.abs(v - expected) < 1e-6, v + ' vs ' + expected)
-function example(legacy = false) {
-  const reel = sampleReel(legacy)
+function example(legacy = false, full = false) {
+  const reel = sampleReel(legacy, full)
   let id = 0
   const next = () => ++id
   const assets = reel.media.map(([name], i) => ({
@@ -88,6 +88,56 @@ test('Ink has a real frame for each edit, diegetic audio, a separate score and b
   assert(bytes < 6 * 1024 ** 2)
   await assert.rejects(sampleFile('../private.mp4'), /找不到/)
 })
+test('The 72 s prologue has independent 1080p sources, multi-cue captions and seven art positions', async () => {
+  const { p, assets, cuts, reel } = example(false, true)
+  assert.equal(length(p), 1728)
+  assert.deepEqual([p.width, p.height, cuts.length, assets.length], [1920, 1080, 17, 18])
+  assert.deepEqual(
+    cuts.flatMap((c, i) => (c.albumRank ? [i + 1] : [])),
+    [3, 4, 8, 9, 11, 12, 14]
+  )
+  const captions = p.clips.filter((c) => c.track === 'CC')
+  assert.equal(captions.length, 24)
+  assert.deepEqual(
+    p.script.split('\n').filter(Boolean),
+    captions.map((c) => c.text)
+  )
+  assert.deepEqual(
+    p.markers.map((m) => m.at),
+    [0, 504, 1264]
+  )
+  assert.equal(p.clips.filter((c) => c.track === 'A4').length, 0)
+  assert.equal(p.clips.filter((c) => c.track === 'T1' && c.vertical && c.seal).length, 3)
+  assert.deepEqual(parseProject(serialize(p, assets)).project, p)
+  for (const [i, a] of assets.entries()) {
+    const source = new URL('../clip/' + reel.media[i][1], import.meta.url)
+    const file = await readFile(source)
+    const input = new Input({ source: new BlobSource(new Blob([file])), formats: ALL_FORMATS })
+    try {
+      const audio = await input.getPrimaryAudioTrack()
+      assert(audio)
+      assert(Math.abs((await audio.getDurationFromMetadata()) - a.duration) < 1 / 1000)
+      if (a.music) continue
+      const v = await input.getPrimaryVideoTrack()
+      assert.deepEqual([await v.getDisplayWidth(), await v.getDisplayHeight()], [1920, 1080])
+      assert.equal((await v.computePacketStats()).packetCount, cuts[i].len)
+      close(await v.getDurationFromMetadata(), a.duration)
+      const subtitles = captions.filter((c) => c.anchor === cuts[i].id)
+      const lines = a.subtitles[0].cues
+      assert(lines.length)
+      assert.equal(subtitles.length, lines.length)
+      for (const [j, c] of subtitles.entries()) {
+        assert(c.at >= cuts[i].at && end(c) <= end(cuts[i]))
+        assert.equal(c.text, lines[j].text)
+        close((c.at - cuts[i].at) / 24, lines[j].start)
+        close((end(c) - cuts[i].at) / 24, lines[j].end)
+      }
+    } finally {
+      input.dispose()
+    }
+  }
+})
+
 test('old demo keeps its original media names, four cuts and pre-inscription format', () => {
   const { p, assets, cuts } = example(true)
   assert.deepEqual(

@@ -15,14 +15,14 @@
 <meta property="og:image:height" content="720">
 <meta property="og:image:alt" content="暮色群山前，一名戴斗笠的旅人背对观众。右侧是浪客行的竖排题签和预言朱印。">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="modulepreload" href="./app.js?v=2.7.0">
-<link rel="modulepreload" href="./editor.js?v=2.7.0">
-<script src="./cover.js?v=2.7.0" defer></script>
+<link rel="modulepreload" href="./app.js?v=2.7.1">
+<link rel="modulepreload" href="./editor.js?v=2.7.1">
+<script src="./cover.js?v=2.7.1" defer></script>
 <link rel="stylesheet" href="/assets/fonts.css">
 <link rel="stylesheet" href="./style.css">
-<link rel="stylesheet" href="./edit.css?v=2.7.0">
-<link rel="stylesheet" href="./precision.css?v=2.7.0">
-<link rel="stylesheet" href="./publishing.css?v=2.7.0">
+<link rel="stylesheet" href="./edit.css?v=2.7.1">
+<link rel="stylesheet" href="./precision.css?v=2.7.1">
+<link rel="stylesheet" href="./publishing.css?v=2.7.1">
 <link rel="icon" href="./mark.svg">
 </head>
 <body>
@@ -507,9 +507,10 @@
   <div class="albumTop">
    <div class="albumTabs">
     <button id="albumSuggest" title="按预设镜位分配，不够时优先重点镜头">混剪推荐</button>
-    <button id="albumSequence" title="从第一镜开始，按页码顺序分配，每张图使用一次">顺序换画</button>
+    <button id="albumSequence" title="从当前范围的第一镜开始按页码分配，每张图使用一次">顺序换画</button>
     <button id="albumAnalyse" title="从头到尾抽查最多 64 页，跳过疑似空白和重复图，再分配推荐镜头">筛页推荐</button>
     <button id="albumClear">清空分配</button>
+    <button id="albumProof" title="仅将分配过的完整图页导出为 JPG 小样，合计小于 24 MiB。不含书籍、音视频或文字轨。" disabled>导出选页小样</button>
    </div>
    <button id="albumToShelf">去拼页与分镜 ↗</button>
   </div>
@@ -534,7 +535,7 @@
     <div id="albumAnchor" hidden><label>水平<input type="range" min="0" max="100" id="albumX"></label><label>垂直<input type="range" min="0" max="100" id="albumY"></label><button id="albumCenter" title="居中取景，可在画面上直接拖动">居中</button></div>
    </div>
    <div class="albumCuts">
-    <div class="albumBar"><b>镜头顺序</b><span class="grow"></span><span id="albumTotal"></span></div>
+    <div class="albumBar"><b id="albumHeading">镜头顺序</b><label id="albumScope" hidden><input type="checkbox" id="albumLimited" checked>仅推荐镜位</label><span class="grow"></span><span id="albumTotal"></span></div>
     <div id="albumRoll" aria-label="选择要更换画面的镜头"></div>
    </div>
   </div>
@@ -556,7 +557,7 @@
  <button id="loadProject">打开工程</button>
  <small>支持 .clip.json 和工程 ZIP。可将工程与素材一起拖入，或一次选齐书籍分包。</small>
  <button id="newProject">新建空白工程</button>
- <div class="projectExamples"><a class="practice" href="?source=ink" target="_blank" rel="noopener">浪客行 · 预言 ↗</a><a class="practice" href="?source=coast" target="_blank" rel="noopener">海风来信 ↗</a></div>
+ <div class="projectExamples"><a class="practice" href="?source=ink" target="_blank" rel="noopener">预言 · 27 秒 ↗</a><a class="practice" href="?source=prologue" target="_blank" rel="noopener">完整序章 · 72 秒 ↗</a><a class="practice" href="?source=coast" target="_blank" rel="noopener">海风来信 ↗</a></div>
  <input id="projectFile" type="file" accept=".json,.zip" multiple hidden>
 </template>
 <template id="voiceMergePanel">
@@ -704,7 +705,7 @@
 </template>
 <template id="install">
   <p>下载后打开安装器，点击「安装并启动」。首次安装会自动下载约 38–60 MB 媒体组件，无需手动安装依赖。</p>
-  <small>2.7.0 新增画集换画、竖排题签、朱印和口播压低配乐。含新功能的工程请用 2.7 或更新版本打开。网页版可直接使用，兼容 2.x 引擎。更新离线版时，请先退出旧引擎再启动新版。</small>
+  <small>2.7.1 支持完整序章、画集按需读取、导出选页小样和口播压低配乐。含新功能的工程请用 2.7 或更新版本打开。网页版可直接使用，兼容 2.x 引擎。更新离线版时，请先退出旧引擎再启动新版。</small>
   <select id="platform" aria-label="操作系统">
     <option value="windows-x64.exe">Windows · x64</option>
     <option value="mac-arm64.zip">macOS · Apple 芯片</option>
@@ -717,5 +718,5 @@
   <p>可勾选「登录电脑时启动」。浏览器首次询问时允许访问本地网络。若浏览器限制连接，可在安装器内打开本机工作台。</p>
   <small>安装器未签名，macOS 及 Windows 可能提示验证。原片和导出文件始终留在本机。</small>
 </template>
-<script type="module" src="./app.js?v=2.7.0"></script>
+<script type="module" src="./app.js?v=2.7.1"></script>
 </body></html>

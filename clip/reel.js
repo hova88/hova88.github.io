@@ -1,3 +1,5 @@
+import { prologue } from './letter.js?v=2.7.1'
+
 // Only local, named assets in this catalogue can be loaded as demo media.
 // Preserve media names and offsets used by old .clip.json documents.
 export const shots = [
@@ -72,12 +74,13 @@ const ink = {
     { at: 581, len: 67, text: '关原', style: 4, seal: '卷一', size: 11.8, x: 12, y: 36, leave: 0.4 }
   ]
 }
-export const sampleMedia = [...ink.media, ...shots]
+export const sampleMedia = [...ink.media, ...shots, ...prologue.media]
 export const inkScript = ink.media
   .slice(0, -1)
   .map((s) => s[2])
   .join('\n')
-export const sampleReel = (legacy) => (legacy ? coast : ink)
+export const sampleReel = (legacy, full = false) => (legacy ? coast : full ? prologue : ink)
+export const sampleScript = (text) => text === inkScript || text === prologue.script
 export const poster = (name) =>
   sampleMedia.find(([key]) => key === name)?.[1].replace('.mp4', '.jpg') || 'afterglow.jpg'
 
@@ -85,10 +88,19 @@ export function reelAsset(reel, i) {
   const music = i === reel.cuts.length
   const frames = music ? reel.cuts.reduce((a, b) => a + b, 0) : reel.cuts[i]
   const duration = reel === coast ? (music ? 22 : 6) : frames / 24
-  const asset = { demo: true, audio: true, music, duration, width: music ? 0 : 1280, height: music ? 0 : 720 }
+  const asset = {
+    demo: true,
+    audio: true,
+    music,
+    duration,
+    width: music ? 0 : reel.width || 1280,
+    height: music ? 0 : reel.height || 720
+  }
   if (!music) {
     const [, , text, from, to] = reel.media[i]
-    const cues = [{ start: (from ?? 24) / 24, end: to === undefined ? 4.6 : to / 24, text }]
+    const cues = reel.cues
+      ? reel.cues[i].map(([text, from, to]) => ({ text, start: from / 24, end: to / 24 }))
+      : [{ start: (from ?? 24) / 24, end: to === undefined ? 4.6 : to / 24, text }]
     asset.subtitles = [{ name: '原片台词 · 简体中文', offset: 0, cues }]
     asset.useCaptions = true
   }
@@ -104,11 +116,15 @@ export function composeReel(reel, bins, movie, type) {
     if (legacy) Object.assign(shot, { fadeIn: 0.18, fadeOut: 0.25 })
     const rank = reel.album?.indexOf(i + 1)
     if (rank >= 0) shot.albumRank = rank + 1
-    const [, , text, from = i === 0 ? 52 : 24, to = i === 0 ? 102 : Math.min(110, len - 6)] = reel.media[i]
-    const cue = type('CC', at + from, to - from, text)
-    if (!legacy) Object.assign(cue, { color: '#fff4d9', y: 91, size: 5.15, leave: 0.12 })
-    cue.anchor = shot.id
-    clips.push(shot, cue)
+    clips.push(shot)
+    const lines = reel.cues?.[i] || [reel.media[i].slice(2)]
+    for (const [text, from = i === 0 ? 52 : 24, to = i === 0 ? 102 : Math.min(110, len - 6)] of lines) {
+      const cue = type('CC', at + from, to - from, text)
+      if (!legacy)
+        Object.assign(cue, { color: '#fff4d9', y: 91, size: 5.15, leave: reel === prologue ? 0.08 : 0.12 })
+      cue.anchor = shot.id
+      clips.push(cue)
+    }
     at += len
   }
   clips.push(Object.assign(movie(bins.at(-1), 'A2', 0, at), reel.music))
@@ -120,10 +136,10 @@ export function composeReel(reel, bins, movie, type) {
   return {
     name: reel.name,
     demo: true,
-    width: 1280,
-    height: 720,
+    width: reel.width || 1280,
+    height: reel.height || 720,
     clips,
-    ...(legacy ? {} : { script: inkScript, duckDb: 9, markers: structuredClone(reel.markers) })
+    ...(legacy ? {} : { script: reel.script || inkScript, duckDb: 9, markers: structuredClone(reel.markers) })
   }
 }
 

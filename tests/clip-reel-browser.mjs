@@ -7,7 +7,7 @@ import { once } from 'node:events'
 import { chromium } from 'playwright'
 import { server } from '../scripts/serve.mjs'
 import { parseProject } from '../clip/project.js'
-import { pack } from '../clip/kit.js'
+import { pack, unpack } from '../clip/kit.js'
 import { mainCuts } from '../clip/model.js'
 
 const dir = await mkdtemp(join(tmpdir(), 'clip-ink-'))
@@ -50,9 +50,35 @@ try {
       n
     )
   }
+  // The long prologue is a direct, optional edit, including the same
+  // cue timing and art slots used by the downloadable rehearsal project.
+  const fetched = []
+  const watch = (request) => {
+    if (request.url().includes('/letter/')) fetched.push(request.url())
+  }
+  p.on('request', watch)
+  await p.goto(url + '?source=prologue')
+  await wait('#screen .T1')
+  assert.equal(await p.locator('#screen .CC').count(), 0)
+  await p.locator('#shuttle').evaluate((el) => {
+    el.value = 7
+    el.dispatchEvent(new Event('input'))
+  })
+  await wait('#screen .CC')
+  await tracks([17, 24, 3, 17, 1, 0, 0])
+  assert.equal(await p.innerText('#programLength'), '00:01:12:00')
+  assert.equal(await p.innerText('#fileStats').then((s) => s.includes('1920')), true)
+  const letter = await project()
+  assert.equal(letter.project.script.split('\n').filter(Boolean).length, 24)
+  assert.equal(letter.assets.length, 18)
+  assert(letter.assets.every((a) => a.demo))
+  assert.equal(fetched.filter((x) => x.endsWith('.mp4')).length, 17)
+  fetched.length = 0
   // The default landing page must be a functioning multi-track edit.
   await p.goto(url)
   await wait('#screen .CC')
+  assert.deepEqual(fetched, [])
+  p.off('request', watch)
   await tracks([8, 8, 3, 8, 1, 0, 0])
   assert.equal(await p.innerText('#projectName'), '浪客行 · 预言')
   assert.equal(await p.innerText('#programLength'), '00:00:27:00')
@@ -179,7 +205,24 @@ try {
     assert.equal(await p.innerText('#albumTotal'), '3 / 8 镜')
   }
   await album()
+  await wait('#albumCount.streamed')
+  const proof = await save('albumProof', 'pages.zip')
+  assert(proof.length < 24 * 1024 ** 2)
+  const pages = await unpack([new File([proof], 'pages.zip')])
+  assert.equal(pages.length, 3)
+  assert.deepEqual(
+    pages.map((p) => p.path.slice(0, 9)),
+    ['Shot-0003', 'Shot-0005', 'Shot-0006']
+  )
+  for (const entry of pages) {
+    assert.equal(entry.file.type, 'image/jpeg')
+    const b = Buffer.from(await entry.file.arrayBuffer())
+    assert.equal(b.readUInt16BE(), 0xffd8)
+    assert(!b.includes(Buffer.from('画集')))
+  }
+  assert.equal(await p.innerText('#albumTotal'), '3 / 8 镜')
   await click('albumClear')
+  assert(await p.isDisabled('#albumProof'))
   assert(await p.isDisabled('#albumApply'))
   await click('albumSequence')
   assert.equal(await p.innerText('#albumTotal'), '6 / 8 镜')

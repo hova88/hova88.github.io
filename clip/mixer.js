@@ -1,4 +1,4 @@
-import { duckOptions } from './model.js?v=2.7.0'
+import { duckOptions } from './model.js?v=2.7.1'
 
 // The analyser nodes read the same post-fader signals as the monitor.
 // Track levels are part of the project. The monitor switch is local to playback.

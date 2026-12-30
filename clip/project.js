@@ -1,11 +1,11 @@
-import { tracks, mainCuts, end, validLanes, duckOptions } from './model.js?v=2.7.0'
-import { letters, overlay, ratios, textKeys, effectKeys } from './art.js?v=2.7.0'
+import { tracks, mainCuts, end, validLanes, duckOptions } from './model.js?v=2.7.1'
+import { letters, overlay, ratios, textKeys, effectKeys } from './art.js?v=2.7.1'
 import { knownSize } from './page-source.js'
 import { collection } from './folders.js'
 import { validCamera } from './motion.js'
 import { validGutter } from './gutter.js'
 import { validJoin } from './spread.js'
-import { fields } from './style-tools.js?v=2.7.0'
+import { fields } from './style-tools.js?v=2.7.1'
 import { adjustments } from './color.js'
 
 const sources = (c) => (c.spread ? [c.asset, c.spread.asset] : [c.asset])

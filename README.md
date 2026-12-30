@@ -138,7 +138,7 @@ npm run test:media
 
 ## Clip Studio
 
-[打开 Clip](https://hova88.github.io/clip/) · [漫画讲解空白工作台](https://hova88.github.io/clip/?source=comic) · [2.7.0 Windows x64](https://hova88.github.io/clip/install/v2.3/ClipStudio-windows-x64.exe) · [macOS Apple 芯片](https://hova88.github.io/clip/install/v2.3/ClipStudio-mac-arm64.zip) · [macOS Intel](https://hova88.github.io/clip/install/v2.3/ClipStudio-mac-x64.zip) · [Linux x64](https://hova88.github.io/clip/install/v2.3/ClipStudio-linux-x64.zip) · [Linux ARM64](https://hova88.github.io/clip/install/v2.3/ClipStudio-linux-arm64.zip) · [SHA-256](https://hova88.github.io/clip/install/v2.3/SHA256SUMS.txt) · [历史版本 2.0](https://github.com/hova88/hova88.github.io/releases/tag/clip-v2.0.0)
+[打开 Clip](https://hova88.github.io/clip/) · [漫画讲解空白工作台](https://hova88.github.io/clip/?source=comic) · [2.7.1 Windows x64](https://hova88.github.io/clip/install/v2.3/ClipStudio-windows-x64.exe) · [macOS Apple 芯片](https://hova88.github.io/clip/install/v2.3/ClipStudio-mac-arm64.zip) · [macOS Intel](https://hova88.github.io/clip/install/v2.3/ClipStudio-mac-x64.zip) · [Linux x64](https://hova88.github.io/clip/install/v2.3/ClipStudio-linux-x64.zip) · [Linux ARM64](https://hova88.github.io/clip/install/v2.3/ClipStudio-linux-arm64.zip) · [SHA-256](https://hova88.github.io/clip/install/v2.3/SHA256SUMS.txt) · [历史版本 2.0](https://github.com/hova88/hova88.github.io/releases/tag/clip-v2.0.0)
 
 1. 点击「本地引擎」，按系统和处理器选择安装器。Windows 运行 exe，macOS 和 Linux 解压后打开 Clip Studio。安装器未经 Windows 签名及 Apple 公证，如设备策略限制运行，仍可使用网页模式。
 2. 在本机安装页点击「安装并启动」。首次需要联网从 GitHub 下载并校验约 38–60 MB 的 FFmpeg 和 ffprobe。可以勾选登录时启动。程序只监听本机 127.0.0.1:39761。
@@ -150,13 +150,15 @@ npm run test:media
 ### 水墨样片与画集换画
 
 - [《浪客行 · 预言》](https://hova88.github.io/clip/)是可编辑的 27 秒示例。24 fps，8 个主镜头、8 句字幕、3 处竖排题签、3 个段落标记。水墨画面由生成插画与程序动画制作，环境声、拟音和独立配乐《一步之遥》由 Sound 生成后剪辑混音。A4 留给自己录音。公开示例没有使用漫画扫描页。
-- 在素材池点「从头播」「换画」或「试录」。点「换画」选择本机画集 ZIP、图片、PDF 或无加密 MOBI。也可以在工程菜单选择「用本机画集换画」。「混剪推荐」保留开场、结尾和动态转场，优先换预设镜头。「筛页推荐」从全书抽查至多 64 张，过滤疑似重复或空白的画面。请自行核对人物和情节。「顺序换画」从第一镜开始逐个分配。
+- [完整序章 · 72 秒](https://hova88.github.io/clip/?source=prologue)按需加载 17 个 1080p 镜头、24 句口播字幕、3 处题签和一条独立配乐。也可点工程名再打开「完整序章」。两个样片在不同标签页中编辑，普通入口不会下载长版视频。
+- 在素材池点「从头播」「换画」或「试录」。点「换画」选择本机画集 ZIP、图片、PDF 或无加密 MOBI。也可以在工程菜单选择「用本机画集换画」。「混剪推荐」保留开场、结尾和动态转场，优先换预设镜头。「筛页推荐」从全书抽查至多 64 张，过滤疑似重复或空白的画面。请自行核对人物和情节。「顺序换画」按镜号逐一分配。在超过 24 镜又含预设镜位的项目中，默认开启「仅推荐镜位」。取消勾选后才能更改其余镜头。
+- 单独选择普通图片 ZIP 时，先读目录。浏览、筛页、换画时才按需解压和校验。按需读取时单张压缩图解压后上限 96 MiB，选中压缩图合计上限 512 MiB，超限可先解压再选择原图。「导出选页小样」将当前分配的 1 至 24 张不同图页导出为小于 24 MiB 的 ZIP，内含完整页面 JPG 与镜号表。不会导出其他页、书籍原件、工程字幕、录音或本机路径。小样会重新编码，正式换画仍用原文件。
 - 在右侧选中镜头，再点左侧图页。可选从右到左、从上到下和静止特写等运镜。直接拖动特写画面取景、双击居中，用左右方向键逐帧检查，试播时可预览题签和字幕。换画只替换 V1 的指定镜头，保留切点、锚定字幕和独立音轨。勾选「保留原声到 A3」会继续引用原视频。若目标时间已有音效，先解决冲突或明确舍弃该段原声。确认后可撤销。单页、拼页和分镜也能在书页工作台「按镜换画」。
 - 竖排题签可加一到四字的朱印。在音频混音台开启「口播压低配乐」后，A2 在可听的 A4 片段前 180 毫秒开始渐弱，在片段结束后 450 毫秒恢复。它跟随剪辑区间，录音内部停顿不会触发音量回弹。可选 6、9、12 或 15 dB。原有工程默认关闭，示例为 9 dB。带这些新设置的工程请用 2.7 或更新版本打开。
 
 ### 漫画讲解与口播
 
-在桌面 Chrome 或 Edge 打开 [漫画讲解工作台](https://hova88.github.io/clip/?source=comic)，从空白时间线开始。使用书页和麦克风无需安装引擎。网页会加载本站的程序和字体，书籍、图片、文稿、麦克风输入和成片只在本机处理。需要离线工作时可使用 2.7.0 安装器内的本机工作台。
+在桌面 Chrome 或 Edge 打开 [漫画讲解工作台](https://hova88.github.io/clip/?source=comic)，从空白时间线开始。使用书页和麦克风无需安装引擎。网页会加载本站的程序和字体，书籍、图片、文稿、麦克风输入和成片只在本机处理。需要离线工作时可使用 2.7.1 安装器内的本机工作台。
 
 **带走整套工程**
 
@@ -233,7 +235,7 @@ npm run test:media
 
 ### 从一部电影开始
 
-- 打开[网页版](https://hova88.github.io/clip/)会载入《浪客行 · 预言》，也可从工程菜单另开[原版《海风来信》](https://hova88.github.io/clip/?source=coast)。拖入本机电影会切换到自己的工程。点击左上角工程名可新建空白工程或打开已有工程。建议使用桌面版 Chrome 或 Edge，网页版兼容已安装的 2.0 和 2.1 引擎。如需升级离线工作台，请先退出旧引擎，打开 2.7.0 安装器，点击「更新已安装的离线工作台」。启动偏好与媒体组件保持不变。
+- 打开[网页版](https://hova88.github.io/clip/)会载入《浪客行 · 预言》，也可从工程菜单另开[原版《海风来信》](https://hova88.github.io/clip/?source=coast)。拖入本机电影会切换到自己的工程。点击左上角工程名可新建空白工程或打开已有工程。建议使用桌面版 Chrome 或 Edge，网页版兼容已安装的 2.0 和 2.1 引擎。如需升级离线工作台，请先退出旧引擎，打开 2.7.1 安装器，点击「更新已安装的离线工作台」。启动偏好与媒体组件保持不变。
 - 在「选片」里点击时间码或按 G。播放器时间可输入 `49:32.500`，四段时码 `00:49:32:12` 则按非丢帧帧号定位。23.976、29.97 等非整数帧率下，两者会有差异。缩放时会尽量保留播放头在窗口内的位置。
 - 按 N 从当前帧新建候选区间，I 和 O 设置入点与出点，出点帧不计入片段。左右方向键逐帧移动，Z 聚焦选段，R 循环预览，B 收藏。选段夹可以命名、回看，同一部影片只需关联一次。还没开始合成也能按 Ctrl / ⌘ + S 保存选段夹。「单独导出选段」仅处理原片音画。
 - 从媒体池打开文件夹，会在同一目录匹配同名外挂字幕，例如 `scene.mkv` 和 `scene.zh.srt`。可以一起拖入视频和字幕。支持 SRT、WebVTT、ASS 和 SSA 的时间与对白，ASS 特效、矢量图形、图片字幕和压缩字幕不在支持范围内。
