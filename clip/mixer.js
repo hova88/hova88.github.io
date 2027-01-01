@@ -1,4 +1,4 @@
-import { duckOptions } from './model.js?v=2.7.2'
+import { duckOptions, duckingPlan, length } from './model.js?v=2.7.2-review'
 
 // The analyser nodes read the same post-fader signals as the monitor.
 // Track levels are part of the project. The monitor switch is local to playback.
@@ -15,6 +15,17 @@ function peak(meter, data) {
 function draw(element, db) {
   element.style.setProperty('--level', Math.max(0, Math.min(1, (db + 60) / 60)))
   element.title = db <= -60 ? '无信号' : db.toFixed(1) + ' dBFS'
+}
+export function duckHint(p) {
+  if (!p.duckDb) return '轨道增益 · dB'
+  if (p.solo) return '独听时暂停压低'
+  const plan = duckingPlan(p)
+  if (!plan) return '录入口播或开启 A4 后生效'
+  if (p.muted.A2 || p.levels?.A2 === 0 || !p.clips.some((c) => c.track === 'A2' && !c.muted && c.gain > 0))
+    return '添加配乐或开启 A2 后生效'
+  const [first] = plan.groups
+  if (first.from === 0 && first.to === length(p)) return `A4 口播让 A2 全程降低 ${p.duckDb} dB`
+  return '按 A4 片段压低 A2，短暂停顿保持压低'
 }
 export function audioPanel({ project, checkpoint, update, refresh, choose }) {
   const strips = lanes.map((lane, i) => {
@@ -95,20 +106,7 @@ export function audioPanel({ project, checkpoint, update, refresh, choose }) {
     refresh()
   }
   function duckLabel() {
-    const p = project()
-    const enabled = (lane) =>
-      !p.muted[lane] &&
-      p.levels?.[lane] !== 0 &&
-      p.clips.some((c) => c.track === lane && !c.muted && c.gain > 0)
-    $('duckHint').textContent = !p.duckDb
-      ? '轨道增益 · dB'
-      : p.solo
-        ? '独听时暂停压低'
-        : !enabled('A4')
-          ? '录入口播或开启 A4 后生效'
-          : !enabled('A2')
-            ? '添加配乐或开启 A2 后生效'
-            : '仅在 A4 口播段压低 A2 配乐'
+    $('duckHint').textContent = duckHint(project())
   }
   $('mixReset').onclick = () => {
     checkpoint()

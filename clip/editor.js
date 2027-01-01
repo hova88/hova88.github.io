@@ -1,4 +1,5 @@
-import { playbackPlan, previewClock } from './playback.js?v=2.7.2'
+import { playbackPlan, previewClock, audioPosition } from './playback.js?v=2.7.2-review'
+import { reviewBounds, reviewPanel } from './review.js'
 import { pictureSlots, replacePictures } from './recast.js?v=2.7.2'
 import { albumCamera } from './album.js?v=2.7.2'
 import { paceDialog } from './pace-ui.js'
@@ -7,7 +8,7 @@ import { sections, captionRange, chapterJobs } from './sections.js'
 import { trackWindow, overview } from './timeline-view.js'
 import { node, button } from './ui.js'
 import { takePlan, punchRemainder } from './narration.js'
-import { voiceMergeDialog } from './voice-merge-ui.js?v=2.7.2'
+import { voiceMergeDialog } from './voice-merge-ui.js?v=2.7.2-review'
 import { voiceDialog, takeLibrary } from './voice.js?v=2.7.2-talk'
 import { saveTake, loadTake, saveNarrationFolder } from './recording.js'
 import { cameraControls } from './camera-ui.js'
@@ -31,7 +32,7 @@ import {
   styleDialog,
   overrideDialog,
   presetDialog
-} from './edit-dialogs.js?v=2.7.2'
+} from './edit-dialogs.js?v=2.7.2-review'
 import {
   exportSpec,
   previewAlternative,
@@ -41,12 +42,12 @@ import {
   fileType,
   audibleSource
 } from './delivery.js'
-import { shiftPlan, previewBounds, trimPlan, snapDelta, overlaps, collisionMessage } from './precision.js'
+import { shiftPlan, previewBounds, trimPlan, snapDelta, overlaps, collisionMessage } from './precision.js?v=2.7.2-review'
 import { fields, colors, identical, protect, setEffect } from './style-tools.js?v=2.7.2'
 import { waves } from './waves.js?v=2.7.2-read'
 import { peakMax, peakBetween } from './voice-wave.js'
 import { sampleFile, poster, composeReel, reelAsset, sampleScript } from './reel.js?v=2.7.2-read'
-import { isZip, isProject } from './kit.js?v=2.7.2'
+import { isZip, isProject } from './kit.js?v=2.7.2-review'
 import {
   readAlbum,
   readKit,
@@ -55,8 +56,8 @@ import {
   expand,
   portable,
   restorePreview
-} from './kit-ui.js?v=2.7.2'
-import { serialize, projectIds, parseProject, matches, extract } from './project.js?v=2.7.2'
+} from './kit-ui.js?v=2.7.2-review'
+import { serialize, projectIds, parseProject, matches, extract } from './project.js?v=2.7.2-review'
 import { transcript, downloadText } from './transcript.js'
 import { inRange, sidecarMatches, isSidecar, asSrt } from './subtitles.js'
 import {
@@ -77,7 +78,7 @@ import { previewSurface } from './monitor.js'
 import { adjustments, looks, hasGrade, setLook, scopes } from './color.js'
 import { icon } from './icons.js'
 import { cueSource, headphoneGain } from './headphones.js?v=2.7.2'
-import { audioPanel, createMixer } from './mixer.js?v=2.7.2'
+import { audioPanel, createMixer } from './mixer.js?v=2.7.2-review'
 import { timecode, clamp, minorTick, parsePosition } from './time.js'
 import {
   soundLane,
@@ -96,7 +97,7 @@ import {
   anchorCaption,
   divideCaptions,
   validLanes
-} from './model.js?v=2.7.2'
+} from './model.js?v=2.7.2-review'
 
 const $ = (id) => document.getElementById(id)
 const labels = ['字幕', '文字', '图片', '画中画', '主画面', '原声', '配乐', '音效', '口播']
@@ -107,7 +108,7 @@ function toast(text) {
   $('toast').hidden = false
   timer = setTimeout(() => ($('toast').hidden = true), 3500)
 }
-const makeWorker = () => new Worker('./render.js?v=2.7.2', { type: 'module' })
+const makeWorker = () => new Worker('./render.js?v=2.7.2-review', { type: 'module' })
 export function editor(host) {
   const assets = [],
     past = [],
@@ -706,7 +707,20 @@ export function editor(host) {
     stop()
     guide.open(seq, at, assets)
   }
+  const review = reviewPanel({
+    project: () => seq,
+    frame: () => at,
+    duration,
+    dialog: host.dialog,
+    checkpoint,
+    seek,
+    replay: replayPoint,
+    stop,
+    notify: toast,
+    downloadText
+  })
   function markRuler() {
+    review.sync()
     guide.refresh(seq)
     const layer = $('markers')
     layer.replaceChildren()
@@ -734,6 +748,9 @@ export function editor(host) {
     const a = analysis.shift(),
       w = idle || makeWorker()
     function finish(ok) {
+      a.wavePending = false
+      a.previewReady = ok
+      if (editing() && !drag) refreshAsset(a)
       analyzing--
       if (!ok) w.terminate()
       pump(ok ? w : null)
@@ -748,17 +765,16 @@ export function editor(host) {
       if (data.peaks) {
         a.peaks = data.peaks
         a.peakSpan = data.peakSpan
+        if (data.partial && editing() && !drag) refreshAsset(a)
       }
       if (data.done || data.error) {
-        a.previewReady = !!data.done
         // Updating the entire media pool for every file resets lazy covers,
         // focus and scroll. Swap only the artwork inside the affected tile.
         const img = $('assets').querySelector('[data-asset="' + a.id + '"] .thumb')
         if (img && a !== draggedAsset && (a.peaks || a.images.length)) {
           img.replaceWith(tile(a).querySelector('.thumb'))
         }
-        if (editing() && !drag) refreshAsset(a)
-        finish(!data.error)
+        finish(!!data.done)
       }
     }
     w.postMessage({
@@ -771,6 +787,8 @@ export function editor(host) {
   function cache(asset) {
     if (asset.analyzed) return
     asset.analyzed = true
+    asset.wavePending = true
+    asset.durationForCache ??= asset.duration
     analysis.push(asset)
     pump()
   }
@@ -1351,7 +1369,7 @@ export function editor(host) {
       if (a.peaks) {
         const max = Math.max(0.01, peakMax(a.peaks))
         for (let x = 0; x < 200; x += 3) {
-          const peak = a.take ? peakBetween(a.peaks, x / 200, (x + 3) / 200) : a.peaks[x * 9]
+          const peak = peakBetween(a.peaks, x / 200, (x + 3) / 200)
           const h = Math.max(2, (peak * 84) / max)
           ctx.fillRect(x, (90 - h) / 2, 2, h)
         }
@@ -2372,6 +2390,15 @@ export function editor(host) {
     if (run && !playback) playback = playbackPlan(seq, overlay)
     const visible = visibleClips()
     const levels = audition?.solo ? { ...seq, solo: 'A1' } : seq
+    if (run && !force && playback.previousAudio.size) {
+      for (const c of visible) {
+        const previous = playback.previousAudio.get(c.id)
+        const v = players.get(previous)
+        if (!v || v.ended || v.error || players.has(c.id)) continue
+        players.delete(previous)
+        players.set(c.id, v)
+      }
+    }
     for (const [id, v] of players) {
       if (!visible.some((c) => c.id === id)) {
         dispose(v)
@@ -2539,24 +2566,20 @@ export function editor(host) {
     const deadline = start + 220
     const initial = Array.from(players.values())
     let frameAt = previewClock(origin, seq.fps, start)
-    const anchor =
-      !audition &&
-      !silent &&
-      ['A4', 'A2']
-        .map((track) =>
-          visibleClips().find(
-            (c) =>
-              c.track === track &&
-              end(c) >= duration() &&
-              !c.muted &&
-              !seq.muted[track] &&
-              (!seq.solo || seq.solo === track)
-          )
-        )
-        .find(Boolean)
     let priming = initial.some((v) => v.seeking || v.readyState < 2)
     function step(now) {
       if (!run) return
+      try {
+        advance(now)
+      } catch (error) {
+        // A render error used to leave a frozen picture, live audio and
+        // a pause button. Keep the failed frame available for inspection.
+        stop()
+        console.error('Clip preview at ' + tc(at), error)
+        toast('预览中断于 ' + tc(at) + '，已暂停声音。按空格重试，或按 B 记下此处。')
+      }
+    }
+    function advance(now) {
       if (priming) {
         const ready = initial.every((v) => !v.seeking && v.readyState >= 2)
         if (!ready && now < deadline) {
@@ -2568,15 +2591,13 @@ export function editor(host) {
         start = now - 1000 * (clocks.length ? Math.min(...clocks) : 0)
         frameAt = previewClock(origin, seq.fps, start)
       }
-      const source = anchor && players.get(anchor.id)
-      const audioFrame =
-        source && !source.paused && !source.seeking && source.readyState >= 2
-          ? anchor.at + (source.currentTime - anchor.src) * seq.fps
-          : undefined
+      const audioFrame = audition || silent || headphones !== null
+        ? undefined
+        : audioPosition(seq, visibleClips(), players)
       const target = frameAt(now, audioFrame)
       if (audition && target >= audition.bounds[1]) {
         const range = audition
-        seek(repeat ? range.bounds[0] : range.bounds[1] - 1)
+        seek(repeat ? range.bounds[0] : (range.returnTo ?? range.bounds[1] - 1))
         if (repeat) play(range)
         return
       }
@@ -2598,6 +2619,13 @@ export function editor(host) {
       raf = requestAnimationFrame(step)
     }
     raf = requestAnimationFrame(step)
+  }
+  function replayPoint(point) {
+    if (!duration()) return
+    if (audition?.returnTo != null) return seek(audition.returnTo)
+    const bounds = reviewBounds(point, seq.fps, duration())
+    seek(bounds[0])
+    play({ bounds, returnTo: point })
   }
   function reviewSelection() {
     if (audition) return stop()
@@ -3536,33 +3564,37 @@ export function editor(host) {
   function wave(el, c, a, width, span) {
     const cv = node('canvas')
     el.prepend(cv)
-    const pixels = Math.max(16, Math.round((c.len / span) * width))
+    const total = Math.max(16, Math.round((c.len / span) * width))
     const levels = a.peaks
-    const total = levels && a.take ? pixels : Math.min(3600, pixels)
     cv.height = 48
     function draw(left, right) {
       cv.width = right - left
       const ctx = cv.getContext('2d')
       ctx.fillStyle = 'rgba(204,255,248,.78)'
-      if (!levels) {
-        ctx.fillRect(0, 24, cv.width, 1)
-        return
-      }
-      const max = peakMax(levels)
       const seconds = c.len / seq.fps / total
       const source = a.peakSpan || a.durationForCache || a.duration
-      for (let x = left; x < right; x++) {
+      const available = levels ? clamp(Math.ceil((source - c.src + a.start) / seconds), left, right) : left
+      if (available < right) {
+        const hint = a.wavePending ? '正在生成波形…' : '暂无波形'
+        cv.setAttribute('aria-label', hint)
+        if (right - available >= 90) {
+          ctx.font = '12px sans-serif'
+          ctx.textAlign = 'center'
+          ctx.fillText(hint, (available + right) / 2 - left, 28)
+        }
+      } else cv.removeAttribute('aria-label')
+      if (!levels) return
+      const max = peakMax(levels)
+      for (let x = left; x < available; x++) {
         if (x % 3 === 2) continue
         const t = x * seconds
         const sec = c.src - a.start + t
         const start = sec - (x % 3) * seconds
-        const peak = a.take
-          ? peakBetween(
-              levels,
-              start / source,
-              Math.min(start + 3 * seconds, c.src - a.start + c.len / seq.fps) / source
-            )
-          : levels[Math.floor((sec / source) * levels.length)] || 0
+        const peak = peakBetween(
+          levels,
+          start / source,
+          Math.min(start + 3 * seconds, c.src - a.start + c.len / seq.fps) / source
+        )
         const fade = clamp(
           Math.min(
             c.fadeIn ? (t + (c.fadeHead || 0) / seq.fps) / c.fadeIn : 1,
@@ -4413,8 +4445,9 @@ export function editor(host) {
             }
             const c = saved.project.clips.find((x) => !letters(x) && x.asset === i)
             if (c && !item.analyzed && !a.image && !a.book) {
-              // All edits of a take share its original, including cuts after long silences.
-              const whole = a.take || a.duration <= 90
+              // Every edit of one audio file shares the same source clock,
+              // including later cuts that are outside the first cut's range.
+              const whole = a.music || a.take || a.duration <= 90
               item.start = whole ? 0 : c.src
               item.durationForCache = whole ? a.duration : c.len / saved.project.fps
               if (!restorePreview(item)) cache(item)
@@ -4525,6 +4558,14 @@ export function editor(host) {
       return true
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return false
+    if (k === 'b' || (e.shiftKey && k === 'r')) {
+      if (!e.repeat) {
+        if (k === 'r') replayPoint(at)
+        else if (e.shiftKey) review.open()
+        else review.mark()
+      }
+      return true
+    }
     if (e.shiftKey && k === 'z') {
       focusSection()
       return true

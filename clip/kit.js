@@ -1,7 +1,7 @@
 // Portable local projects and the single-file volumes written by Clip Local Split.
 // Read the central directory only. Never unpack paths to disk, execute anything
 // in an archive, or load the full movie / ebook into an ArrayBuffer.
-import { cacheName, cacheLimit, attachPreviews, previewIndex } from './kit-cache.js?v=2.7.2'
+import { cacheName, cacheLimit, attachPreviews, previewIndex } from './kit-cache.js?v=2.7.2-review'
 const unit = 24 * 1024 * 1024
 const split = /^Clip-(\d{1,11})-(\d{3,4})-of-(\d{3,4})\.zip$/i
 const utf8 = new TextEncoder()

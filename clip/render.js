@@ -14,12 +14,13 @@ import {
   canEncodeAudio
 } from '/assets/vendor/media.js'
 import { matteSurface } from './page-matte.js'
-import { end, length, gain, musicEnvelope, layout, pageLayout, tracks } from './model.js?v=2.7.2'
+import { end, length, gain, musicEnvelope, layout, pageLayout, tracks } from './model.js?v=2.7.2-review'
 import { alpha, letters, overlay, place, textSurface, bitRate } from './art.js?v=2.7.2'
 import { poseAt, maxZoom } from './motion.js'
 import { previewMB, audibleSource } from './delivery.js'
 import { gradingSurface, hasGrade } from './color.js'
 import { readVoiceEnvelope } from './voice-wave.js'
+import { trackWave, waveColumns } from './track-wave.js'
 
 const rate = 48000
 // A folder can hold many large films. Read only metadata and a single
@@ -73,21 +74,12 @@ async function analyze({ asset, start, duration, images }) {
           postMessage({ thumbnail: await item.canvas.convertToBlob({ type: 'image/jpeg', quality: 0.78 }) })
       }
     }
-    if (!a || duration > 600 || !(await a.canDecode())) return
-    const peaks = new Float32Array(1800)
-    const sink = new AudioSampleSink(a)
-    for await (const sample of sink.samples(from, from + duration)) {
-      const data = new Float32Array(sample.numberOfFrames)
-      sample.copyTo(data, { planeIndex: 0, format: 'f32-planar' })
-      const base = sample.timestamp - from,
-        hz = sample.sampleRate
-      sample.close()
-      for (let i = 0; i < data.length; i += 8) {
-        const j = Math.floor(((base + i / hz) * peaks.length) / duration)
-        if (j >= 0 && j < peaks.length) peaks[j] = Math.max(peaks[j], Math.abs(data[i]))
-      }
-    }
-    postMessage({ peaks })
+    const columns = waveColumns(duration, !v)
+    if (!a || !columns || !(await a.canDecode())) return
+    const samples = new AudioSampleSink(a).samples(from, from + duration)
+    const send = (wave) => postMessage(wave, [wave.peaks.buffer])
+    const wave = await trackWave(samples, from, duration, columns, !v && duration > 90 ? send : null)
+    if (wave) send(wave)
   } finally {
     input.dispose()
   }

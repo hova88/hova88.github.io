@@ -15,13 +15,13 @@
 <meta property="og:image:height" content="720">
 <meta property="og:image:alt" content="一道墨痕掠过武藏眼下，旁边是浪客行的竖排题签和重读朱印。">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="modulepreload" href="./app.js?v=2.7.2-talk">
-<link rel="modulepreload" href="./editor.js?v=2.7.2-talk">
+<link rel="modulepreload" href="./app.js?v=2.7.2-review">
+<link rel="modulepreload" href="./editor.js?v=2.7.2-review">
 <script src="./cover.js?v=2.7.2-read" defer></script>
 <link rel="stylesheet" href="/assets/fonts.css">
 <link rel="stylesheet" href="./style.css">
 <link rel="stylesheet" href="./edit.css?v=2.7.2">
-<link rel="stylesheet" href="./precision.css?v=2.7.2">
+<link rel="stylesheet" href="./precision.css?v=2.7.2-review">
 <link rel="stylesheet" href="./publishing.css?v=2.7.2-talk">
 <link rel="icon" href="./mark.svg">
 </head>
@@ -90,7 +90,7 @@
         <label id="mixDucking" class="row" title="在可听的 A4 口播片段前平滑降低 A2 配乐，片段结束后逐渐恢复。不会改动原声、音效和口播。">
           <span>口播压低配乐</span><select id="duckDb" aria-describedby="duckHint"><option value="0">关闭</option></select>
         </label>
-        <small id="duckHint"></small>
+        <small id="duckHint" role="status" title="按 A4 片段范围压低配乐，片段内的静音不会让配乐恢复。已在外部混音时，可在上方关闭。"></small>
       </div>
       <p id="audioHint" class="note" hidden>导入本地音频，会把当前选段加入合成。可以在混音台调整每条音轨的音量。</p>
       <button id="audioOpen" data-icon="plus" class="secondary">导入独立音轨</button>
@@ -215,11 +215,16 @@
     <div class="bar" id="programBar"><b data-icon="screen">合成监看</b><span id="projectSpec" class="mono"></span>
       <button id="shotGuide" aria-label="打开镜头目录 (J)" aria-keyshortcuts="J" hidden><span id="shotNumber" class="mono"></span><span id="shotChapter"></span></button>
       <span class="grow"></span>
+      <span id="reviewTools" hidden>
+        <button id="reviewFlag" aria-label="记下此处" aria-keyshortcuts="B" title="记下此处，不暂停播放 (B)"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 21V4m0 1c4-5 9 4 15-1v10c-6 5-11-4-15 1"/></svg></button>
+        <button id="reviewList" aria-keyshortcuts="Shift+B" title="审片笔记 (Shift B)">审片<span id="reviewCount">0</span></button>
+      </span>
       <select id="ratio" aria-label="合成画幅" title="合成画幅"></select>
       <button id="safeArea" data-icon="guides" title="安全区与构图参考线 (U)，仅监看" aria-pressed="false">安全区</button>
       <button id="snapshot" data-icon="camera" title="导出当前合成帧为 PNG"></button>
     </div>
     <div id="stage">
+      <span id="reviewStatus" class="mono" role="status"></span>
       <div id="overlapNote" role="status" hidden></div>
       <div id="screen"><i id="guides" hidden></i></div>
       <div id="comicStart" hidden>
@@ -275,7 +280,7 @@
       <button id="more" data-icon="zoomIn" title="放大"></button>
       <button id="fitAll" data-icon="fit" title="适配合成 (0)"></button></div>
     </div>
-    <div id="lanes"><div id="labels"></div><div id="scroll"><div id="lines"><canvas id="ticks"></canvas><div id="clips"></div><div id="markers"></div><div id="snapLine" hidden></div><div id="needle"></div></div></div></div>
+    <div id="lanes"><div id="labels"></div><div id="scroll"><div id="lines"><canvas id="ticks"></canvas><div id="clips"></div><div id="markers"></div><div id="reviewPins"></div><div id="snapLine" hidden></div><div id="needle"></div></div></div></div>
   </section>
 </main>
 <div id="toast" hidden role="status"></div>
@@ -712,6 +717,9 @@
       <div>吸附 / 暂停吸附 <kbd>N</kbd><kbd>Alt</kbd></div>
       <div>移 1 帧 / 10 帧 <kbd>, .</kbd><kbd>Shift</kbd></div>
       <div>前后余量试听 <kbd>R</kbd></div>
+      <div>回看前后 2 秒 <kbd>Shift</kbd><kbd>R</kbd></div>
+      <div>审片记点 <kbd>B</kbd></div>
+      <div>审片笔记 <kbd>Shift</kbd><kbd>B</kbd></div>
       <div>聚焦已选片段 <kbd>Z</kbd></div>
       <div>聚焦当前标记区间 <kbd>Shift</kbd><kbd>Z</kbd></div>
     </section>
@@ -746,5 +754,5 @@
   <p>可勾选「登录电脑时启动」。浏览器首次询问时允许访问本地网络。若浏览器限制连接，可在安装器内打开本机工作台。</p>
   <small>安装器未签名，macOS 及 Windows 可能提示验证。原片和导出文件始终留在本机。</small>
 </template>
-<script type="module" src="./app.js?v=2.7.2-talk"></script>
+<script type="module" src="./app.js?v=2.7.2-review"></script>
 </body></html>

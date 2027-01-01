@@ -1,4 +1,4 @@
-import { tracks, mainCuts, end, validLanes, duckOptions } from './model.js?v=2.7.2'
+import { tracks, end, validLanes, duckOptions } from './model.js?v=2.7.2-review'
 import { letters, overlay, ratios, textKeys, effectKeys } from './art.js?v=2.7.2'
 import { knownSize } from './page-source.js'
 import { collection } from './folders.js'
@@ -14,6 +14,8 @@ export function projectIds(p) {
   return [...new Set(mediaClips(p).flatMap(sources))]
 }
 export function serialize(p, assets) {
+  // Older readers use a missing field for "off", just like the mixer.
+  if (p.duckDb === 0) p = { ...p, duckDb: undefined }
   const media = mediaClips(p)
   const ids = projectIds(p)
   const indices = new Map(ids.map((id, i) => [id, i]))
@@ -77,10 +79,13 @@ export function serialize(p, assets) {
   return JSON.stringify({ version, assets: list, project: { ...p, clips } }, null, 2)
 }
 const fits = (n, min, max) => Number.isFinite(n) && n >= min && n <= max
-function check(ok) {
-  if (!ok) throw Error('无法识别此工程，请选择由 Clip Studio 保存的 .clip.json 文件。')
+const record = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
+function validator(section) {
+  return (ok, reason = '参数无效') => {
+    if (!ok) throw Error('无法打开工程，' + section + ' · ' + reason + '。')
+  }
 }
-function validStyle(c, advanced) {
+function validStyle(c, advanced, check) {
   if (c.vertical !== undefined) check(advanced && typeof c.vertical === 'boolean')
   if (c.spacing !== undefined) check(advanced && fits(c.spacing, 0, 80))
   if (c.seal !== undefined)
@@ -109,18 +114,28 @@ function validStyle(c, advanced) {
   for (const key of ['enter', 'leave']) check(fits(c[key], 0, 10))
 }
 export function parseProject(text) {
-  const { version, assets, project: p } = JSON.parse(text)
+  let source
+  try {
+    source = JSON.parse(text)
+  } catch {
+    throw Error('工程 JSON 格式不正确，请检查 .clip.json 文件是否完整。')
+  }
+  const check = validator('工程文件')
+  check(record(source), '内容无效，请选择 .clip.json 文件')
+  const { version, assets, project: p } = source
+  check(
+    ['clip/1', 'clip/2', 'clip/3', 'clip/4', 'clip/5', 'clip/6', 'clip/7'].includes(version),
+    '版本无法识别，请确认所选文件或更新 Clip Studio'
+  )
   const advanced = version === 'clip/7'
   const gutters = version === 'clip/6' || advanced
   const paired = version === 'clip/5' || gutters
   const modern = version === 'clip/4' || paired
-  check(
-    ['clip/1', 'clip/2', 'clip/3', 'clip/4', 'clip/5', 'clip/6', 'clip/7'].includes(version) &&
-      Array.isArray(assets) &&
-      assets.length <= (paired ? 12000 : modern ? 6000 : 500) &&
-      Array.isArray(p?.clips) &&
-      p.clips.length <= 6000
-  )
+  const maxAssets = paired ? 12000 : modern ? 6000 : 500
+  check(Array.isArray(assets), '素材列表缺失或无效')
+  check(assets.length <= maxAssets, '素材数量超过 ' + maxAssets + ' 份')
+  check(Array.isArray(p?.clips), '片段列表缺失或无效')
+  check(p.clips.length <= 6000, '片段数量超过 6000 个，请分章保存')
   check(
     fits(p.fps, 1, 240) &&
       fits(p.width, 1, 8192) &&
@@ -128,15 +143,19 @@ export function parseProject(text) {
       p.muted &&
       typeof p.muted === 'object' &&
       (!p.solo || ['A1', 'A2', 'A3', 'A4'].includes(p.solo)) &&
-      (!p.ratio || ratios.some(([r]) => r === p.ratio))
+      (!p.ratio || ratios.some(([r]) => r === p.ratio)),
+    '画幅、帧率或轨道设置无效'
   )
-  for (const a of assets) {
+  for (const [i, a] of assets.entries()) {
+    const check = validator('素材 ' + (i + 1))
+    check(record(a))
     check(
       typeof a.name === 'string' &&
         a.name.length <= 512 &&
         Number.isSafeInteger(a.size) &&
         a.size > 0 &&
-        fits(a.duration, 0.001, 604800)
+        fits(a.duration, 0.001, 604800),
+      '文件名、大小或时长无效'
     )
     if (a.folder !== undefined) check(modern && typeof a.folder === 'string' && a.folder.length <= 512)
     check(a.offset === null || fits(a.offset, 0, 604800))
@@ -174,29 +193,59 @@ export function parseProject(text) {
     for (const [key, level] of Object.entries(p.levels))
       check(['A1', 'A2', 'A3', 'A4'].includes(key) && fits(level, 0, 100))
   }
-  if (p.duckDb !== undefined) check(advanced && duckOptions.includes(p.duckDb))
-  if (p.script !== undefined) check(modern && typeof p.script === 'string' && p.script.length <= 200000)
+  if (p.duckDb !== undefined) {
+    check(advanced, '口播压低配乐设置 duckDb 需要 clip/7 格式')
+    if (p.duckDb === 0) delete p.duckDb
+    else check(duckOptions.includes(p.duckDb), 'duckDb 应为数字 0（关闭）或 ' + duckOptions.join('、'))
+  }
+  if (p.script !== undefined)
+    check(modern && typeof p.script === 'string' && p.script.length <= 200000, '文稿无效或超过 20 万字')
   if (p.name !== undefined) check(typeof p.name === 'string' && p.name.length <= 80)
   if (p.markers !== undefined) {
-    check(Array.isArray(p.markers) && p.markers.length <= 500)
+    check(Array.isArray(p.markers) && p.markers.length <= 500, '标记列表无效或超过 500 条')
     const seen = new Set()
-    for (const m of p.markers) {
+    for (const [i, m] of p.markers.entries()) {
+      const check = validator('标记 ' + (i + 1))
+      check(record(m))
       check(Number.isInteger(m.at) && fits(m.at, 0, 604800 * p.fps) && !seen.has(m.at))
       check(typeof m.name === 'string' && m.name.length <= 48)
       seen.add(m.at)
     }
   }
+  if (p.reviewNotes !== undefined) {
+    check(Array.isArray(p.reviewNotes) && p.reviewNotes.length <= 500, '审片笔记无效或超过 500 条')
+    const seen = new Set()
+    for (const [i, note] of p.reviewNotes.entries()) {
+      const check = validator('审片笔记 ' + (i + 1))
+      check(record(note))
+      // Trimming the cut may leave valid notes beyond its current end.
+      check(
+        Number.isInteger(note.at) && fits(note.at, 0, 604800 * p.fps) && !seen.has(note.at),
+        '帧号重复或无效'
+      )
+      check(
+        typeof note.text === 'string' && note.text.length <= 160 && !/[\r\n\u2028\u2029]/.test(note.text),
+        '内容须为 160 字以内的单行文本'
+      )
+      check(typeof note.done === 'boolean', '完成状态无效')
+      seen.add(note.at)
+    }
+  }
   if (p.styles !== undefined) {
     check(Array.isArray(p.styles) && p.styles.length <= 40)
-    for (const s of p.styles) {
+    for (const [i, s] of p.styles.entries()) {
+      const check = validator('样式 ' + (i + 1))
+      check(record(s))
       check(typeof s.name === 'string' && s.name.length <= 40)
       check(Object.keys(s).every((k) => [...textKeys, 'name', 'fx', 'plate'].includes(k)))
-      validStyle(s, advanced)
+      validStyle(s, advanced, check)
     }
   }
   if (p.selections !== undefined) {
     check(Array.isArray(p.selections) && p.selections.length <= 500)
-    for (const ref of p.selections) {
+    for (const [i, ref] of p.selections.entries()) {
+      const check = validator('选段 ' + (i + 1))
+      check(record(ref))
       check(
         typeof ref.name === 'string' &&
           ref.name.length <= 512 &&
@@ -209,13 +258,18 @@ export function parseProject(text) {
     }
   }
   const ids = new Set()
-  const parents = new Map(mainCuts(p).map((c) => [c.id, c]))
-  for (const c of p.clips) {
-    check(Number.isSafeInteger(c.id) && c.id > 0 && !ids.has(c.id))
+  // Captions can precede the shot they reference. Index without sorting the timeline.
+  const parents = new Map()
+  for (const c of p.clips) if (c?.track === 'V1') parents.set(c.id, c)
+  for (const [i, c] of p.clips.entries()) {
+    const check = validator('片段 ' + (i + 1))
+    check(record(c))
+    check(Number.isSafeInteger(c.id) && c.id > 0 && !ids.has(c.id), '编号重复或无效')
     ids.add(c.id)
-    check(tracks.includes(c.track) && c.track !== 'A1')
+    check(tracks.includes(c.track) && c.track !== 'A1', '轨道无效')
     check(
-      Number.isInteger(c.at) && c.at >= 0 && Number.isInteger(c.len) && c.len > 0 && end(c) <= 604800 * p.fps
+      Number.isInteger(c.at) && c.at >= 0 && Number.isInteger(c.len) && c.len > 0 && end(c) <= 604800 * p.fps,
+      '起始帧或时长无效'
     )
     if (c.albumRank !== undefined)
       check(advanced && c.track === 'V1' && Number.isInteger(c.albumRank) && fits(c.albumRank, 1, 6000))
@@ -252,7 +306,7 @@ export function parseProject(text) {
     if (overlay(c)) check(fits(c.enter, 0, 10) && fits(c.leave, 0, 10))
     if (letters(c)) {
       check(typeof c.text === 'string' && c.text.length <= 1200)
-      validStyle(c, advanced)
+      validStyle(c, advanced, check)
       if (c.overrides !== undefined)
         check(
           Array.isArray(c.overrides) &&
@@ -263,16 +317,20 @@ export function parseProject(text) {
         check(c.track === 'CC' && typeof c.fixed === 'boolean' && !(c.fixed && c.anchor))
       if (c.anchor) {
         const v = parents.get(c.anchor)
-        check(c.track === 'CC' && v && !v.gap && c.at >= v.at && end(c) <= end(v))
+        check(
+          c.track === 'CC' && v && !v.gap && c.at >= v.at && end(c) <= end(v),
+          '字幕链接失效或超出所连镜头'
+        )
       }
       continue
     }
     const a = assets[c.asset]
     if (c.still) {
       check(
-        Number.isInteger(c.asset) && a && (a.book || a.image) && !c.anchor && c.src === 0 && validCamera(c)
+        Number.isInteger(c.asset) && a && (a.book || a.image) && !c.anchor && c.src === 0 && validCamera(c),
+        '图像引用或运镜参数无效'
       )
-      check(Number.isInteger(c.page) && fits(c.page, 1, a.pages || 1))
+      check(Number.isInteger(c.page) && fits(c.page, 1, a.pages || 1), '页码超出素材范围')
       for (const [key, , min, max] of adjustments) check(c[key] === undefined || fits(c[key], min, max))
       continue
     }
@@ -281,14 +339,18 @@ export function parseProject(text) {
       Number.isInteger(c.asset) &&
         a &&
         (c.track === 'G1') === !!a.image &&
-        (!c.track.startsWith('V') || !a.music)
+        (!c.track.startsWith('V') || !a.music),
+      '素材引用无效或与轨道不符'
     )
     check(fits(c.scale, 1, 500))
     if (a.image) {
       check(a.width > 0 && a.height > 0)
       continue
     }
-    check(fits(c.src, 0, a.duration) && c.src + c.len / p.fps <= a.duration + 1 / p.fps + 0.001)
+    check(
+      fits(c.src, 0, a.duration) && c.src + c.len / p.fps <= a.duration + 1 / p.fps + 0.001,
+      '入点或时长超出素材范围'
+    )
     check(fits(c.gain, 0, 100) && fits(c.fadeIn, 0, 10) && fits(c.fadeOut, 0, 10))
     for (const [key, , min, max] of adjustments) check(c[key] === undefined || fits(c[key], min, max))
   }
@@ -297,7 +359,8 @@ export function parseProject(text) {
     !p.clips.length &&
     !assets.length &&
     (p.selections?.length || p.script?.trim())
-  check((parents.size > 0 || selectsOnly) && validLanes(p))
+  check(parents.size > 0 || selectsOnly, '主画面缺失')
+  check(validLanes(p), '时间线有同轨重叠或主画面缺口')
   return { assets, project: p }
 }
 export function matches(a, file) {

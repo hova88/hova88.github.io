@@ -1,6 +1,6 @@
 import { fileSize } from './delivery.js'
-import { isZip, isSplit, isProject } from './kit.js?v=2.7.2'
-import { previewOf } from './kit-cache.js?v=2.7.2'
+import { isZip, isSplit, isProject } from './kit.js?v=2.7.2-review'
+import { previewOf } from './kit-cache.js?v=2.7.2-review'
 import { localPath, rememberPath } from './folders.js'
 import { node } from './ui.js'
 
@@ -8,7 +8,7 @@ const $ = (id) => document.getElementById(id)
 function run(data, report, signal) {
   return new Promise((resolve, reject) => {
     signal.throwIfAborted()
-    const worker = new Worker('./kit-worker.js?v=2.7.2', { type: 'module' })
+    const worker = new Worker('./kit-worker.js?v=2.7.2-review', { type: 'module' })
     const close = () => {
       worker.terminate()
       signal.removeEventListener('abort', cancel)
