@@ -863,6 +863,43 @@
 #reviewPins button:hover {
   background: white;
 }
+.auditBar, .storyBar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 10px 0;
+}
+.auditBar select, #story select { width: auto; min-width: 0; }
+#auditInfo, #storyHint { color: var(--soft); font-size: 12px; line-height: 1.6; }
+#auditList { max-height: 42dvh; overflow: auto; }
+.auditItem, .storyRow {
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto minmax(0,1fr) auto auto;
+  gap: 6px;
+  border-top: 1px solid #393942;
+  padding: 9px 0;
+  font-size: 12px;
+}
+.auditItem small, .storyRow small { display:block; color:var(--soft); margin: 3px 0; }
+.auditItem b, .storyRow b { color: #ffd296; font-size: 12px; }
+.auditItem > div, .storyRow small { overflow-wrap:anywhere; }
+#story { margin-bottom: 14px; border-bottom: 1px solid #35353e; padding-bottom:12px; }
+#story summary { cursor:pointer; color:#ffc573; font-weight:600; }
+#story button { width:auto; padding: 0 6px; margin:0; height:30px; font-size:12px; }
+#storyList { max-height: 27dvh; overflow:auto; }
+#story label { display:flex; align-items:center; font-size:12px; margin-top:10px; }
+#story input { width:auto; }
+#story .storyRow { grid-template-columns: 64px minmax(0,1fr) auto auto auto; gap: 3px; }
+#story .storyRow button:first-child { height:52px; padding:0; background:#101014; }
+#story canvas { width:100%; height:100%; object-fit:contain; }
+#story small { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+@media(max-width:520px) {
+  .auditItem { grid-template-columns: 1fr auto auto; }
+  .auditItem > div { grid-column:1/-1; grid-row:1; }
+}
+
 #modal:has(#reviewSheet) {
   width: min(740px, 96vw);
 }

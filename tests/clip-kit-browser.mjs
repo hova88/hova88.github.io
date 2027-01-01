@@ -107,6 +107,18 @@ try {
   await click('editCrop')
   await wait('#cropApply:enabled')
   assert(await p.locator('#cropPage').evaluate((c) => c.width > c.height))
+  await p.click('#story summary')
+  await click('storyAdd')
+  await click('cropReset')
+  await click('storyAdd')
+  assert.equal(await p.locator('.storyRow').count(), 2)
+  await click('storyApply')
+  const divided = await saveProject()
+  assert.equal(divided.project.clips.length, 4)
+  assert.equal(divided.project.clips.at(-1).angle, 90)
+  await click('undo')
+  await click('editCrop')
+  await wait('#cropApply:enabled')
   await click('cropApply')
   const data = await saveProject(),
     q = data.project

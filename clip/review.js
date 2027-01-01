@@ -1,3 +1,4 @@
+import { inspect } from './inspection.js'
 import { node, button } from './ui.js'
 import { timecode } from './time.js'
 
@@ -29,7 +30,7 @@ export function reviewText(project, total) {
 }
 
 const $ = (id) => document.getElementById(id)
-export function reviewPanel({ project, frame, duration, dialog, checkpoint, seek, replay, stop, notify, downloadText }) {
+export function reviewPanel({ assets, project, frame, duration, dialog, checkpoint, seek, replay, stop, notify, downloadText }) {
   const control = $('reviewList')
   const flag = $('reviewFlag')
   let timer
@@ -92,10 +93,20 @@ export function reviewPanel({ project, frame, duration, dialog, checkpoint, seek
         <div id="reviewActions">
           <button id="reviewHere" class="secondary">记下此处</button>
           <button id="reviewNow">回看前后 2 秒</button>
+          <button id="checkVoice">口播精修</button>
+          <button id="checkFilm">整片质检</button>
           <span class="grow"></span>
           <button id="reviewExport">导出笔记</button>
         </div>
         <small>剪辑时按 <kbd>B</kbd> 记点，<kbd>Shift B</kbd> 打开笔记，<kbd>Shift R</kbd> 回看切点。笔记固定在时间码上，随工程保存。</small>
+        <div id="audit" hidden>
+          <div class="auditBar"><button id="backNotes">返回笔记</button>
+          <label>句间低声段少于 <select id="tight"><option>60</option><option selected>100</option><option>150</option></select> ms</label>
+          <label>短句内停顿超过 <select id="inside"><option>180</option><option selected>320</option><option>500</option></select> ms</label>
+          <select id="issueType" aria-label="按问题类型筛选"></select></div>
+          <p id="auditInfo" role="status"></p>
+          <div id="auditList"></div>
+        </div>
         <div id="reviewRows"></div>
       </div>`)
     const rows = $('reviewRows')
@@ -106,9 +117,72 @@ export function reviewPanel({ project, frame, duration, dialog, checkpoint, seek
     $('reviewNow').disabled = $('reviewHere').disabled = !total
     $('reviewNow').onclick = () => go(() => replay(at))
     $('reviewExport').onclick = () => downloadText((p.name || 'Clip') + ' · 审片笔记.txt', reviewText(p, total))
+    let full = false
+    const notesView = (focus) => {
+      $('audit').hidden = true
+      rows.hidden = false
+      draw(focus)
+    }
+    $('backNotes').onclick = () => notesView()
+    function scan() {
+      rows.hidden = true
+      $('audit').hidden = false
+      const {issues,missing,total: count} = inspect(p, assets, full, +$('tight').value, +$('inside').value)
+      const type = $('issueType')
+      type.replaceChildren(new Option('全部 · '+issues.length,''))
+      const groups = new Map()
+      for (const issue of issues) groups.set(issue.label,(groups.get(issue.label)||0)+1)
+      for (const [name,n] of groups) type.add(new Option(name+' · '+n,name))
+      $('auditInfo').textContent = (full?'整片质检':'口播精修')+' · '+
+        (count ? '已读 '+(count-missing)+'/'+count+' 段口播'+(missing?'，部分波形未就绪或精度不足，可稍后重扫':'') : '未找到 A4 口播')+
+        '。按原始波形和时间线筛查，建议逐条回听。'
+      function render() {
+        const list = $('auditList')
+        list.replaceChildren()
+        const hits = issues.filter(i=>!type.value || type.value===i.label)
+        if (!hits.length) list.append(node('p','','当前范围没有可列出的候选点。'))
+        let limit=0
+        function more() {
+          for (const {at: t,label,detail,cue} of hits.slice(limit,limit+60)) {
+            const tc=timecode(t,p.fps)
+            const row=node('div','auditItem')
+            const info=node('div')
+            info.append(node('b','',label),node('small','',detail),node('div','',cue))
+            const pin=button('记下','记下 '+tc,()=>{
+              if (p.reviewNotes?.some(n=>n.at===t)) return render()
+              if (p.reviewNotes?.length>=500) return notify('笔记已达上限')
+              update(()=> (p.reviewNotes??=[]).push({at:t,done:false,text:label+' · '+detail}))
+              $('reviewExport').disabled=false
+              for (const el of list.querySelectorAll('[data-point="'+t+'"]')) {
+                el.disabled=true
+                el.textContent='已记'
+              }
+            })
+            pin.dataset.point=t
+            if (p.reviewNotes?.some(n=>n.at===t)) {pin.textContent='已记';pin.disabled=true}
+            row.append(button(tc,'定位 '+tc,()=>go(()=>seek(t))),info,
+              button('回听','回听 '+tc,()=>go(()=>replay(t))),pin)
+            list.append(row)
+          }
+          limit+=60
+          if(limit<hits.length) {
+            const next=button('再看 60 条','显示更多',()=>{next.remove();more()})
+            list.append(next)
+          }
+        }
+        more()
+        list.scrollTop=0
+      }
+      type.onchange=render
+      render()
+    }
+    $('inside').onchange=scan
+    $('tight').onchange=scan
+    $('checkVoice').onclick=()=>{full=false;scan()}
+    $('checkFilm').onclick=()=>{full=true;scan()}
     $('reviewHere').onclick = () => {
       mark()
-      draw(at)
+      notesView(at)
     }
     function draw(focus) {
       const items = reviewRows(p, total)

@@ -1,5 +1,5 @@
 import { playbackPlan, previewClock, audioPosition } from './playback.js?v=2.7.2-review'
-import { reviewBounds, reviewPanel } from './review.js'
+import { reviewBounds, reviewPanel } from './review.js?v=2.8.0-studio'
 import { pictureSlots, replacePictures } from './recast.js?v=2.7.2'
 import { albumCamera } from './album.js?v=2.7.2'
 import { paceDialog } from './pace-ui.js'
@@ -14,7 +14,8 @@ import { saveTake, loadTake, saveNarrationFolder } from './recording.js'
 import { cameraControls } from './camera-ui.js'
 import { pageMarkers } from './volume.js'
 import { gutterDialog } from './gutter-ui.js'
-import { cropDialog } from './crop.js'
+import { cutBoard } from './storyboard.js'
+import { cropDialog } from './crop.js?v=2.8.0-studio'
 import { pageView, warmPage } from './page-view.js'
 import { alignment, sheetAsset } from './spread.js'
 import { matteOptions } from './page-matte.js'
@@ -708,6 +709,7 @@ export function editor(host) {
     guide.open(seq, at, assets)
   }
   const review = reviewPanel({
+    assets,
     project: () => seq,
     frame: () => at,
     duration,
@@ -3281,6 +3283,27 @@ export function editor(host) {
         const size = dimensions(seq)
         cropDialog({
           c,
+          board: c.track === 'V1' && {
+            fps: seq.fps,
+            cues: seq.clips.filter(q => q.track === 'CC' && q.at < end(c) && end(q) > c.at),
+            apply(starts, rects) {
+              const turn = readingTurn(c)
+              const paper = turn && knownSize(sheet.file, c.page)
+              if (turn && !paper) return '请等原页读完后再试'
+              const links = seq.clips.filter(q => q.track === 'CC' && q.anchor === c.id)
+              const extra = starts.slice(1).filter(t => links.some(q => q.at < t && t < end(q))).length
+              if (seq.clips.length + starts.length - 1 + extra > 6000) return '分镜后超过 6000 个片段'
+              change()
+              cutBoard(seq, c, starts, rects, () => ++uid, shot => {
+                applyCamera(shot, 'still')
+                if (turn) turnToFit(shot, turn, size, paper)
+              })
+              at = c.at
+              selected = c.id
+              refresh()
+              toast('已排入 ' + starts.length + ' 镜 · 总时长不变 · 可撤销')
+            }
+          },
           file: sheet.file,
           dialog: host.dialog,
           ratio: size[0] / size[1],

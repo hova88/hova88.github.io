@@ -1,12 +1,13 @@
+import { storyboard } from './storyboard.js'
 import { clamp } from './time.js'
 import { readingTurn, turnedCrop } from './volume.js'
 import { fullPage, rasterPage, pageSize, uprightBitmap } from './page-source.js'
 const $ = (id) => document.getElementById(id)
-export async function cropDialog({ c, file, dialog, apply, ratio }) {
+export async function cropDialog({ c, file, dialog, apply, ratio, board }) {
   dialog(
     '框选分镜',
     '<div id="cropDialog"><div class="cropBoard"><div id="cropArea" hidden><canvas id="cropPage"></canvas><div id="cropRegion"><i data-dir="nw"></i><i data-dir="ne"></i><i data-dir="sw"></i><i data-dir="se"></i></div></div><span id="cropWait">读取原页…</span></div>' +
-      '<div class="sheetOptions"><b>取景范围</b><p>在页上拖框，拖动选区平移，四角改变大小。双击选区可重新框选。</p><div class="choices" id="cropRatios"><button id="ratioFree" aria-pressed="true">自由</button><button id="ratioProject" aria-pressed="false">按合成画幅</button></div><div id="cropFields"></div><button id="cropReset">恢复整页</button><div class="report" id="cropInfo" role="status"></div><button class="primary" id="cropApply" disabled>应用到当前镜头</button><button id="cropDetail" disabled>另建局部特写 · G1</button><small id="detailHint">原镜头不变，裁出的细节叠加在独立图片轨上，可以单独运镜。</small></div></div>'
+      '<div class="sheetOptions"><details id="story" hidden></details><b>取景范围</b><p>在页上拖框，拖动选区平移，四角改变大小。双击选区可重新框选。</p><div class="choices" id="cropRatios"><button id="ratioFree" aria-pressed="true">自由</button><button id="ratioProject" aria-pressed="false">按合成画幅</button></div><div id="cropFields"></div><button id="cropReset">恢复整页</button><div class="report" id="cropInfo" role="status"></div><button class="primary" id="cropApply" disabled>应用到当前镜头</button><button id="cropDetail" disabled>另建局部特写 · G1</button><small id="detailHint">原镜头不变，裁出的细节叠加在独立图片轨上，可以单独运镜。</small></div></div>'
   )
   const area = $('cropArea'),
     region = $('cropRegion'),
@@ -153,5 +154,9 @@ export async function cropDialog({ c, file, dialog, apply, ratio }) {
       } else $('modal').close()
     }
   }
+  if (board) storyboard({c, canvas, turn, board, ratio, read: () => [...box], select(r) {
+    box = r
+    ratioMode(false)
+  }})
   paint()
 }

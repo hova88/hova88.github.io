@@ -1,7 +1,7 @@
 import { clock as elapsed } from './subtitles.js'
 import { sheetAsset } from './spread.js'
 import { reelForSource, poster } from './reel.js?v=2.7.2-read'
-import { editor } from './editor.js?v=2.7.2-review'
+import { editor } from './editor.js?v=2.8.0-studio'
 import { fileSize, fileType } from './delivery.js'
 import * as bridge from './bridge.js'
 import { icon } from './icons.js'
