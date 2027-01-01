@@ -17,7 +17,7 @@ export const soundLane = (c) => (c.track === 'V1' ? 'A1' : c.track)
 // down so the score doesn't jump back up in the middle of a sentence.
 // Time is absolute, including for a render that starts within a ramp.
 export const duckOptions = [6, 9, 12, 15]
-export function musicEnvelope(p) {
+export function duckingPlan(p) {
   if (!p.duckDb || p.muted.A4 || p.solo || p.levels?.A4 === 0) return
   const speech = p.clips.filter((c) => c.track === 'A4' && !c.muted && c.gain > 0).sort((a, b) => a.at - b.at)
   if (!speech.length) return
@@ -29,6 +29,12 @@ export function musicEnvelope(p) {
     if (prev && c.at - prev.to <= attack + release) prev.to = Math.max(prev.to, end(c))
     else groups.push({ from: c.at, to: end(c) })
   }
+  return { groups, attack, release }
+}
+export function musicEnvelope(p) {
+  const plan = duckingPlan(p)
+  if (!plan) return
+  const { groups, attack, release } = plan
   const level = 10 ** (-p.duckDb / 20)
   let i = 0
   return (frame) => {
@@ -127,18 +133,27 @@ export function trim(c, side, frames, fps, max) {
 }
 export function split(p, c, frame, id) {
   if (!c || frame <= c.at || frame >= end(c)) return
-  const right = {
-    ...c,
-    id,
-    at: frame,
-    len: end(c) - frame,
-    ...(c.gap ? {} : overlay(c) ? { enter: 0 } : { src: c.src + (frame - c.at) / p.fps, fadeIn: 0 })
-  }
+  const right = { ...c, id, at: frame, len: end(c) - frame }
   c.len = frame - c.at
-  if (overlay(c)) c.leave = 0
-  else if (!c.gap) c.fadeOut = 0
-  delete c.fadeTail
-  delete right.fadeHead
+  if (!c.gap) {
+    const layer = overlay(c)
+    if (!layer) right.src = c.src + c.len / p.fps
+    // A cut through a fade keeps the original curve on both sides. Offsets
+    // also account for any earlier split or silence inserted into this clip.
+    const [rise, fall] = layer ? ['enter', 'leave'] : ['fadeIn', 'fadeOut']
+    const head = (c.fadeHead || 0) + c.len
+    const tail = (c.fadeTail || 0) + right.len
+    if (c[rise] * p.fps > head) right.fadeHead = head
+    else {
+      right[rise] = 0
+      delete right.fadeHead
+    }
+    if (c[fall] * p.fps > tail) c.fadeTail = tail
+    else {
+      c[fall] = 0
+      delete c.fadeTail
+    }
+  }
   if (c.still) splitCamera(c, right)
   p.clips.push(right)
   return right

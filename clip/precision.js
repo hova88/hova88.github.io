@@ -1,4 +1,4 @@
-import { anchorCaption, end, length, mainCuts, validLanes, split, pack, trim, followShots } from './model.js'
+import { anchorCaption, end, length, mainCuts, validLanes, split, pack, trim, followShots } from './model.js?v=2.7.2-review'
 import { overlay } from './art.js'
 
 // All proposed edits are in half-open, integer project frames. A rejected
@@ -159,22 +159,7 @@ export function spacePlan(p, at, frames, lanes, currentId = 0) {
   for (let c of [...draft.clips]) {
     if (!tracks.has(c.track) || end(c) <= at) continue
     if (c.at < at) {
-      const left = c
       c = split(draft, c, at, ++uid)
-      if (!left.gap) {
-        // When an insertion crosses an existing fade, keep both original
-        // envelopes in source time on either side of the silence.
-        const [rise, fall] = overlay(left) ? ['enter', 'leave'] : ['fadeIn', 'fadeOut']
-        const original = p.clips.find((v) => v.id === left.id)
-        if (original[rise] * p.fps > left.len + (original.fadeHead || 0)) {
-          c[rise] = original[rise]
-          c.fadeHead = (original.fadeHead || 0) + left.len
-        }
-        if (original[fall] * p.fps > c.len + (original.fadeTail || 0)) {
-          left[fall] = original[fall]
-          left.fadeTail = (original.fadeTail || 0) + c.len
-        }
-      }
       divided++
     }
     c.at += frames

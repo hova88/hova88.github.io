@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { playbackPlan, previewClock } from '../clip/playback.js'
+import { playbackPlan, previewClock, audioPosition } from '../clip/playback.js'
 import { active, end, length } from '../clip/model.js'
 import { overlay } from '../clip/art.js'
 
@@ -15,11 +15,66 @@ function check(p, times) {
     const all = future.filter((c) => c.still && !p.muted[c.track])
     assert.deepEqual(plan.current(t), expected)
     assert.deepEqual(plan.upcoming(t), {
-      next: future.filter((c) => !c.gap && !c.still && !overlay(c)).slice(0, 2),
+      next: future
+        .filter((c) => !c.gap && !c.still && !overlay(c))
+        .filter((c, i, items) => items.findIndex((d) => d.track === c.track) === i),
       ahead: all.filter((c, i) => all.findIndex((d) => d.track === c.track) === i)
     })
   }
 }
+test('Coincident music and effects edits leave a warm voice decoder and hand off the clock', () => {
+  const cut = 18087
+  const clips = ['A2', 'A3', 'A4'].flatMap((track, i) => [
+    { track, id: i, at: 0, src: 0, len: cut },
+    { track, id: i + 3, at: cut, src: 12.5, len: 15 },
+    { track, id: i + 6, at: cut + 15, src: 0, len: 80 }
+  ])
+  const project = { fps: 24, muted: {}, clips }
+  const plan = playbackPlan(project, overlay)
+  assert.deepEqual(plan.upcoming(cut - 10).next.map(c => c.id), [3, 4, 5])
+  assert.deepEqual(plan.upcoming(cut).next.map(c => c.id), [6, 7, 8])
+  const players = new Map([
+    [2, { currentTime: (cut - 1) / 24, readyState: 4 }],
+    [3, { currentTime: 12.75, readyState: 3 }],
+    [5, { currentTime: 12.625, readyState: 4 }]
+  ])
+  const pos = (t) => audioPosition(project, plan.current(t), players)
+  assert.equal(pos(cut - 1), cut - 1)
+  assert.equal(pos(cut + 3), cut + 3)
+  players.get(5).seeking = true
+  assert.equal(pos(cut + 3), cut + 6)
+  players.get(5).seeking = false
+  project.muted.A4 = true
+  assert.equal(pos(cut + 3), cut + 6)
+  project.solo = 'A3'
+  assert.equal(pos(cut + 3), undefined)
+})
+
+test('A clean split continues the decoder, but moving, trimming or swapping the source breaks continuity', () => {
+  const take = { track: 'A4', at: 0, id: 1, asset: 0, src: 0.1, len: 10 }
+  const tail = { ...take, id: 2, at: 10, src: 0.1 + 10 / 24 }
+  const plan = (overrides) => playbackPlan({ fps: 24, clips: [{ ...tail, ...overrides }, take], muted: {} }, overlay)
+  assert.equal(plan({}).previousAudio.get(2), 1)
+  assert.deepEqual(plan({}).upcoming(0).next, [])
+  for (const edit of [{ at: 11 }, { src: tail.src + 1 / 48000 }, { asset: 1 }, { track: 'A3' }]) {
+    const changed = plan(edit)
+    assert.equal(changed.previousAudio.size, 0)
+    assert.equal(changed.upcoming(0).next[0].id, 2)
+  }
+})
+
+test('Tiny timestamp advances on a stalled device cannot hold playback before minute 15', () => {
+  const origin = 900 * 24 - 2
+  const clock = previewClock(origin, 24, 0)
+  let previous = origin
+  for (let t = 0; t < 10000; t += 16) {
+    const at = clock(t, origin + (24 * t) / 1e6)
+    assert.ok(at >= previous)
+    previous = at
+  }
+  assert.ok(previous >= origin + 230)
+  assert.ok(clock(10000, previous + 1) > previous)
+})
 test('Playback matches the editor at every frame, including out points, gaps, and reverse jumps', () => {
   const clips = []
   const add = (track, at, len, on = {}) => clips.unshift({ track, at, len, id: clips.length + 1, ...on })

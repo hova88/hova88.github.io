@@ -1,11 +1,11 @@
 // Disposable timeline artwork only. Never use this data as media for the
 // monitor or for export. The media has already passed the ZIP CRC check.
+import { waveColumns } from './track-wave.js'
+
 export const cacheName = 'Preview.clipcache'
 export const cacheLimit = 4 * 1024 * 1024
-const samples = 1800
 const maxFiles = 96
 const maxBytes = 32000
-const validDuration = (seconds) => seconds > 0 && seconds <= 600 && Number.isFinite(seconds)
 
 export function previewOf(a) {
   // Avoid saving a preview of a proxy, partial source, demo or microphone
@@ -19,13 +19,24 @@ export function previewOf(a) {
     a.offset != null ||
     a.start !== 0 ||
     a.durationForCache !== a.duration ||
-    !validDuration(a.duration) ||
     !a.previewReady
   )
     return
-  if (a.audio && a.peaks?.length !== samples) return
+  const samples = waveColumns(a.duration, a.music)
+  if (!samples || (a.audio && a.peaks?.length !== samples)) return
   if (!a.music && !a.thumbnails?.length) return
   return { duration: a.duration, peaks: a.peaks, thumbnails: a.thumbnails || [] }
+}
+
+// A long waveform can exceed the maximum number of function arguments.
+function encodeWave(peaks) {
+  let max = 1e-8,
+    bytes = ''
+  for (const v of peaks) max = Math.max(max, v)
+  const levels = Uint8Array.from(peaks, (v) => Math.round((v * 255) / max))
+  for (let i = 0; i < levels.length; i += 8192)
+    bytes += String.fromCharCode(...levels.subarray(i, i + 8192))
+  return btoa(bytes)
 }
 
 export function previewIndex() {
@@ -35,10 +46,10 @@ export function previewIndex() {
     async add(path, crc, file, item) {
       if (!item || records.length >= maxFiles || bytes >= cacheLimit) return
       const { duration, peaks, thumbnails } = item
-      if (!validDuration(duration) || thumbnails.length > 8 || thumbnails.some((b) => b.size > maxBytes))
-        return
-      const max = peaks && Math.max(1e-8, ...peaks)
-      const wave = peaks ? btoa(String.fromCharCode(...peaks.map((v) => Math.round((v * 255) / max)))) : ''
+      const samples = waveColumns(duration, !thumbnails.length)
+      if (!samples || (peaks && peaks.length !== samples) || (!peaks && !thumbnails.length)) return
+      if (thumbnails.length > 8 || thumbnails.some((b) => b.size > maxBytes)) return
+      const wave = peaks ? encodeWave(peaks) : ''
       const frames = []
       for (const b of thumbnails)
         frames.push(btoa(String.fromCharCode(...new Uint8Array(await b.arrayBuffer()))))
@@ -86,13 +97,15 @@ export async function attachPreviews(blob, members) {
   if (version !== 1 || !Array.isArray(records) || records.length > maxFiles) return
   for (const row of records) {
     const hit = members.get(row?.path)
-    if (!hit || hit.crc !== row.crc || hit.part.file.size !== row.size || !validDuration(row.duration))
+    if (!hit || hit.crc !== row.crc || hit.part.file.size !== row.size)
       continue
+    if (!Array.isArray(row.frames) || row.frames.length > 8) continue
+    const samples = waveColumns(row.duration, !row.frames.length)
     if (
-      !Array.isArray(row.frames) ||
-      row.frames.length > 8 ||
+      !samples ||
       typeof row.wave !== 'string' ||
-      (row.wave && row.wave.length !== 2400)
+      (!row.wave && !row.frames.length) ||
+      (row.wave && row.wave.length !== 4 * Math.ceil(samples / 3))
     )
       continue
     try {

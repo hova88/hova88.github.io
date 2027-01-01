@@ -1,7 +1,7 @@
 import { clock as elapsed } from './subtitles.js'
 import { sheetAsset } from './spread.js'
 import { reelForSource, poster } from './reel.js?v=2.7.2-read'
-import { editor } from './editor.js?v=2.7.2-talk'
+import { editor } from './editor.js?v=2.7.2-review'
 import { fileSize, fileType } from './delivery.js'
 import * as bridge from './bridge.js'
 import { icon } from './icons.js'
@@ -1173,7 +1173,7 @@ function encode({ batch, ...params }) {
           : '正在合成',
     '<p id="exportLabel">正在渲染画面并混合音轨</p><progress id="progress" max="1"></progress><output id="pct"></output><button id="cancel">取消</button>'
   )
-  const w = new Worker('./render.js?v=2.7.2', { type: 'module' })
+  const w = new Worker('./render.js?v=2.7.2-review', { type: 'module' })
   const ctrl = new AbortController()
   let closed = false,
     queue
